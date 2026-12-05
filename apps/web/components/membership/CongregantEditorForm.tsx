@@ -136,9 +136,38 @@ function buildDateOfBirth(month: string, day: string, year: string): string | un
   const d = parseInt(day, 10);
   const y = parseInt(year, 10);
   if (!y || !m || !d) return undefined;
-  const iso = new Date(y, m - 1, d);
-  if (Number.isNaN(iso.getTime())) return undefined;
-  return iso.toISOString().slice(0, 10);
+  const check = new Date(y, m - 1, d);
+  if (check.getFullYear() !== y || check.getMonth() !== m - 1 || check.getDate() !== d) {
+    return undefined;
+  }
+  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+function calendarParts(value: unknown) {
+  const match = String(value ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return { year: '', month: '', day: '' };
+  return { year: match[1], month: match[2], day: match[3] };
+}
+
+function customFieldsFromRows(rows: unknown): Record<string, string | boolean | null> {
+  if (!Array.isArray(rows)) return {};
+  const out: Record<string, string | boolean | null> = {};
+  for (const row of rows) {
+    const record = row as {
+      valueText?: string | null;
+      definition?: { fieldKey?: string; fieldType?: string };
+    };
+    const key = record.definition?.fieldKey;
+    if (!key) continue;
+    if (record.valueText == null || record.valueText === '') {
+      out[key] = null;
+    } else if (record.definition?.fieldType === 'BOOLEAN') {
+      out[key] = record.valueText === 'true';
+    } else {
+      out[key] = record.valueText;
+    }
+  }
+  return out;
 }
 
 function hasPhone(form: FormState): boolean {
@@ -202,7 +231,7 @@ export function CongregantEditorForm({
       .get<Record<string, unknown>>(`/membership/members/${memberId}`)
       .then((res) => {
         const m = res.data;
-        const dob = m.dateOfBirth ? new Date(String(m.dateOfBirth)) : null;
+        const dob = calendarParts(m.dateOfBirth);
         const unitMemberships = Array.isArray(m.serviceUnitMemberships)
           ? (m.serviceUnitMemberships as Array<{ serviceUnitId?: string }>).map(
               (row) => row.serviceUnitId ?? '',
@@ -222,16 +251,13 @@ export function CongregantEditorForm({
           homePhone: String(m.homePhone ?? ''),
           workPhone: String(m.workPhone ?? ''),
           cellPhone: String(m.cellPhone ?? ''),
-          birthMonth: dob ? String(dob.getMonth() + 1).padStart(2, '0') : '',
-          birthDay: dob ? String(dob.getDate()).padStart(2, '0') : '',
-          birthYear: dob ? String(dob.getFullYear()) : '',
+          birthMonth: dob.month,
+          birthDay: dob.day,
+          birthYear: dob.year,
+          customFields: customFieldsFromRows(m.customFieldValues),
           hideAge: Boolean(m.hideAge),
-          membershipDate: m.membershipDate
-            ? new Date(String(m.membershipDate)).toISOString().slice(0, 10)
-            : '',
-          friendDate: m.friendDate
-            ? new Date(String(m.friendDate)).toISOString().slice(0, 10)
-            : '',
+          membershipDate: String(m.membershipDate ?? '').match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? '',
+          friendDate: String(m.friendDate ?? '').match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? '',
           classificationId: String((m.classification as { id?: string })?.id ?? m.classificationId ?? ''),
           familyChoice: String(m.familyId ?? '0'),
           familyRoleId: String((m.familyRole as { id?: string })?.id ?? m.familyRoleId ?? ''),
@@ -246,9 +272,8 @@ export function CongregantEditorForm({
           linkedIn: String(m.linkedIn ?? ''),
           notes: String(m.notes ?? ''),
           specialOccasion: String(m.specialOccasion ?? ''),
-          specialOccasionDate: m.specialOccasionDate
-            ? new Date(String(m.specialOccasionDate)).toISOString().slice(0, 10)
-            : '',
+          specialOccasionDate:
+            String(m.specialOccasionDate ?? '').match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? '',
           propertyIds: Array.isArray(m.propertyAssignments)
             ? (
                 m.propertyAssignments as Array<{ definitionId?: string; definition?: { id: string } }>
@@ -335,6 +360,19 @@ export function CongregantEditorForm({
 
   const validateStep = (current: number): boolean => {
     const stepId = CONGREGANT_STEPS[current]?.id;
+    if (stepId === 'family') {
+      const parts = [form.birthMonth, form.birthDay, form.birthYear.trim()];
+      const filled = parts.filter(Boolean).length;
+      if (filled > 0 && filled < 3) {
+        toast.error('Birth date needs month, day, and year, or leave all three blank');
+        return false;
+      }
+      if (filled === 3 && !buildDateOfBirth(form.birthMonth, form.birthDay, form.birthYear)) {
+        toast.error('That birth date is not a real calendar day');
+        return false;
+      }
+      return true;
+    }
     if (stepId === 'identity') {
       if (!form.firstName.trim() || !form.lastName.trim()) {
         toast.error('First name and last name are required');
@@ -383,6 +421,10 @@ export function CongregantEditorForm({
   const validateSubmit = (): boolean => {
     if (!validateStep(0)) {
       setStep(0);
+      return false;
+    }
+    if (!validateStep(1)) {
+      setStep(1);
       return false;
     }
     if (!validateStep(2)) {
@@ -503,7 +545,7 @@ export function CongregantEditorForm({
                   placeholder="Jr., Sr."
                 />
               </label>
-              <label className="sm:col-span-2">
+              <div className="sm:col-span-2">
                 <FieldLabel>Gender</FieldLabel>
                 <FormSelect
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -514,7 +556,7 @@ export function CongregantEditorForm({
                   <option value="MALE">Male</option>
                   <option value="FEMALE">Female</option>
                 </FormSelect>
-              </label>
+              </div>
             </div>
           </WizardSection>
         )}
@@ -526,7 +568,7 @@ export function CongregantEditorForm({
             icon={Users}
           >
             <div className="grid gap-3 sm:grid-cols-6">
-              <label className="sm:col-span-1">
+              <div className="sm:col-span-1">
                 <FieldLabel>Birth Month</FieldLabel>
                 <FormSelect
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -543,8 +585,8 @@ export function CongregantEditorForm({
                     );
                   })}
                 </FormSelect>
-              </label>
-              <label className="sm:col-span-1">
+              </div>
+              <div className="sm:col-span-1">
                 <FieldLabel>Day</FieldLabel>
                 <FormSelect
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -561,7 +603,7 @@ export function CongregantEditorForm({
                     );
                   })}
                 </FormSelect>
-              </label>
+              </div>
               <label className="sm:col-span-1">
                 <FieldLabel>Year</FieldLabel>
                 <Input
@@ -579,7 +621,7 @@ export function CongregantEditorForm({
                 />
                 <span className="text-sm text-slate-700">Hide age on directory</span>
               </label>
-              <label className="sm:col-span-3">
+              <div className="sm:col-span-3">
                 <FieldLabel>Family</FieldLabel>
                 <FormSelect
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -595,8 +637,8 @@ export function CongregantEditorForm({
                     </option>
                   ))}
                 </FormSelect>
-              </label>
-              <label className="sm:col-span-3">
+              </div>
+              <div className="sm:col-span-3">
                 <FieldLabel>Family Role</FieldLabel>
                 <FormSelect
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -611,7 +653,7 @@ export function CongregantEditorForm({
                     </option>
                   ))}
                 </FormSelect>
-              </label>
+              </div>
             </div>
           </WizardSection>
         )}
@@ -789,7 +831,7 @@ export function CongregantEditorForm({
           <>
             <WizardSection title="Classification & Dates">
               <div className="grid gap-3 sm:grid-cols-3">
-                <label>
+                <div>
                   <FieldLabel>Classification</FieldLabel>
                   <FormSelect
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -803,7 +845,7 @@ export function CongregantEditorForm({
                       </option>
                     ))}
                   </FormSelect>
-                </label>
+                </div>
                 <label>
                   <FieldLabel>Friend Date</FieldLabel>
                   <Input
@@ -862,7 +904,10 @@ export function CongregantEditorForm({
                   fields={catalog!.memberCustomFields}
                   values={form.customFields ?? {}}
                   onChange={(fieldKey, value) =>
-                    setField('customFields', { ...form.customFields, [fieldKey]: value })
+                    setForm((prev) => ({
+                      ...prev,
+                      customFields: { ...prev.customFields, [fieldKey]: value },
+                    }))
                   }
                 />
               </WizardSection>

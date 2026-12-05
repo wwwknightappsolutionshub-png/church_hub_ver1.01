@@ -41,6 +41,7 @@ import {
   dueTodayProgressWindow,
 } from './follow-up-assignment-sla';
 import { PipelineResolveService } from './pipeline-resolve.service';
+import { DiscipleshipService } from '../discipleship/discipleship.service';
 import {
   entryStageKey,
   graduatedStageKeys,
@@ -71,6 +72,7 @@ export class FollowUpService {
     private readonly moduleAccess: ModuleAccessService,
     private readonly pipelineResolve: PipelineResolveService,
     private readonly securityAudit: SecurityAuditService,
+    private readonly discipleship: DiscipleshipService,
   ) {}
 
   private async pipelineFlags(churchId: string): Promise<StageFlagRow[]> {
@@ -826,6 +828,14 @@ export class FollowUpService {
     }
 
     await this.automation.onFollowUpEvent(churchId, id, { stage: data.stage });
+
+    if (stageChanged && data.stage === 'ENLISTED_FOR_BAPTISM' && existing.memberId) {
+      try {
+        await this.discipleship.enrollBaptismFromFollowUp(churchId, existing.memberId);
+      } catch (err) {
+        this.logger.warn(`baptism enroll skipped: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
 
     return updated;
   }

@@ -3,17 +3,16 @@ export const FOLLOW_UP_ACCESS_UNIT_NAMES = [
   'Follow-up',
   'Harvesters Squad',
   'Prayer Squad',
-  'Winning Foundation School',
 ] as const;
+
+/** Hub units retired in favor of the Discipleship module. Hidden from the Service Unit Hub. */
+export const RETIRED_HUB_UNIT_NAMES = ['Winning Foundation School'] as const;
 
 /** Follow-up unit — Unit Leader is an Establishment manager. */
 export const FOLLOW_UP_UNIT_NAME = 'Follow-up';
 
 /** Evangelism outreach maps to Harvesters Squad in the service unit catalog. */
 export const EVANGELISM_UNIT_NAME = 'Harvesters Squad';
-
-/** Winning Foundation School (WFS) — worker unit (assigned-only edit). */
-export const WFS_UNIT_NAME = 'Winning Foundation School';
 
 /** Prayer Squad — Establishment view-only. */
 export const PRAYER_UNIT_NAME = 'Prayer Squad';
@@ -22,7 +21,6 @@ export const PRAYER_UNIT_NAME = 'Prayer Squad';
 export const ESTABLISHMENT_WORKER_UNIT_NAMES = [
   FOLLOW_UP_UNIT_NAME,
   EVANGELISM_UNIT_NAME,
-  WFS_UNIT_NAME,
 ] as const;
 
 /** Units that grant Establishment managers when the member is Unit Admin / primary leader. */

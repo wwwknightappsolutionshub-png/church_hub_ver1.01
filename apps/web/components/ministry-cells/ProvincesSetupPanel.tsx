@@ -1,19 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { Eye, Loader2, MoreHorizontal, Plus, StickyNote, Trash2, X } from 'lucide-react';
+import { Eye, MoreHorizontal, Plus, StickyNote, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { CreateCellProvinceSchema } from '@church-hub/shared-types';
 import { api } from '@/lib/api';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
+import { CreateProvinceModal } from '@/components/ministry-cells/CreateProvinceModal';
 import { ProvinceDetailPanel } from '@/components/ministry-cells/ProvinceDetailPanel';
 import { ProvinceEditPanel } from '@/components/ministry-cells/ProvinceEditPanel';
 import type { CellProvinceRow } from '@/components/ministry-cells/types';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
-import { FormSelect } from '@/components/ui/form-select';
 
 export function ProvincesSetupPanel({
   onChanged,
@@ -39,15 +36,6 @@ export function ProvincesSetupPanel({
     ['ministry-cells', 'provinces'],
     '/ministry-cells/provinces',
   );
-  const { data: candidates = [] } = useApiQuery<{ id: string; name: string; email: string }[]>(
-    ['ministry-cells', 'provincial-leader-candidates'],
-    '/ministry-cells/provincial-leader-candidates',
-  );
-
-  const [name, setName] = useState('');
-  const [postcodes, setPostcodes] = useState('');
-  const [leaderUserId, setLeaderUserId] = useState('');
-  const [busy, setBusy] = useState(false);
   const [internalCreate, setInternalCreate] = useState(false);
   const [viewProvince, setViewProvince] = useState<CellProvinceRow | null>(null);
   const [editProvince, setEditProvince] = useState<CellProvinceRow | null>(null);
@@ -61,44 +49,6 @@ export function ProvincesSetupPanel({
 
   const openCreate = () => setShowCreate(true);
 
-  const closeCreate = () => {
-    setShowCreate(false);
-    setName('');
-    setPostcodes('');
-    setLeaderUserId('');
-  };
-
-  const create = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const list = postcodes
-      .split(/[,;\n]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const parsed = CreateCellProvinceSchema.safeParse({
-      name,
-      leaderUserId,
-      postcodes: list,
-    });
-    if (!parsed.success) {
-      toast.error(parsed.error.errors[0]?.message || 'Check the province details');
-      return;
-    }
-    setBusy(true);
-    try {
-      await api.post('/ministry-cells/provinces', parsed.data);
-      toast.success('Province created');
-      closeCreate();
-      onChanged();
-    } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { message?: string | string[] } } })?.response?.data
-          ?.message;
-      toast.error(Array.isArray(msg) ? msg[0] : msg || 'Failed to create province');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const remove = async (id: string, label: string) => {
     if (!confirm(`Delete province "${label}"? Cells will be unmapped.`)) return;
     try {
@@ -111,111 +61,13 @@ export function ProvincesSetupPanel({
     }
   };
 
-  const createModal = showCreate ? (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4"
-      onClick={closeCreate}
-    >
-      <div
-        className="flex max-h-[min(94vh,36rem)] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-background shadow-xl sm:rounded-2xl"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="create-province-title"
-        data-testid="create-province-modal"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
-          <div>
-            <h2 id="create-province-title" className="text-base font-semibold">
-              Create province
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Set coverage postcodes and assign a provincial leader
-            </p>
-          </div>
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="h-8 w-8"
-            aria-label="Close"
-            onClick={closeCreate}
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-
-        <form
-          className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4"
-          onSubmit={(e) => void create(e)}
-        >
-          <div className="space-y-1">
-            <Label htmlFor="province-name">Name</Label>
-            <Input
-              id="province-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="North London"
-              required
-              autoFocus
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="province-postcodes">Coverage postcodes</Label>
-            <Input
-              id="province-postcodes"
-              value={postcodes}
-              onChange={(e) => setPostcodes(e.target.value)}
-              placeholder="N1, N2, N3 (comma-separated)"
-              required
-            />
-            <p className="text-[11px] text-muted-foreground">
-              Outward codes or full postcodes. Each code can belong to only one province.
-            </p>
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="province-leader">Provincial leader</Label>
-            <FormSelect
-              id="province-leader"
-              className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-              value={leaderUserId}
-              onChange={(e) => setLeaderUserId(e.target.value)}
-              required
-            >
-              <option value="">Select PROVINCIAL_LEADER user…</option>
-              {candidates.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.email})
-                </option>
-              ))}
-            </FormSelect>
-            {candidates.length === 0 && (
-              <p className="text-[11px] text-amber-700">
-                Create a staff user with the PROVINCIAL_LEADER role first (Church Officers).
-              </p>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-            <Button
-              type="submit"
-              className="h-10 flex-1 sm:flex-none"
-              disabled={busy || !candidates.length}
-            >
-              {busy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Plus className="mr-1 h-4 w-4" />
-              )}
-              Create province
-            </Button>
-            <Button type="button" variant="ghost" className="h-10" onClick={closeCreate}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
-  ) : null;
+  const createModal = (
+    <CreateProvinceModal
+      open={showCreate}
+      onClose={() => setShowCreate(false)}
+      onCreated={onChanged}
+    />
+  );
 
   const panels = (
     <>

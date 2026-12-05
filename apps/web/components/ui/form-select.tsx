@@ -95,7 +95,14 @@ export function FormSelect({
   }
 
   return (
-    <>
+    <div
+      className="min-w-0"
+      onClick={(event) => {
+        // Parent <label> elements re-dispatch a click onto the first control,
+        // which opens this menu and closes it in the same gesture.
+        event.stopPropagation();
+      }}
+    >
       {name ? <input type="hidden" name={name} value={current} /> : null}
       <Select
         value={selected ? selected.internal : undefined}
@@ -136,6 +143,6 @@ export function FormSelect({
           })}
         </SelectContent>
       </Select>
-    </>
+    </div>
   );
 }

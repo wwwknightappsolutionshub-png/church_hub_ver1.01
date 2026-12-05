@@ -118,12 +118,20 @@ export function unitAdminHomePath(
 export function memberHomePath(opts?: {
   unitAdminUnitIds?: string[];
   unitDeputyUnitIds?: string[];
+  establishmentLeaderUnitIds?: string[];
   canAccessFollowUp?: boolean;
   establishmentMode?: string | null;
   isCellBranchWorkspaceUser?: boolean;
+  workforceLeaderUnitIds?: string[];
 }): string {
+  if ((opts?.establishmentLeaderUnitIds ?? []).length > 0 && opts?.establishmentMode === 'manager') {
+    return '/dashboard/establishment';
+  }
+  if ((opts?.workforceLeaderUnitIds ?? []).length > 0) {
+    return '/dashboard/workforce/calendar';
+  }
   if (opts?.isCellBranchWorkspaceUser) {
-    return '/dashboard/ministry-cells';
+    return '/dashboard/wsf';
   }
   if (
     (opts?.unitAdminUnitIds ?? []).length > 0 ||
@@ -146,9 +154,11 @@ export function postLoginPath(
   opts?: {
     unitAdminUnitIds?: string[];
     unitDeputyUnitIds?: string[];
+    establishmentLeaderUnitIds?: string[];
     canAccessFollowUp?: boolean;
     establishmentMode?: string | null;
     isCellBranchWorkspaceUser?: boolean;
+    workforceLeaderUnitIds?: string[];
   },
 ): string {
   switch (bucket) {

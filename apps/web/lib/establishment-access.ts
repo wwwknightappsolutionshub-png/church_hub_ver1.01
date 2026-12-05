@@ -33,3 +33,5 @@ export const ESTABLISHMENT_ACCESS_NONE: EstablishmentAccess = {
 export function isEstablishmentReadOnly(access: EstablishmentAccess): boolean {
   return access.mode === 'viewOnly' || access.mode === 'wsfLeader' || !access.canMutate;
 }
+
+export { isEstablishmentVolunteerManager } from '@/lib/establishment-leader';

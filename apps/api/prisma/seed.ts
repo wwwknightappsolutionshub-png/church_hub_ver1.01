@@ -387,7 +387,6 @@ async function main() {
       'Follow-up',
       'Harvesters Squad',
       'Prayer Squad',
-      'Winning Foundation School',
       "Children's Church Teachers",
     ]);
     if (!existingLeader) {

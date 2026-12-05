@@ -1,13 +1,17 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ExternalLink, Loader2, Users } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Loader2, Plus, Users } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import {
   EnterpriseHero,
   EnterpriseShell,
 } from '@/components/layout/EnterpriseModuleShell';
+import { CreateCellMinisterModal } from '@/components/ministry-cells/CreateCellMinisterModal';
+import { CreateProvinceModal } from '@/components/ministry-cells/CreateProvinceModal';
 import type { MinistryCellsContext } from '@/components/ministry-cells/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -41,6 +45,14 @@ function formatAttendance(row: CellMinisterApiRow) {
 }
 
 export function CellMinistersPage() {
+  const queryClient = useQueryClient();
+  const [showProvinceModal, setShowProvinceModal] = useState(false);
+  const [showCellModal, setShowCellModal] = useState(false);
+
+  const refreshMinistry = () => {
+    queryClient.invalidateQueries({ queryKey: ['ministry-cells'] });
+  };
+
   const { data: ctx, isLoading: ctxLoading, error: ctxError } = useApiQuery<MinistryCellsContext>(
     ['ministry-cells', 'context'],
     '/ministry-cells/context',
@@ -77,7 +89,50 @@ export function CellMinistersPage() {
             </Link>
           </Button>
         }
+        badge={
+          ctx?.canManage ? (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="h-9 border-0 bg-white text-slate-900 hover:bg-white/90"
+                data-testid="new-provincial-min-btn"
+                onClick={() => setShowProvinceModal(true)}
+              >
+                <Plus className="mr-1.5 h-4 w-4 shrink-0" />
+                New Provincial Min
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-9 bg-amber-400/90 text-slate-900 hover:bg-amber-300"
+                data-testid="new-cell-min-btn"
+                onClick={() => setShowCellModal(true)}
+              >
+                <Plus className="mr-1.5 h-4 w-4 shrink-0" />
+                New Cell Min
+              </Button>
+            </div>
+          ) : undefined
+        }
       />
+
+      {ctx?.canManage ? (
+        <>
+          <CreateProvinceModal
+            open={showProvinceModal}
+            onClose={() => setShowProvinceModal(false)}
+            onCreated={refreshMinistry}
+          />
+          <CreateCellMinisterModal
+            open={showCellModal}
+            onClose={() => setShowCellModal(false)}
+            onCreated={refreshMinistry}
+            leaderSelectEnabled
+          />
+        </>
+      ) : null}
 
       <div className="w-full space-y-4 px-4 py-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-5 md:px-8">
         <div className="flex flex-wrap items-center justify-between gap-2">

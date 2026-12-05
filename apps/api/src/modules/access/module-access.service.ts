@@ -22,6 +22,7 @@ import {
   type PlatformPermissionKey,
 } from '../platform/platform-permissions.catalog';
 import { isUnitDeputyRole } from '../service-units/service-unit-leader-roles';
+import { splitOversightUnits } from './oversight-units';
 import {
   ESTABLISHMENT_ACCESS_NONE,
   establishmentAccessFromMode,
@@ -40,6 +41,8 @@ export interface UserMemberContext {
   /** Units where the member is Assistant or Secretary (not Unit Admin). */
   unitDeputyUnitIds: string[];
   unitLeaderUnitIds: string[];
+  /** Follow-up / Harvesters units where this member is primary unit leader (volunteer managers). */
+  establishmentLeaderUnitIds: string[];
 }
 
 @Injectable()
@@ -77,6 +80,11 @@ export class ModuleAccessService {
       .filter((l) => !l.isUnitAdmin && isUnitDeputyRole(l.role))
       .map((l) => l.serviceUnitId);
 
+    const establishmentLeaderUnitIds = await this.resolveEstablishmentLeaderUnitIds({
+      churchId,
+      memberId: user.member?.id ?? null,
+    });
+
     return {
       userId,
       churchId,
@@ -88,7 +96,42 @@ export class ModuleAccessService {
       unitAdminUnitIds,
       unitDeputyUnitIds,
       unitLeaderUnitIds,
+      establishmentLeaderUnitIds,
     };
+  }
+
+  /**
+   * Service units (Follow-up, Harvesters) where the member is the primary unit leader —
+   * not Assistant/Secretary. Used for Establishment volunteer manager nav.
+   */
+  async resolveEstablishmentLeaderUnitIds(
+    ctx: Pick<UserMemberContext, 'churchId' | 'memberId'>,
+  ): Promise<string[]> {
+    if (!ctx.memberId) return [];
+    const units = await this.prisma.serviceUnit.findMany({
+      where: {
+        churchId: ctx.churchId,
+        isActive: true,
+        name: { in: [...ESTABLISHMENT_MANAGER_UNIT_NAMES] },
+        leaders: { some: { memberId: ctx.memberId } },
+      },
+      select: {
+        id: true,
+        leaders: {
+          where: { memberId: ctx.memberId },
+          select: { isUnitAdmin: true, role: true },
+        },
+      },
+    });
+    return units
+      .filter((unit) => {
+        const leadership = unit.leaders[0];
+        return (
+          !!leadership &&
+          (leadership.isUnitAdmin || !isUnitDeputyRole(leadership.role))
+        );
+      })
+      .map((unit) => unit.id);
   }
 
   canAccessMyProfile(ctx: UserMemberContext): boolean {
@@ -416,6 +459,48 @@ export class ModuleAccessService {
    * Cell Minister / Assistant / Secretary only (not Admin/Pastor).
    * Used for post-login landing on the branch workspace.
    */
+  async resolveOversightUnitIds(ctx: Pick<UserMemberContext, 'churchId' | 'memberId'>): Promise<{
+    workforceLeaderUnitIds: string[];
+    otherServiceUnitIds: string[];
+  }> {
+    if (!ctx.memberId) {
+      return { workforceLeaderUnitIds: [], otherServiceUnitIds: [] };
+    }
+    const [legacy, current] = await Promise.all([
+      this.prisma.serviceUnit.findFirst({ where: { churchId: ctx.churchId, name: 'Elders Team' }, select: { id: true } }),
+      this.prisma.serviceUnit.findFirst({ where: { churchId: ctx.churchId, name: 'Workforce' }, select: { id: true } }),
+    ]);
+    if (legacy && !current) {
+      await this.prisma.serviceUnit.update({ where: { id: legacy.id }, data: { name: 'Workforce' } });
+    }
+    const units = await this.prisma.serviceUnit.findMany({
+      where: {
+        churchId: ctx.churchId,
+        isActive: true,
+        OR: [
+          { members: { some: { memberId: ctx.memberId } } },
+          { leaders: { some: { memberId: ctx.memberId } } },
+        ],
+      },
+      select: {
+        id: true,
+        name: true,
+        leaders: {
+          where: { memberId: ctx.memberId },
+          select: { isUnitAdmin: true, role: true },
+        },
+      },
+    });
+    return splitOversightUnits(
+      units.map((unit) => ({
+        id: unit.id,
+        name: unit.name,
+        isUnitAdmin: unit.leaders[0]?.isUnitAdmin ?? false,
+        role: unit.leaders[0]?.role ?? null,
+      })),
+    );
+  }
+
   async isCellBranchWorkspaceUser(ctx: UserMemberContext): Promise<boolean> {
     if (this.isChurchStaff(ctx)) return false;
     const branchLeader = await this.prisma.cellBranch.findFirst({
@@ -503,6 +588,9 @@ export class ModuleAccessService {
       unitAdminUnitIds: [] as string[],
       unitDeputyUnitIds: [] as string[],
       unitLeaderUnitIds: [] as string[],
+      establishmentLeaderUnitIds: [] as string[],
+      workforceLeaderUnitIds: [] as string[],
+      otherServiceUnitIds: [] as string[],
     };
   }
 
@@ -541,6 +629,9 @@ export class ModuleAccessService {
         unitAdminUnitIds: [] as string[],
         unitDeputyUnitIds: [] as string[],
         unitLeaderUnitIds: [] as string[],
+        establishmentLeaderUnitIds: [] as string[],
+        workforceLeaderUnitIds: [] as string[],
+        otherServiceUnitIds: [] as string[],
       };
     }
 
@@ -569,11 +660,15 @@ export class ModuleAccessService {
         unitAdminUnitIds: [] as string[],
         unitDeputyUnitIds: [] as string[],
         unitLeaderUnitIds: [] as string[],
+        establishmentLeaderUnitIds: [] as string[],
+        workforceLeaderUnitIds: [] as string[],
+        otherServiceUnitIds: [] as string[],
       };
     }
 
-    const establishmentAccess = await this.resolveEstablishmentAccess(ctx);
+  const establishmentAccess = await this.resolveEstablishmentAccess(ctx);
     const isCellBranchWorkspaceUser = await this.isCellBranchWorkspaceUser(ctx);
+    const oversightUnits = await this.resolveOversightUnitIds(ctx);
 
     return {
       isPlatformAdmin: false,
@@ -598,6 +693,9 @@ export class ModuleAccessService {
       unitAdminUnitIds: ctx.unitAdminUnitIds,
       unitDeputyUnitIds: ctx.unitDeputyUnitIds,
       unitLeaderUnitIds: ctx.unitLeaderUnitIds,
+      establishmentLeaderUnitIds: ctx.establishmentLeaderUnitIds,
+      workforceLeaderUnitIds: oversightUnits.workforceLeaderUnitIds,
+      otherServiceUnitIds: oversightUnits.otherServiceUnitIds,
     };
   }
 

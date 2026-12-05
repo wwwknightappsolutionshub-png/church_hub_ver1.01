@@ -15,6 +15,7 @@ describe('Department weekly report security', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const service: any = Object.create(ServiceUnitsDepartmentService.prototype);
     service.commQueue = { enqueue };
+    service.workforceAlerts = { notifyLeaders: jest.fn().mockResolvedValue(undefined) };
     service.moduleAccess = {
       resolveContext: jest.fn().mockResolvedValue({
         userId: 'user-1',

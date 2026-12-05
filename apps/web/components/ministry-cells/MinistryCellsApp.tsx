@@ -18,10 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  CreateCellBranchSchema,
-  UpdateCellBranchSchema,
-} from '@church-hub/shared-types';
+import { UpdateCellBranchSchema } from '@church-hub/shared-types';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
@@ -34,6 +31,7 @@ import {
 } from '@/components/layout/EnterpriseModuleShell';
 import { cn } from '@/lib/utils';
 import { BranchLeaderSelect } from '@/components/ministry-cells/BranchLeaderSelect';
+import { CreateCellMinisterModal } from '@/components/ministry-cells/CreateCellMinisterModal';
 import {
   CellBranchDetailPanel,
 } from '@/components/ministry-cells/CellBranchDetailPanel';
@@ -80,7 +78,6 @@ export function MinistryCellsApp() {
   const searchParams = useSearchParams();
   const [showCreateBranch, setShowCreateBranch] = useState(false);
   const [showCreateProvince, setShowCreateProvince] = useState(false);
-  const [createLeaderId, setCreateLeaderId] = useState('');
   const [editBranchOpen, setEditBranchOpen] = useState(false);
   const [editName, setEditName] = useState('');
   const [editLocation, setEditLocation] = useState('');
@@ -236,34 +233,6 @@ export function MinistryCellsApp() {
     setEditPostcode(branchDetail.postcode ?? '');
     setEditLeaderId(branchDetail.leader?.id ?? '');
   }, [branchDetail, editBranchOpen]);
-
-  const createBranch = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    const parsed = CreateCellBranchSchema.safeParse({
-      name: fd.get('name'),
-      location: fd.get('location') || undefined,
-      postcode: fd.get('postcode'),
-      leaderUserId: createLeaderId || undefined,
-    });
-    if (!parsed.success) {
-      toast.error(parsed.error.errors[0]?.message || 'Check the cell details');
-      return;
-    }
-    try {
-      await api.post('/ministry-cells/branches', parsed.data);
-      toast.success('Cell branch created');
-      invalidate();
-      setShowCreateBranch(false);
-      setCreateLeaderId('');
-      (e.target as HTMLFormElement).reset();
-    } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { message?: string | string[] } } })?.response?.data
-          ?.message;
-      toast.error(Array.isArray(msg) ? msg[0] : msg || 'Failed to create branch');
-    }
-  };
 
   const saveBranchEdit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -540,14 +509,20 @@ export function MinistryCellsApp() {
                       size="sm"
                       variant="outline"
                       className="h-9"
+                      data-testid="new-provincial-min-btn"
                       onClick={() => setShowCreateProvince(true)}
                     >
                       <Plus className="mr-1.5 h-4 w-4 shrink-0" />
-                      Province
+                      New Provincial Min
                     </Button>
-                    <Button size="sm" className="h-9" onClick={() => setShowCreateBranch(true)}>
+                    <Button
+                      size="sm"
+                      className="h-9"
+                      data-testid="new-cell-min-btn"
+                      onClick={() => setShowCreateBranch(true)}
+                    >
                       <Plus className="mr-1.5 h-4 w-4 shrink-0" />
-                      Add New Cell
+                      New Cell Min
                     </Button>
                   </div>
                 )}
@@ -555,98 +530,13 @@ export function MinistryCellsApp() {
             </div>
           )}
 
-          {showCreateBranch && ctx.canManage ? (
-            <div
-              className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4"
-              onClick={() => {
-                setShowCreateBranch(false);
-                setCreateLeaderId('');
-              }}
-            >
-              <div
-                className="flex max-h-[min(94vh,36rem)] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-background shadow-xl sm:rounded-2xl"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="add-new-cell-title"
-                data-testid="add-new-cell-modal"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
-                  <div>
-                    <h2 id="add-new-cell-title" className="text-base font-semibold">
-                      Add New Cell
-                    </h2>
-                    <p className="text-xs text-muted-foreground">
-                      Create a cell branch and optionally assign a leader
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    className="h-8 w-8"
-                    aria-label="Close"
-                    onClick={() => {
-                      setShowCreateBranch(false);
-                      setCreateLeaderId('');
-                    }}
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
-
-                <form
-                  className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4"
-                  onSubmit={createBranch}
-                >
-                  <div className="space-y-1">
-                    <Label htmlFor="name">Name</Label>
-                    <Input id="name" name="name" className="h-10" required autoFocus />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="postcode">Postcode</Label>
-                    <Input
-                      id="postcode"
-                      name="postcode"
-                      className="h-10"
-                      placeholder="N1 1AA"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="location">Location</Label>
-                    <Input
-                      id="location"
-                      name="location"
-                      className="h-10"
-                      placeholder="Area or address"
-                    />
-                  </div>
-                  <BranchLeaderSelect
-                    id="create-leader"
-                    value={createLeaderId}
-                    onChange={setCreateLeaderId}
-                    enabled={ctx.canManage}
-                  />
-                  <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-                    <Button type="submit" className="h-10 flex-1 sm:flex-none">
-                      Create cell
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="h-10"
-                      onClick={() => {
-                        setShowCreateBranch(false);
-                        setCreateLeaderId('');
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </form>
-              </div>
-            </div>
+          {ctx.canManage ? (
+            <CreateCellMinisterModal
+              open={showCreateBranch}
+              onClose={() => setShowCreateBranch(false)}
+              onCreated={invalidate}
+              leaderSelectEnabled={ctx.canManage}
+            />
           ) : null}
 
           {showBranchGrid && !showWorkspace && !ctx.canManage && (

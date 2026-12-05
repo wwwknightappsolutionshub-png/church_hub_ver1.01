@@ -194,8 +194,8 @@ export class MinistryCellsAccessService {
   }
 
   /**
-   * Assign Assistant/Secretary on a branch: church staff, primary cell minister,
-   * or that branch’s Assistant/Secretary. Province assign remains primary leader / staff only.
+   * Assign Assistant/Secretary on a branch: church staff or the primary cell minister.
+   * Province assign remains the primary provincial leader or church staff.
    */
   async assertCanAssignDeputies(
     user: AuthUser,
@@ -211,9 +211,8 @@ export class MinistryCellsAccessService {
       });
       if (!branch) throw new NotFoundException('Branch not found');
       if (branch.leaderUserId === user.userId) return ctx;
-      if (ctx.deputyBranchIds.includes(scope.branchId)) return ctx;
       throw new ForbiddenException(
-        'Only the cell minister, Assistant, Secretary, or church staff can assign Assistant or Secretary',
+        'Only the cell minister or church staff can assign Assistant or Secretary',
       );
     }
     if (scope.provinceId) {

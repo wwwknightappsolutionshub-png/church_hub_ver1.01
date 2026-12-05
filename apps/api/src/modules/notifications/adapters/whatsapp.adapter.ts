@@ -30,6 +30,11 @@ export class WhatsAppAdapter {
     this.cache = null;
   }
 
+  async isGatewayConnected(): Promise<boolean> {
+    const creds = await this.credentials();
+    return Boolean(creds.enabled && creds.apiUrl && creds.apiKey && creds.sessionId);
+  }
+
   private async credentials() {
     const now = Date.now();
     if (this.cache && now - this.cache.at < WhatsAppAdapter.CACHE_MS) {

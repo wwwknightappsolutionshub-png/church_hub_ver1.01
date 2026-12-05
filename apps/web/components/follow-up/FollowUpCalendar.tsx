@@ -4,7 +4,11 @@ import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { STAGE_LABELS, formatDue } from '@/lib/follow-up';
-import { stageLabelMap, type ResolvedPipeline } from '@/lib/pipeline-definition';
+import {
+  stageBadgeClass,
+  stageLabelMap,
+  type ResolvedPipeline,
+} from '@/lib/pipeline-definition';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -77,13 +81,21 @@ export function FollowUpCalendar({ onSelect, selectedId, pipeline }: FollowUpCal
     return (data ?? []).filter((i) => i.id === selectedId);
   }, [data, selectedId]);
 
+  const stageKeysInMonth = useMemo(() => {
+    const keys = new Set<string>();
+    for (const item of data ?? []) {
+      if (item.stage) keys.add(item.stage);
+    }
+    return [...keys];
+  }, [data]);
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-heading text-lg font-bold">Next-action calendar</h3>
           <p className="text-sm text-muted-foreground">
-            All active leads with a due date and the action to take
+            Pending next actions by journey stage and assignee
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -118,6 +130,22 @@ export function FollowUpCalendar({ onSelect, selectedId, pipeline }: FollowUpCal
           </Button>
         </div>
       </div>
+
+      {stageKeysInMonth.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5" aria-label="Journey stage legend">
+          {stageKeysInMonth.map((stage) => (
+            <span
+              key={stage}
+              className={cn(
+                'inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold',
+                stageBadgeClass(pipeline, stage),
+              )}
+            >
+              {labels[stage] ?? STAGE_LABELS[stage] ?? stage}
+            </span>
+          ))}
+        </div>
+      ) : null}
 
       {isLoading ? (
         <div className="flex justify-center py-16">
@@ -156,13 +184,19 @@ export function FollowUpCalendar({ onSelect, selectedId, pipeline }: FollowUpCal
                           type="button"
                           onClick={() => onSelect(item.id)}
                           className={cn(
-                            'block w-full truncate rounded px-1 py-0.5 text-left text-[10px] font-medium',
+                            'block w-full truncate rounded border px-1 py-0.5 text-left text-[10px] font-medium',
                             item.journeyDiscontinuedAt || item.archiveRequestedAt
-                              ? 'bg-red-100 text-red-900'
-                              : 'bg-sky-100 text-sky-950 dark:bg-sky-950 dark:text-sky-100',
+                              ? 'border-red-300 bg-red-100 text-red-900'
+                              : stageBadgeClass(pipeline, item.stage),
                             selectedId === item.id && 'ring-1 ring-primary',
                           )}
-                          title={`${item.contactName}: ${item.nextAction || labels[item.stage] || STAGE_LABELS[item.stage] || item.stage}`}
+                          title={`${item.contactName} · ${labels[item.stage] ?? item.stage}${
+                            item.nextAction ? ` · ${item.nextAction}` : ''
+                          }${
+                            item.assignedTo
+                              ? ` · ${item.assignedTo.firstName} ${item.assignedTo.lastName}`
+                              : ''
+                          }`}
                         >
                           {item.contactName}
                         </button>
@@ -197,8 +231,18 @@ export function FollowUpCalendar({ onSelect, selectedId, pipeline }: FollowUpCal
                     <div>
                       <p className="font-medium">{item.contactName}</p>
                       <p className="text-xs text-muted-foreground">
-                        {labels[item.stage] ?? STAGE_LABELS[item.stage] ?? item.stage}
-                        {item.nextAction ? ` · ${item.nextAction}` : ''}
+                        <span
+                          className={cn(
+                            'mr-1.5 inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-semibold',
+                            stageBadgeClass(pipeline, item.stage),
+                          )}
+                        >
+                          {labels[item.stage] ?? STAGE_LABELS[item.stage] ?? item.stage}
+                        </span>
+                        {item.nextAction ? item.nextAction : null}
+                        {item.assignedTo
+                          ? ` · Assigned: ${item.assignedTo.firstName} ${item.assignedTo.lastName}`
+                          : ''}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">

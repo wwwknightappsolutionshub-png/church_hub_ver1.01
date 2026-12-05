@@ -167,20 +167,26 @@ describe('MemberPrivacyService', () => {
       email: 'ada@example.com',
       notes: 'secret care plan',
       dateOfBirth: '1815-12-10',
-      roles: ['ADMIN', 'ADULT'],
+      roles: ['ADMIN', 'PASTOR', 'ADULT'],
       userId: 'link-user',
       address: '10 Downing St',
+      zip: 'SW1A 2AA',
+      familyId: 'fam-1',
       city: 'London',
-      customFields: { ssn: 'x' },
+      facebook: 'secret-profile',
+      customFields: { allergy: 'none' },
     });
     expect(out.firstName).toBe('Ada');
     expect(out.email).toBe('ada@example.com');
     expect(out.city).toBe('London');
+    expect(out.address).toBe('10 Downing St');
+    expect(out.zip).toBe('SW1A 2AA');
+    expect(out.dateOfBirth).toBe('1815-12-10');
+    expect(out.familyId).toBe('fam-1');
+    expect(out.customFields).toEqual({ allergy: 'none' });
     expect(out.notes).toBeUndefined();
-    expect(out.dateOfBirth).toBeUndefined();
     expect(out.userId).toBeUndefined();
-    expect(out.address).toBeUndefined();
-    expect(out.customFields).toBeUndefined();
+    expect(out.facebook).toBeUndefined();
     expect(out.roles).toEqual(['ADULT']);
   });
 

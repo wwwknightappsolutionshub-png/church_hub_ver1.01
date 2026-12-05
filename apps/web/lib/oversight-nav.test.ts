@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { resolveOversightMenu, WORKFORCE_PAGE_COPY, WSF_PAGE_COPY } from './oversight-nav';
+import { WORKFORCE_LEADER_NAV, WSF_LEADER_NAV } from './member-nav';
+
+const base = {
+  isChurchStaff: false,
+  isEstablishmentLeader: false,
+  isCellBranchWorkspaceUser: false,
+  workforceLeaderUnitIds: [] as string[],
+  otherServiceUnitIds: [] as string[],
+  unitAdminUnitIds: [] as string[],
+  unitDeputyUnitIds: [] as string[],
+  establishmentLeaderUnitIds: [] as string[],
+};
+
+describe('resolveOversightMenu', () => {
+  it('gives Elders Team leaders the workforce menu and keeps profile and settings', () => {
+    const menu = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/lounge',
+      workforceLeaderUnitIds: ['elders'],
+      unitAdminUnitIds: ['elders'],
+    });
+    expect(menu.mode).toBe('workforce');
+    expect(menu.leadership?.map((item) => item.label)).toEqual([
+      'Calendar',
+      'Analytics',
+      'Units Attendance Report',
+      'Unit Meeting Reports',
+      'Message Templates',
+      'Messages',
+      'Notifications',
+      'Profile',
+      'Settings',
+    ]);
+    expect(menu.leadership?.some((item) => item.label === 'Service Unit Hub')).toBe(false);
+  });
+
+  it('shows the hub only when a workforce leader also belongs to another unit', () => {
+    const menu = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/workforce/calendar',
+      workforceLeaderUnitIds: ['elders'],
+      otherServiceUnitIds: ['choir'],
+      unitAdminUnitIds: ['elders'],
+    });
+    const labels = menu.leadership?.map((item) => item.label) ?? [];
+    expect(labels).toContain('Service Unit Hub');
+    expect(labels.indexOf('Service Unit Hub')).toBeLessThan(labels.indexOf('Profile'));
+  });
+
+  it('switches to the other unit menu while that unit is open', () => {
+    const leading = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/service-units/choir',
+      workforceLeaderUnitIds: ['elders'],
+      otherServiceUnitIds: ['choir'],
+      unitAdminUnitIds: ['elders', 'choir'],
+    });
+    expect(leading.mode).toBe('unit-leader');
+
+    const member = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/service-units/choir',
+      workforceLeaderUnitIds: ['elders'],
+      otherServiceUnitIds: ['choir'],
+      unitAdminUnitIds: ['elders'],
+    });
+    expect(member.mode).toBe('member-unit');
+  });
+
+  it('keeps church admin and pastor on their existing menu', () => {
+    const menu = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/workforce/calendar',
+      isChurchStaff: true,
+      workforceLeaderUnitIds: ['elders'],
+      isCellBranchWorkspaceUser: true,
+    });
+    expect(menu.mode).toBe('passthrough');
+  });
+
+  it('gives WSF cell leaders their menu and keeps other unit leaders unchanged', () => {
+    const wsf = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/lounge',
+      isCellBranchWorkspaceUser: true,
+    });
+    expect(wsf.mode).toBe('wsf');
+    expect(wsf.leadership?.map((item) => item.label).slice(0, 4)).toEqual([
+      'Dashboard',
+      'Connect',
+      'Calendar',
+      'Invite',
+    ]);
+
+    const choir = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/lounge',
+      unitAdminUnitIds: ['choir'],
+    });
+    expect(choir.mode).toBe('passthrough');
+  });
+
+  it('uses the establishment menu on establishment routes', () => {
+    const menu = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/establishment',
+      isEstablishmentLeader: true,
+      establishmentLeaderUnitIds: ['follow-up'],
+      workforceLeaderUnitIds: ['elders'],
+    });
+    expect(menu.mode).toBe('establishment');
+  });
+
+  it('maps every workforce and WSF menu href to a page', () => {
+    for (const item of WORKFORCE_LEADER_NAV) {
+      if (!item.href.startsWith('/dashboard/workforce/')) continue;
+      const section = item.href.split('/').pop() as keyof typeof WORKFORCE_PAGE_COPY;
+      expect(WORKFORCE_PAGE_COPY[section]?.title).toBe(item.label);
+    }
+    expect(WSF_PAGE_COPY.dashboard.title).toBe('Dashboard');
+    for (const item of WSF_LEADER_NAV) {
+      if (!item.href.startsWith('/dashboard/wsf/')) continue;
+      const section = item.href.split('/').pop() as keyof typeof WSF_PAGE_COPY;
+      expect(WSF_PAGE_COPY[section]?.title).toBe(item.label);
+    }
+  });
+});

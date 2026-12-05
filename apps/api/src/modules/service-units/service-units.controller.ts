@@ -138,6 +138,18 @@ export class ServiceUnitsController {
     return this.serviceUnits.listUnitMembers(user.userId, churchId, id);
   }
 
+  @Get(':id/leadership-roster')
+  @ApiOperation({
+    summary: 'Church member picker for unit deputy roles (unit admin or church staff)',
+  })
+  leadershipRoster(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.serviceUnits.listLeadershipRosterCandidates(user.userId, churchId, id);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get service unit details (members only)' })
   getOne(

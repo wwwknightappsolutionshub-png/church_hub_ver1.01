@@ -18,4 +18,8 @@ export class SmsAdapter {
   async sendWhatsApp(payload: SmsPayload) {
     return this.whatsApp.send(payload);
   }
+
+  isWhatsAppConnected(): Promise<boolean> {
+    return this.whatsApp.isGatewayConnected();
+  }
 }

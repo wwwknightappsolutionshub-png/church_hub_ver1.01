@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { MemberGender, MemberRoleType, MemberStatus, Prisma } from '@prisma/client';
 import { optionalPhoneSchema } from '@church-hub/shared-types';
 import { PrismaService } from '../../prisma/prisma.module';
@@ -16,6 +16,8 @@ import { MemberPrivacyService } from '../member-privacy/member-privacy.service';
 import type { AuthUser } from '../auth/current-user.decorator';
 import { MembershipActivityService } from './membership-activity.service';
 import { MembershipRegistryService } from './membership-registry.service';
+import { AuthService } from '../auth/auth.service';
+import { detachMemberAssignments } from '../../common/detach-member-assignments';
 
 function normalizeOptionalUkPhone(value?: string | null): string | null {
   if (value == null || !String(value).trim()) return null;
@@ -48,6 +50,7 @@ export class MembershipService {
     private readonly registry: MembershipRegistryService,
     private readonly securityAudit: SecurityAuditService,
     private readonly memberPrivacy: MemberPrivacyService,
+    @Inject(forwardRef(() => AuthService)) private readonly auth: AuthService,
   ) {}
 
   getCatalog() {
@@ -827,6 +830,44 @@ export class MembershipService {
 
   async deleteMember(churchId: string, id: string, actorUserId?: string) {
     const member = await this.getMember(churchId, id);
+    if (member.userId && member.userId === actorUserId) {
+      throw new BadRequestException('You cannot delete your own member record');
+    }
+    if (member.userId) {
+      const linked = await this.prisma.user.findFirst({
+        where: { id: member.userId, churchId },
+        include: { roles: { include: { role: true } } },
+      });
+      const roleNames = linked?.roles.map((r) => r.role.name) ?? [];
+      if (roleNames.includes('PLATFORM_ADMIN')) {
+        throw new ForbiddenException('Cannot remove a platform admin through membership delete');
+      }
+      const provinceLeadership = await this.prisma.cellProvince.count({
+        where: { churchId, leaderUserId: member.userId },
+      });
+      if (provinceLeadership > 0) {
+        throw new BadRequestException(
+          'Reassign or remove cell province leadership before deleting this member',
+        );
+      }
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await detachMemberAssignments(tx as never, churchId, id, member.userId);
+    });
+
+    if (member.userId) {
+      await this.auth.revokeRefreshTokensForUser(member.userId);
+      await this.securityAudit.append({
+        churchId,
+        actorId: actorUserId ?? null,
+        action: 'STAFF_DEACTIVATED',
+        targetType: 'User',
+        targetId: member.userId,
+        metadata: { reason: 'member_soft_delete' },
+      });
+    }
+
     await this.activity.log(
       churchId,
       id,
@@ -834,18 +875,15 @@ export class MembershipService {
       `Member soft-deleted: ${member.firstName} ${member.lastName}`,
       { actorUserId },
     );
-    await this.prisma.member.update({
-      where: { id },
-      data: { deletedAt: new Date() },
-    });
     await this.securityAudit.append({
       churchId,
       actorId: actorUserId ?? null,
       action: 'SOFT_DELETE_MEMBER',
       targetType: 'Member',
       targetId: id,
+      metadata: { rolesRevoked: true, assignmentsCleared: true },
     });
-    return { success: true, softDeleted: true };
+    return { success: true, softDeleted: true, rolesRevoked: true };
   }
 
   async restoreMember(churchId: string, id: string, actorUserId?: string) {

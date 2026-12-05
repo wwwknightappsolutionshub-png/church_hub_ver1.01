@@ -11,6 +11,11 @@ import { CommunicationsModule } from '../communications/communications.module';
 import { AccessModule } from '../access/access.module';
 import { AuthModule } from '../auth/auth.module';
 import { AutomationModule } from '../automation/automation.module';
+import { FollowUpModule } from '../follow-up/follow-up.module';
+import { WorkforceOversightController } from './workforce-oversight.controller';
+import { WorkforceOversightService } from './workforce-oversight.service';
+import { WorkforceConnectService } from './workforce-connect.service';
+import { WorkforceAlertService } from './workforce-alert.service';
 
 @Module({
   imports: [
@@ -19,12 +24,16 @@ import { AutomationModule } from '../automation/automation.module';
     CommunicationsModule,
     AccessModule,
     AuthModule,
+    FollowUpModule,
     forwardRef(() => AutomationModule),
   ],
-  controllers: [ServiceUnitsDepartmentController, ServiceUnitsController],
+  controllers: [ServiceUnitsDepartmentController, ServiceUnitsController, WorkforceOversightController],
   providers: [
     ServiceUnitsService,
     ServiceUnitsDepartmentService,
+    WorkforceOversightService,
+    WorkforceConnectService,
+    WorkforceAlertService,
     ServiceUnitsDepartmentScheduler,
     ServiceUnitsAttendanceScheduler,
   ],

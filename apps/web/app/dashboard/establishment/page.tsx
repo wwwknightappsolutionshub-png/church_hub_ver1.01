@@ -28,6 +28,7 @@ import { useMembershipAccess } from '@/lib/hooks/use-membership-access';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { isChurchLeadershipRole } from '@/lib/session-role';
 import { isEstablishmentReadOnly } from '@/lib/establishment-access';
+import { isEstablishmentVolunteerManager } from '@/lib/establishment-leader';
 import { FollowUpCalendar } from '@/components/follow-up/FollowUpCalendar';
 import { FollowUpArchivedTable } from '@/components/follow-up/FollowUpArchivedTable';
 import { EstablishmentWorkerDashboard } from '@/components/follow-up/EstablishmentWorkerDashboard';
@@ -105,7 +106,13 @@ function FollowUpPageContent() {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const { canManageMembers } = useMembershipAccess();
-  const { userRoles, establishmentAccess } = useModuleAccess();
+  const { userRoles, establishmentAccess, isChurchStaff, establishmentLeaderUnitIds } =
+    useModuleAccess();
+  const isVolunteerLeader = isEstablishmentVolunteerManager(
+    establishmentAccess,
+    isChurchStaff,
+    establishmentLeaderUnitIds,
+  );
   const canExport = establishmentAccess.mode === 'manager';
   const canArchive = establishmentAccess.canArchive;
   const canRequestArchive = establishmentAccess.canRequestArchive;
@@ -360,7 +367,9 @@ function FollowUpPageContent() {
         tabs={[
           { id: 'pipeline', label: 'Membership Pipeline' },
           { id: 'table', label: 'Contact Directory' },
-          { id: 'calendar', label: 'Calendar' },
+          ...(isVolunteerLeader
+            ? []
+            : [{ id: 'calendar', label: 'Calendar' }]),
           {
             id: 'archived',
             label:

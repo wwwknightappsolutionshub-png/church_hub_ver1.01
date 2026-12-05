@@ -47,7 +47,7 @@ export function gateRequirementHint(
 
   switch (gate) {
     case 'followUp':
-      return `Available to church staff, Follow-up / Harvesters / Prayer / Winning Foundation units, WSF cell leaders, or Evangelist role. Your status: ${status}. Roles: ${roles}.`;
+      return `Available to church staff, Follow-up / Harvesters / Prayer units, WSF cell leaders, or Evangelist role. Your status: ${status}. Roles: ${roles}.`;
     case 'serviceUnitHub':
       return `Available when you are New Member, Active Member, or Discipled—or already assigned to a service unit. Your status: ${status}.`;
     case 'departmentTools':

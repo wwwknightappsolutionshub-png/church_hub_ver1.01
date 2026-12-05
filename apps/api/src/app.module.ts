@@ -39,6 +39,7 @@ import { UploadsModule } from './modules/uploads/uploads.module';
 import { SermonNotesModule } from './modules/sermon-notes/sermon-notes.module';
 import { Wisdom365Module } from './modules/wisdom365/wisdom365.module';
 import { MinistryCellsModule } from './modules/ministry-cells/ministry-cells.module';
+import { DiscipleshipModule } from './modules/discipleship/discipleship.module';
 import { ChurchCalendarModule } from './modules/church-calendar/church-calendar.module';
 import { MarketingTrialModule } from './modules/marketing-trial/marketing-trial.module';
 import { MarketingInboundModule } from './modules/marketing-inbound/marketing-inbound.module';
@@ -112,6 +113,7 @@ const redisEnabled = process.env.REDIS_ENABLED !== 'false';
     SermonNotesModule,
     Wisdom365Module,
     MinistryCellsModule,
+    DiscipleshipModule,
     ChurchCalendarModule,
     MarketingTrialModule,
     MarketingInboundModule,

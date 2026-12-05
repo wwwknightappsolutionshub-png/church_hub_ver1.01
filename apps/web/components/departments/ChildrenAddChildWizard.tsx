@@ -132,15 +132,18 @@ function buildDateOfBirth(month: string, day: string, year: string): string | un
   const d = parseInt(day, 10);
   const y = parseInt(year, 10);
   if (!y || !m || !d) return undefined;
-  const iso = new Date(y, m - 1, d);
-  if (Number.isNaN(iso.getTime())) return undefined;
-  return iso.toISOString().slice(0, 10);
+  const check = new Date(y, m - 1, d);
+  if (check.getFullYear() !== y || check.getMonth() !== m - 1 || check.getDate() !== d) {
+    return undefined;
+  }
+  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
 function suggestedClassFromDob(month: string, day: string, year: string): string {
   const dob = buildDateOfBirth(month, day, year);
   if (!dob) return '';
-  const birth = new Date(dob);
+  const [y, m, d] = dob.split('-').map((part) => parseInt(part, 10));
+  const birth = new Date(y, m - 1, d);
   const now = new Date();
   let age = now.getFullYear() - birth.getFullYear();
   const md = now.getMonth() - birth.getMonth();
@@ -277,6 +280,16 @@ export function ChildrenAddChildWizard({
       }
       if (!form.classGroup) {
         toast.error('Select a church class for the child');
+        return false;
+      }
+      const birthParts = [form.birthMonth, form.birthDay, form.birthYear.trim()];
+      const birthFilled = birthParts.filter(Boolean).length;
+      if (birthFilled > 0 && birthFilled < 3) {
+        toast.error('Birth date needs month, day, and year, or leave all three blank');
+        return false;
+      }
+      if (birthFilled === 3 && !buildDateOfBirth(form.birthMonth, form.birthDay, form.birthYear)) {
+        toast.error('That birth date is not a real calendar day');
         return false;
       }
       return true;

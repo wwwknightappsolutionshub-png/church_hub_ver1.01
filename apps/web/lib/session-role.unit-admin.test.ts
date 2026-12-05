@@ -36,30 +36,49 @@ describe('unit admin login routing', () => {
     ).toBe('/dashboard/establishment');
   });
 
-  it('prefers unit admin home over Establishment for unit leaders', () => {
+  it('prefers Establishment home for volunteer establishment unit leaders', () => {
     expect(
       memberHomePath({
-        unitAdminUnitIds: ['harvesters'],
+        establishmentLeaderUnitIds: ['follow-up-unit'],
+        unitAdminUnitIds: ['follow-up-unit'],
+        establishmentMode: 'manager',
+      }),
+    ).toBe('/dashboard/establishment');
+  });
+
+  it('prefers unit admin home when not an establishment manager unit', () => {
+    expect(
+      memberHomePath({
+        unitAdminUnitIds: ['choir-unit'],
         canAccessFollowUp: true,
         establishmentMode: 'manager',
       }),
-    ).toBe('/dashboard/service-units/harvesters');
+    ).toBe('/dashboard/service-units/choir-unit');
   });
 
   it('does not override admin/pastor dashboard home', () => {
     expect(postLoginPath('church_admin', { unitAdminUnitIds: ['x'] })).toBe('/dashboard');
   });
 
-  it('lands cell minister / assistant / secretary on ministry-cells workspace', () => {
+  it('lands cell minister / assistant / secretary on the WSF dashboard', () => {
     expect(
       postLoginPath('member', { isCellBranchWorkspaceUser: true }),
-    ).toBe('/dashboard/ministry-cells');
+    ).toBe('/dashboard/wsf');
     expect(
       memberHomePath({
         isCellBranchWorkspaceUser: true,
         unitAdminUnitIds: ['harvesters'],
       }),
-    ).toBe('/dashboard/ministry-cells');
+    ).toBe('/dashboard/wsf');
+  });
+
+  it('lands an Elders Team leader on the workforce calendar', () => {
+    expect(
+      memberHomePath({
+        workforceLeaderUnitIds: ['elders'],
+        isCellBranchWorkspaceUser: true,
+      }),
+    ).toBe('/dashboard/workforce/calendar');
   });
 
   it('lands a deputy-only assistant on their unit detail', () => {

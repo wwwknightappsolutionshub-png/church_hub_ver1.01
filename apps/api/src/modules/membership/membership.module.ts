@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
 import { FollowUpModule } from '../follow-up/follow-up.module';
 import { MemberPrivacyModule } from '../member-privacy/member-privacy.module';
 import { SecurityAuditModule } from '../../common/security/security-audit.module';
@@ -21,7 +22,7 @@ import { EmailAdapter } from '../notifications/adapters/email.adapter';
 import { MembershipAnalyticsDigestService } from './membership-analytics-digest.service';
 
 @Module({
-  imports: [FollowUpModule, MemberPrivacyModule, SecurityAuditModule],
+  imports: [forwardRef(() => AuthModule), FollowUpModule, MemberPrivacyModule, SecurityAuditModule],
   controllers: [MembershipController, MembershipImportController, MembershipRegistryController],
   providers: [
     MembershipImportService,

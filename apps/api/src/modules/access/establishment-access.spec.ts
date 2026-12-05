@@ -14,6 +14,7 @@ function baseCtx(overrides: Partial<UserMemberContext> = {}): UserMemberContext 
     unitAdminUnitIds: [],
     unitDeputyUnitIds: [],
     unitLeaderUnitIds: [],
+    establishmentLeaderUnitIds: [],
     ...overrides,
   };
 }
@@ -56,6 +57,28 @@ describe('Establishment access matrix (Phase 2)', () => {
     );
     expect(access.mode).toBe('manager');
     expect(access.canCreate).toBe(true);
+  });
+
+  it('resolveEstablishmentLeaderUnitIds picks primary leader on manager units', async () => {
+    serviceUnitFindMany.mockResolvedValue([
+      {
+        id: 'fu-unit',
+        leaders: [{ isUnitAdmin: true, role: 'LEADER' }],
+      },
+    ]);
+    const ids = await service.resolveEstablishmentLeaderUnitIds({
+      churchId: 'church-a',
+      memberId: 'member-1',
+    });
+    expect(ids).toEqual(['fu-unit']);
+    expect(serviceUnitFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          churchId: 'church-a',
+          name: { in: expect.any(Array) },
+        }),
+      }),
+    );
   });
 
   it('Follow-up Unit Leader → manager', async () => {

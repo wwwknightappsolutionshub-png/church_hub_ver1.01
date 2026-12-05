@@ -1,8 +1,11 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   BarChart3,
+  Bell,
   BookOpen,
   Briefcase,
+  CalendarDays,
+  ClipboardList,
   Coffee,
   Disc3,
   Heart,
@@ -11,11 +14,14 @@ import {
   Layers,
   LayoutDashboard,
   LifeBuoy,
+  Mail,
   Megaphone,
+  MessageSquare,
   Radio,
   ScrollText,
   Sunrise,
   Inbox,
+  FileText,
   LayoutTemplate,
   Sparkles,
   Star,
@@ -24,6 +30,7 @@ import {
   Zap,
   UserCircle,
   UserCog,
+  UserPlus,
   Users,
   Lightbulb,
 } from 'lucide-react';
@@ -184,6 +191,61 @@ export const STAFF_LEADERSHIP_NAV: DashboardNavItem[] = [
  */
 export const UNIT_ADMIN_LEADERSHIP_NAV: DashboardNavItem[] = [
   { href: '/dashboard/service-units', label: 'Service Unit Hub', icon: Layers },
+  { href: '/dashboard/profile', label: 'Profile', icon: UserCircle },
+  { href: '/dashboard/settings', label: 'Settings', icon: Settings },
+];
+
+/** Follow-up / Harvesters primary unit leader — focused Establishment workspace. */
+/** Workforce unit admin, assistant, and secretary. Profile and Settings stay on this list. */
+export const WORKFORCE_LEADER_NAV: DashboardNavItem[] = [
+  { href: '/dashboard/workforce/calendar', label: 'Calendar', icon: CalendarDays },
+  { href: '/dashboard/workforce/analytics', label: 'Analytics', icon: BarChart3 },
+  { href: '/dashboard/workforce/attendance', label: 'Units Attendance Report', icon: ClipboardList },
+  { href: '/dashboard/workforce/meeting-reports', label: 'Unit Meeting Reports', icon: FileText },
+  { href: '/dashboard/workforce/message-templates', label: 'Message Templates', icon: Mail },
+  { href: '/dashboard/workforce/messages', label: 'Messages', icon: MessageSquare },
+  { href: '/dashboard/workforce/notifications', label: 'Notifications', icon: Bell },
+  { href: '/dashboard/profile', label: 'Profile', icon: UserCircle },
+  { href: '/dashboard/settings', label: 'Settings', icon: Settings },
+];
+
+export const DISCIPLESHIP_SECTION_CODE: Record<string, string> = {
+  'winning-foundation': 'WINNING_FOUNDATION',
+  baptism: 'BAPTISM',
+  bcc: 'BCC',
+  ldc: 'LDC',
+  lcc: 'LCC',
+};
+
+export function visibleDiscipleshipNav(showAll: boolean, teacherCodes: string[]) {
+  if (showAll) return DISCIPLESHIP_NAV;
+  const codes = new Set(teacherCodes);
+  return DISCIPLESHIP_NAV.filter((item) => codes.has(DISCIPLESHIP_SECTION_CODE[item.href.split('/').pop() ?? '']));
+}
+
+export const DISCIPLESHIP_NAV: DashboardNavItem[] = [
+  { href: '/dashboard/discipleship/winning-foundation', label: 'Winning Foundation', icon: BookOpen },
+  { href: '/dashboard/discipleship/baptism', label: 'Baptism', icon: BookOpen },
+  { href: '/dashboard/discipleship/bcc', label: 'BCC', icon: BookOpen },
+  { href: '/dashboard/discipleship/ldc', label: 'LDC', icon: BookOpen },
+  { href: '/dashboard/discipleship/lcc', label: 'LCC', icon: BookOpen },
+];
+
+/** WSF cell minister, assistant, and secretary. */
+export const WSF_LEADER_NAV: DashboardNavItem[] = [
+  { href: '/dashboard/wsf', label: 'Dashboard', icon: LayoutDashboard, exact: true },
+  { href: '/dashboard/wsf/connect', label: 'Connect', icon: MessageSquare },
+  { href: '/dashboard/wsf/calendar', label: 'Calendar', icon: CalendarDays },
+  { href: '/dashboard/wsf/invite', label: 'Invite', icon: Mail },
+  { href: '/dashboard/profile', label: 'Profile', icon: UserCircle },
+  { href: '/dashboard/settings', label: 'Settings', icon: Settings },
+];
+
+export const ESTABLISHMENT_UNIT_LEADER_NAV: DashboardNavItem[] = [
+  { href: '/dashboard/establishment', label: 'Membership Pipeline', icon: HeartHandshake, exact: true },
+  { href: '/dashboard/establishment/calendar', label: 'Calendar', icon: CalendarDays },
+  { href: '/dashboard/establishment/templates', label: 'Message Templates', icon: Mail },
+  { href: '/dashboard/establishment/team', label: 'Add Leader', icon: UserPlus },
   { href: '/dashboard/profile', label: 'Profile', icon: UserCircle },
   { href: '/dashboard/settings', label: 'Settings', icon: Settings },
 ];

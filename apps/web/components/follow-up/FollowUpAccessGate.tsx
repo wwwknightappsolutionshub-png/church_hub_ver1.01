@@ -23,8 +23,7 @@ export function FollowUpAccessGate({ children }: { children: React.ReactNode }) 
         <h2 className="mt-4 font-heading text-xl font-bold">Establishment access restricted</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           This module is for church staff and members of Outreach, Harvesters Squad (evangelism),
-          Prayer Squad, or Winning Foundation School. Join one of those service units from the hub to
-          request access.
+          or Prayer Squad. Join one of those service units from the hub to request access.
         </p>
         <Button asChild className="mt-6">
           <Link href="/dashboard/service-units">Open Service Unit Hub</Link>

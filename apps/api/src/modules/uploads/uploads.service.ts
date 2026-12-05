@@ -78,6 +78,11 @@ export class UploadsService implements OnModuleInit {
     return this.saveFile(['sermons', churchId, 'pdf'], file);
   }
 
+  saveCellOutline(churchId: string, branchId: string, file: Express.Multer.File): Promise<UploadResult> {
+    this.assertMime(file, /^application\/pdf$/, 'PDF file required');
+    return this.saveFile(['cells', churchId, branchId, 'teaching'], file);
+  }
+
   saveDeptCurriculumPdf(
     churchId: string,
     serviceUnitId: string,

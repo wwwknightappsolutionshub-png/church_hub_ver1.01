@@ -18,6 +18,27 @@ import { MultiStepFormDialog } from '@/components/membership/MultiStepFormDialog
 import { FieldLabel, WizardSection } from '@/components/membership/WizardFormSection';
 import { addressFieldLabel } from '@/lib/membership/address-labels';
 
+function customFieldsFromRows(rows: unknown): Record<string, string | boolean | null> {
+  if (!Array.isArray(rows)) return {};
+  const out: Record<string, string | boolean | null> = {};
+  for (const row of rows) {
+    const record = row as {
+      valueText?: string | null;
+      definition?: { fieldKey?: string; fieldType?: string };
+    };
+    const key = record.definition?.fieldKey;
+    if (!key) continue;
+    if (record.valueText == null || record.valueText === '') {
+      out[key] = null;
+    } else if (record.definition?.fieldType === 'BOOLEAN') {
+      out[key] = record.valueText === 'true';
+    } else {
+      out[key] = record.valueText;
+    }
+  }
+  return out;
+}
+
 const STEPS = [
   {
     id: 'household',
@@ -104,9 +125,7 @@ export function FamilyEditorDialog({
         setHomeCell(String(f.homeCell ?? ''));
         setSpecialOccasion(String(f.specialOccasion ?? ''));
         setSpecialOccasionDate(
-          f.specialOccasionDate
-            ? new Date(String(f.specialOccasionDate)).toISOString().slice(0, 10)
-            : '',
+          String(f.specialOccasionDate ?? '').match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? '',
         );
         setAddress(String(f.address ?? ''));
         setAddress2(String(f.address2 ?? ''));
@@ -116,6 +135,7 @@ export function FamilyEditorDialog({
         setCountry(String(f.country ?? ''));
         setHomePhone(String(f.homePhone ?? ''));
         setEmail(String(f.email ?? ''));
+        setCustomFields(customFieldsFromRows(f.customFieldValues));
         setPropertyIds(
           Array.isArray(f.propertyAssignments)
             ? (

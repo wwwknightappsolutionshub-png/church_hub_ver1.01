@@ -279,10 +279,10 @@ export function BranchesSetupEmpty({
         {!filtered ? (
           <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
             <Button type="button" className="h-10 px-4" onClick={onAddCell}>
-              Add New Cell
+              New Cell Min
             </Button>
             <Button type="button" variant="outline" className="h-10 px-4" onClick={onCreateProvince}>
-              Create province
+              New Provincial Min
             </Button>
           </div>
         ) : null}

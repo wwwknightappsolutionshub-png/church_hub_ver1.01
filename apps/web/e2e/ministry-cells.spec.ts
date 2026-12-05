@@ -64,7 +64,7 @@ test.describe('Ministry/Cells end-to-end', () => {
     await expect(page.getByRole('tab', { name: 'Analytics' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Setup' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Cell Ministers' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Add New Cell' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'New Cell Min' })).toBeVisible();
   });
 
   test('create branch with leader assignment', async ({ page, request }) => {
@@ -73,19 +73,19 @@ test.describe('Ministry/Cells end-to-end', () => {
       timeout: 20_000,
     });
 
-    await page.getByRole('button', { name: 'Add New Cell' }).click();
-    await page.locator('#name').fill(branchName);
-    await page.locator('#location').fill('E2E Test Area');
+    await page.getByRole('button', { name: 'New Cell Min' }).click();
+    await page.locator('#cell-min-name').fill(branchName);
+    await page.locator('#cell-min-postcode').fill('N1 1AA');
+    await page.locator('#cell-min-location').fill('E2E Test Area');
 
-    const leaderSelect = page.locator('#create-leader');
+    const leaderSelect = page.locator('#cell-minister-leader');
     await expect(leaderSelect).toBeVisible({ timeout: 10_000 });
     const options = leaderSelect.locator('option');
     const count = await options.count();
-    if (count > 1) {
-      await leaderSelect.selectOption({ index: 1 });
-    }
+    expect(count).toBeGreaterThan(1);
+    await leaderSelect.selectOption({ index: 1 });
 
-    await page.getByRole('button', { name: 'Create cell' }).click();
+    await page.getByRole('button', { name: 'Assign cell minister' }).click();
     await expect(page.getByTestId('branch-picker-item').filter({ hasText: branchName })).toBeVisible({
       timeout: 15_000,
     });
@@ -278,11 +278,11 @@ test.describe('Ministry/Cells end-to-end', () => {
     await expect(page.getByText(reminderTitle)).toBeVisible({ timeout: 15_000 });
   });
 
-  test('branches tab keeps Add New Cell visible', async ({ page }) => {
+  test('branches tab keeps New Cell Min visible', async ({ page }) => {
     await page.goto('/dashboard/ministry-cells');
     await page.getByRole('tab', { name: 'Analytics' }).click();
     await page.getByRole('tab', { name: 'Branches' }).click();
-    await expect(page.getByRole('button', { name: 'Add New Cell' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'New Cell Min' })).toBeVisible();
   });
 
   test('Cell Ministers page + API roster', async ({ page, request }) => {
@@ -327,12 +327,12 @@ test.describe('Ministry/Cells end-to-end', () => {
 
     await page.goto('/dashboard/ministry-cells');
 
-    // Add New Cell modal open/close
-    await page.getByRole('button', { name: 'Add New Cell' }).click();
-    await expect(page.getByTestId('add-new-cell-modal')).toBeVisible();
-    await expect(page.locator('#name')).toBeVisible();
-    await page.getByTestId('add-new-cell-modal').getByRole('button', { name: 'Cancel' }).click();
-    await expect(page.getByTestId('add-new-cell-modal')).not.toBeVisible();
+    // New Cell Min modal open/close
+    await page.getByRole('button', { name: 'New Cell Min' }).click();
+    await expect(page.getByTestId('add-cell-minister-modal')).toBeVisible();
+    await expect(page.locator('#cell-min-name')).toBeVisible();
+    await page.getByTestId('add-cell-minister-modal').getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByTestId('add-cell-minister-modal')).not.toBeVisible();
 
     // Edit branch cancel
     await selectBranch(page, branch.name);

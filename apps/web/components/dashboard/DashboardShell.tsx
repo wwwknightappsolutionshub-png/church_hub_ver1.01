@@ -4,11 +4,14 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
+import { useApiQuery } from '@/lib/hooks/use-api-query';
 import {
   MEMBER_NAV,
   STAFF_LEADERSHIP_NAV,
   STAFF_COMMUNITY_NAV,
   UNIT_ADMIN_LEADERSHIP_NAV,
+  ESTABLISHMENT_UNIT_LEADER_NAV,
+  visibleDiscipleshipNav,
   buildVisibleMemberNav,
   buildVisibleMemberCommunityNav,
   buildVisibleMemberWorkNav,
@@ -16,6 +19,8 @@ import {
   type DashboardNavItem,
 } from '@/lib/member-nav';
 import { isChurchAdminRole, isPastorRole, memberHomePath } from '@/lib/session-role';
+import { isEstablishmentVolunteerManager } from '@/lib/establishment-leader';
+import { resolveOversightMenu } from '@/lib/oversight-nav';
 import { filterNavByTenantModules } from '@/lib/tenant-modules';
 import { getAppRouteTitle, hasModulePageChrome } from '@/lib/app-route-meta';
 import { memberInitials } from '@/lib/member-initials';
@@ -24,6 +29,8 @@ import { UserAvatar } from '@/components/app/UserAvatar';
 import { LogoutButton } from '@/components/app/LogoutButton';
 import { NotificationBell } from '@/components/app/NotificationBell';
 import { WhatsNewBanner } from '@/components/security/WhatsNewBanner';
+import { WorkforceReplyModal } from '@/components/oversight/WorkforcePhaseThree';
+import { WsfReplyModal } from '@/components/oversight/WsfPhaseFive';
 import { MobileTabBar } from '@/components/app/MobileTabBar';
 import { MobileMoreMenu } from '@/components/app/MobileMoreMenu';
 import {
@@ -132,6 +139,9 @@ function DesktopSidebar({
     isChurchStaff,
     unitAdminUnitIds,
     unitDeputyUnitIds,
+    establishmentLeaderUnitIds,
+    workforceLeaderUnitIds,
+    otherServiceUnitIds,
     establishmentAccess,
     churchName,
     user,
@@ -139,6 +149,37 @@ function DesktopSidebar({
     enabledModules,
     isLoading: accessLoading,
   } = useModuleAccess();
+
+  const isEstablishmentLeader = isEstablishmentVolunteerManager(
+    establishmentAccess,
+    isChurchStaff,
+    establishmentLeaderUnitIds,
+  );
+  const oversight = useMemo(
+    () =>
+      resolveOversightMenu({
+        pathname,
+        isChurchStaff,
+        isEstablishmentLeader,
+        isCellBranchWorkspaceUser,
+        workforceLeaderUnitIds,
+        otherServiceUnitIds,
+        unitAdminUnitIds,
+        unitDeputyUnitIds,
+        establishmentLeaderUnitIds,
+      }),
+    [
+      pathname,
+      isChurchStaff,
+      isEstablishmentLeader,
+      isCellBranchWorkspaceUser,
+      workforceLeaderUnitIds,
+      otherServiceUnitIds,
+      unitAdminUnitIds,
+      unitDeputyUnitIds,
+      establishmentLeaderUnitIds,
+    ],
+  );
 
   const platformNav = useMemo(
     () =>
@@ -189,13 +230,30 @@ function DesktopSidebar({
   const isChurchAdmin = isChurchAdminRole(userRoles);
   /** Unit Leader / Assistant / Secretary — not full church ADMIN/PASTOR. */
   const isUnitAdminOnly =
-    !isChurchStaff && (unitAdminUnitIds.length > 0 || unitDeputyUnitIds.length > 0);
-  const useStaffStyleNav = isChurchStaff || isUnitAdminOnly;
+    !isChurchStaff &&
+    !isEstablishmentLeader &&
+    (unitAdminUnitIds.length > 0 || unitDeputyUnitIds.length > 0);
+  const useStaffStyleNav =
+    isChurchStaff ||
+    oversight.mode === 'workforce' ||
+    oversight.mode === 'wsf' ||
+    oversight.mode === 'establishment' ||
+    oversight.mode === 'unit-leader' ||
+    (oversight.mode === 'passthrough' && (isUnitAdminOnly || isEstablishmentLeader));
   /** Community accordion starts collapsed for staff and members. */
   const [communityOpen, setCommunityOpen] = useState(false);
 
   const staffNav = useMemo(() => {
-    if (isUnitAdminOnly) {
+    if (oversight.mode === 'workforce' || oversight.mode === 'wsf') {
+      const items = oversight.leadership ?? [];
+      return enabledModules ? filterNavByTenantModules(items, enabledModules) : items;
+    }
+    if (oversight.mode === 'establishment' || (isEstablishmentLeader && oversight.mode === 'passthrough')) {
+      return enabledModules
+        ? filterNavByTenantModules(ESTABLISHMENT_UNIT_LEADER_NAV, enabledModules)
+        : ESTABLISHMENT_UNIT_LEADER_NAV;
+    }
+    if (oversight.mode === 'unit-leader' || (isUnitAdminOnly && oversight.mode === 'passthrough')) {
       return enabledModules
         ? filterNavByTenantModules(UNIT_ADMIN_LEADERSHIP_NAV, enabledModules)
         : UNIT_ADMIN_LEADERSHIP_NAV;
@@ -211,6 +269,8 @@ function DesktopSidebar({
       enabledModules,
     );
   }, [
+    oversight,
+    isEstablishmentLeader,
     isUnitAdminOnly,
     canManageStaff,
     isChurchLeadership,
@@ -218,24 +278,50 @@ function DesktopSidebar({
     isChurchAdmin,
     enabledModules,
   ]);
+  const discipleshipAccess = useApiQuery<{ teacherCodes: string[] }>(
+    ['discipleship-access'],
+    '/discipleship/access',
+    { enabled: Boolean(user) && !isPlatformOperator, retry: false },
+  );
+  const discipleshipNav = visibleDiscipleshipNav(
+    isChurchStaff || isEstablishmentLeader || workforceLeaderUnitIds.length > 0,
+    discipleshipAccess.data?.teacherCodes ?? [],
+  );
   const staffCommunityNav = useMemo(() => {
+    const establishmentCommunity =
+      oversight.mode === 'establishment' ||
+      (oversight.mode === 'passthrough' && isEstablishmentLeader);
+    if (establishmentCommunity) return [];
     const base = filterStaffNav(
       STAFF_COMMUNITY_NAV,
       {
         canManageStaff,
-        isChurchLeadership: isChurchLeadership || isUnitAdminOnly,
+        isChurchLeadership:
+          isChurchLeadership ||
+          isUnitAdminOnly ||
+          oversight.mode === 'workforce' ||
+          oversight.mode === 'wsf' ||
+          oversight.mode === 'unit-leader',
         isPastor,
         isChurchAdmin,
         canAccessDepartmentTools,
       },
       enabledModules,
     );
-    if (!isUnitAdminOnly) return base;
-    // Hub lives under Leadership for unit admins — avoid duplicate Community entry.
+    if (
+      !isUnitAdminOnly &&
+      oversight.mode !== 'workforce' &&
+      oversight.mode !== 'wsf' &&
+      oversight.mode !== 'unit-leader'
+    ) {
+      return base;
+    }
     return base.filter((item) => item.href !== '/dashboard/service-units');
   }, [
+    oversight,
     canManageStaff,
     isChurchLeadership,
+    isEstablishmentLeader,
     isUnitAdminOnly,
     isPastor,
     isChurchAdmin,
@@ -249,6 +335,8 @@ function DesktopSidebar({
       : memberHomePath({
           unitAdminUnitIds,
           unitDeputyUnitIds,
+          establishmentLeaderUnitIds,
+          workforceLeaderUnitIds,
           canAccessFollowUp,
           establishmentMode: establishmentAccess.mode,
           isCellBranchWorkspaceUser,
@@ -321,6 +409,18 @@ function DesktopSidebar({
                 ))}
               </>
             )}
+            {discipleshipNav.length > 0 && (
+              <>
+                {!collapsed ? (
+                  <p className="mb-2 mt-4 px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
+                    Discipleship
+                  </p>
+                ) : null}
+                {discipleshipNav.map((item) => (
+                  <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} collapsed={collapsed} />
+                ))}
+              </>
+            )}
             {staffCommunityNav.length > 0 && (
               <div className={cn(!collapsed && 'mt-4')}>
                 {!collapsed ? (
@@ -365,6 +465,18 @@ function DesktopSidebar({
                 collapsed={collapsed}
               />
             ))}
+            {discipleshipNav.length > 0 && (
+              <>
+                {!collapsed ? (
+                  <p className="mb-2 mt-4 px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
+                    Discipleship
+                  </p>
+                ) : null}
+                {discipleshipNav.map((item) => (
+                  <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} collapsed={collapsed} />
+                ))}
+              </>
+            )}
             {memberCommunityNav.length > 0 && (
               <div className={cn(memberWorkNav.length > 0 && !collapsed && 'mt-4')}>
                 {!collapsed ? (
@@ -457,6 +569,9 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     isChurchStaff,
     unitAdminUnitIds,
     unitDeputyUnitIds,
+    establishmentLeaderUnitIds,
+    workforceLeaderUnitIds,
+    otherServiceUnitIds,
     establishmentAccess,
     churchName,
     user,
@@ -464,6 +579,37 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     enabledModules,
     isLoading: accessLoading,
   } = useModuleAccess();
+
+  const isEstablishmentLeader = isEstablishmentVolunteerManager(
+    establishmentAccess,
+    isChurchStaff,
+    establishmentLeaderUnitIds,
+  );
+  const oversight = useMemo(
+    () =>
+      resolveOversightMenu({
+        pathname,
+        isChurchStaff,
+        isEstablishmentLeader,
+        isCellBranchWorkspaceUser,
+        workforceLeaderUnitIds,
+        otherServiceUnitIds,
+        unitAdminUnitIds,
+        unitDeputyUnitIds,
+        establishmentLeaderUnitIds,
+      }),
+    [
+      pathname,
+      isChurchStaff,
+      isEstablishmentLeader,
+      isCellBranchWorkspaceUser,
+      workforceLeaderUnitIds,
+      otherServiceUnitIds,
+      unitAdminUnitIds,
+      unitDeputyUnitIds,
+      establishmentLeaderUnitIds,
+    ],
+  );
 
   const memberNav = useMemo(
     () =>
@@ -495,10 +641,27 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const isPastor = isPastorRole(userRoles);
   const isChurchAdmin = isChurchAdminRole(userRoles);
   const isUnitAdminOnly =
-    !isChurchStaff && (unitAdminUnitIds.length > 0 || unitDeputyUnitIds.length > 0);
-  const useStaffStyleNav = isChurchStaff || isUnitAdminOnly;
+    !isChurchStaff &&
+    !isEstablishmentLeader &&
+    (unitAdminUnitIds.length > 0 || unitDeputyUnitIds.length > 0);
+  const useStaffStyleNav =
+    isChurchStaff ||
+    oversight.mode === 'workforce' ||
+    oversight.mode === 'wsf' ||
+    oversight.mode === 'establishment' ||
+    oversight.mode === 'unit-leader' ||
+    (oversight.mode === 'passthrough' && (isUnitAdminOnly || isEstablishmentLeader));
   const staffNav = useMemo(() => {
-    if (isUnitAdminOnly) {
+    if (oversight.mode === 'workforce' || oversight.mode === 'wsf') {
+      const items = oversight.leadership ?? [];
+      return enabledModules ? filterNavByTenantModules(items, enabledModules) : items;
+    }
+    if (oversight.mode === 'establishment' || (isEstablishmentLeader && oversight.mode === 'passthrough')) {
+      return enabledModules
+        ? filterNavByTenantModules(ESTABLISHMENT_UNIT_LEADER_NAV, enabledModules)
+        : ESTABLISHMENT_UNIT_LEADER_NAV;
+    }
+    if (oversight.mode === 'unit-leader' || (isUnitAdminOnly && oversight.mode === 'passthrough')) {
       return enabledModules
         ? filterNavByTenantModules(UNIT_ADMIN_LEADERSHIP_NAV, enabledModules)
         : UNIT_ADMIN_LEADERSHIP_NAV;
@@ -514,6 +677,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       enabledModules,
     );
   }, [
+    oversight,
+    isEstablishmentLeader,
     isUnitAdminOnly,
     canManageStaff,
     isChurchLeadership,
@@ -521,23 +686,50 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     isChurchAdmin,
     enabledModules,
   ]);
+  const discipleshipAccess = useApiQuery<{ teacherCodes: string[] }>(
+    ['discipleship-access'],
+    '/discipleship/access',
+    { enabled: Boolean(user) && !isPlatformOperator, retry: false },
+  );
+  const discipleshipNav = visibleDiscipleshipNav(
+    isChurchStaff || isEstablishmentLeader || workforceLeaderUnitIds.length > 0,
+    discipleshipAccess.data?.teacherCodes ?? [],
+  );
   const staffCommunityNav = useMemo(() => {
+    const establishmentCommunity =
+      oversight.mode === 'establishment' ||
+      (oversight.mode === 'passthrough' && isEstablishmentLeader);
+    if (establishmentCommunity) return [];
     const base = filterStaffNav(
       STAFF_COMMUNITY_NAV,
       {
         canManageStaff,
-        isChurchLeadership: isChurchLeadership || isUnitAdminOnly,
+        isChurchLeadership:
+          isChurchLeadership ||
+          isUnitAdminOnly ||
+          oversight.mode === 'workforce' ||
+          oversight.mode === 'wsf' ||
+          oversight.mode === 'unit-leader',
         isPastor,
         isChurchAdmin,
         canAccessDepartmentTools,
       },
       enabledModules,
     );
-    if (!isUnitAdminOnly) return base;
+    if (
+      !isUnitAdminOnly &&
+      oversight.mode !== 'workforce' &&
+      oversight.mode !== 'wsf' &&
+      oversight.mode !== 'unit-leader'
+    ) {
+      return base;
+    }
     return base.filter((item) => item.href !== '/dashboard/service-units');
   }, [
+    oversight,
     canManageStaff,
     isChurchLeadership,
+    isEstablishmentLeader,
     isUnitAdminOnly,
     isPastor,
     isChurchAdmin,
@@ -568,6 +760,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       : memberHomePath({
           unitAdminUnitIds,
           unitDeputyUnitIds,
+          establishmentLeaderUnitIds,
+          workforceLeaderUnitIds,
           canAccessFollowUp,
           establishmentMode: establishmentAccess.mode,
           isCellBranchWorkspaceUser,
@@ -673,6 +867,11 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           >
             {children}
           </main>
+          {(isChurchStaff || (unitAdminUnitIds.length > 0 && workforceLeaderUnitIds.length === 0)) &&
+          !pathname.startsWith('/dashboard/workforce') ? (
+            <WorkforceReplyModal />
+          ) : null}
+          {!pathname.startsWith('/dashboard/wsf') ? <WsfReplyModal /> : null}
         </div>
 
         {showMobileApp && (
@@ -681,9 +880,9 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             <MobileMoreMenu
               open={moreOpen}
               onClose={() => setMoreOpen(false)}
-              memberNav={memberNav}
+              memberNav={useStaffStyleNav ? memberNav : [...memberNav, ...discipleshipNav]}
               allMemberNav={MEMBER_NAV}
-              staffNav={staffNav}
+              staffNav={[...staffNav, ...discipleshipNav]}
               staffCommunityNav={staffCommunityNav}
               isChurchStaff={useStaffStyleNav}
               communityCollapsedByDefault

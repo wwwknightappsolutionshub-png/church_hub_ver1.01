@@ -4,11 +4,17 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import {
   CellFormKind,
   CellIncidentSeverity,
@@ -29,9 +35,12 @@ import {
 } from '@church-hub/shared-types';
 import { ZodBody } from '../../common/decorators/zod-body.decorator';
 import { MinistryCellsService } from './ministry-cells.service';
+import { WsfConnectService } from './wsf-connect.service';
 import { ChurchId, CurrentUser, AuthUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/decorators';
 import { AssignCellDeputyDto } from './dto/cell-deputy.dto';
+import { SubmitCellIncidentDto } from './dto/wsf-dashboard.dto';
+import { AssignWsfContactDto, OpenWsfThreadDto, SendWsfInviteDto, SendWsfMessageDto } from './dto/wsf-connect.dto';
 import {
   EmailAnalyticsReportSchema,
   type EmailAnalyticsReportInput,
@@ -47,12 +56,121 @@ import {
 @ApiBearerAuth()
 @Controller('ministry-cells')
 export class MinistryCellsController {
-  constructor(private readonly service: MinistryCellsService) {}
+  constructor(
+    private readonly service: MinistryCellsService,
+    private readonly wsfConnect: WsfConnectService,
+  ) {}
 
   @Get('context')
   @ApiOperation({ summary: 'Current user Ministry/Cells role and permissions' })
   getContext(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
     return this.service.getContext(user, churchId);
+  }
+
+  @Get('wsf/dashboard')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  wsfDashboard(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.service.getWsfDashboard(user, churchId);
+  }
+
+  @Get('wsf/member-search')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  wsfMemberSearch(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Query('q') q = '',
+  ) {
+    return this.service.searchWsfMembers(user, churchId, q.slice(0, 80));
+  }
+
+  @Post('wsf/teaching')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 5 * 1024 * 1024 },
+    }),
+  )
+  uploadWsfTeaching(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.service.uploadCellTeaching(user, churchId, file);
+  }
+
+  @Get('wsf/connect/reply-access')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  wsfReplyAccess(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.wsfConnect.replyAccess(user, churchId);
+  }
+
+  @Get('wsf/connect/recipients')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  wsfRecipients(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.wsfConnect.recipients(user, churchId);
+  }
+
+  @Get('wsf/connect/threads')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  wsfThreads(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.wsfConnect.threads(user, churchId);
+  }
+
+  @Post('wsf/connect/threads')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  wsfOpenThread(@ChurchId() churchId: string, @CurrentUser() user: AuthUser, @Body() body: OpenWsfThreadDto) {
+    return this.wsfConnect.openThread(user, churchId, body.recipientUserId);
+  }
+
+  @Get('wsf/connect/threads/:id/messages')
+  wsfMessages(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.wsfConnect.messages(user, churchId, id);
+  }
+
+  @Post('wsf/connect/threads/:id/messages')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  wsfSend(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SendWsfMessageDto,
+  ) {
+    return this.wsfConnect.sendMessage(user, churchId, id, body.body);
+  }
+
+  @Get('wsf/calendar')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  wsfCalendar(@ChurchId() churchId: string, @CurrentUser() user: AuthUser, @Query('month') month = '') {
+    return this.wsfConnect.calendar(user, churchId, month);
+  }
+
+  @Get('wsf/invite')
+  wsfInvite(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.wsfConnect.invite(user, churchId);
+  }
+
+  @Post('wsf/invite')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  wsfSendInvite(@ChurchId() churchId: string, @CurrentUser() user: AuthUser, @Body() body: SendWsfInviteDto) {
+    return this.wsfConnect.sendInvite(user, churchId, body);
+  }
+
+  @Post('branches/:id/connect-contacts')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  assignWsfContact(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: AssignWsfContactDto,
+  ) {
+    return this.wsfConnect.assignContact(user, churchId, id, body.userId);
   }
 
   @Get('branches')
@@ -442,6 +560,17 @@ export class MinistryCellsController {
     @Param('id') id: string,
   ) {
     return this.service.getBranchAnalytics(user, churchId, id);
+  }
+
+  @Post('branches/:id/incidents')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  submitIncident(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: SubmitCellIncidentDto,
+  ) {
+    return this.service.submitIncident(user, churchId, id, body);
   }
 
   @Get('branches/:id/incidents')

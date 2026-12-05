@@ -9,9 +9,10 @@ import { PipelineDefinitionService } from './pipeline-definition.service';
 import { PipelineMergeService } from './pipeline-merge.service';
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
 import { AccessModule } from '../access/access.module';
+import { DiscipleshipModule } from '../discipleship/discipleship.module';
 
 @Module({
-  imports: [AccessModule],
+  imports: [AccessModule, DiscipleshipModule],
   controllers: [FollowUpController],
   providers: [
     FollowUpService,

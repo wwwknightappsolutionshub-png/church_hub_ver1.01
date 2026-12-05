@@ -10,6 +10,7 @@ import type { ChoirAttendanceEventType, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.module';
+import { RETIRED_HUB_UNIT_NAMES } from '../access/access.constants';
 import { SERVICE_UNIT_CATALOG } from '../../../prisma/service-unit-catalog';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ModuleAccessService, UserMemberContext } from '../access/module-access.service';
@@ -93,6 +94,23 @@ export class ServiceUnitsService {
     private readonly sms: SmsAdapter,
   ) {}
 
+  private async renameWorkforceUnit(churchId: string) {
+    const [legacy, current] = await Promise.all([
+      this.prisma.serviceUnit.findFirst({ where: { churchId, name: 'Elders Team' }, select: { id: true } }),
+      this.prisma.serviceUnit.findFirst({ where: { churchId, name: 'Workforce' }, select: { id: true } }),
+    ]);
+    if (legacy && !current) {
+      await this.prisma.serviceUnit.update({ where: { id: legacy.id }, data: { name: 'Workforce' } });
+    }
+  }
+
+  private async hideRetiredHubUnits(churchId: string) {
+    await this.prisma.serviceUnit.updateMany({
+      where: { churchId, name: { in: [...RETIRED_HUB_UNIT_NAMES] }, isActive: true },
+      data: { isActive: false },
+    });
+  }
+
   private async ensureCatalogUnits(churchId: string) {
     const activeCount = await this.prisma.serviceUnit.count({
       where: { churchId, isActive: true },
@@ -126,6 +144,8 @@ export class ServiceUnitsService {
   }
 
   async listUnits(churchId: string, q?: string) {
+    await this.renameWorkforceUnit(churchId);
+    await this.hideRetiredHubUnits(churchId);
     await this.ensureCatalogUnits(churchId);
     const query = q?.trim().slice(0, 100);
     return this.prisma.serviceUnit.findMany({
@@ -208,7 +228,9 @@ export class ServiceUnitsService {
       where: { id, churchId },
       include: unitInclude,
     });
-    if (!unit) throw new NotFoundException('Service unit not found');
+    if (!unit || (RETIRED_HUB_UNIT_NAMES as readonly string[]).includes(unit.name)) {
+      throw new NotFoundException('Service unit not found');
+    }
     return unit;
   }
 
@@ -2255,6 +2277,26 @@ export class ServiceUnitsService {
         designation: leader?.role ?? null,
         leaderId: leader?.id ?? null,
       };
+    });
+  }
+
+  /** Minimal member picker for unit leadership (deputies) — unit admin or church staff only. */
+  async listLeadershipRosterCandidates(
+    userId: string,
+    churchId: string,
+    serviceUnitId: string,
+  ) {
+    const ctx = await this.moduleAccess.resolveContext(userId, churchId);
+    if (!ctx) throw new ForbiddenException('Access denied');
+    if (!this.moduleAccess.canManageUnitLeaders(ctx, serviceUnitId)) {
+      throw new ForbiddenException('Unit Admin or church staff required to assign leaders');
+    }
+    await this.getUnit(churchId, serviceUnitId);
+    return this.prisma.member.findMany({
+      where: { churchId, deletedAt: null },
+      select: { id: true, firstName: true, lastName: true, email: true, phone: true },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+      take: 500,
     });
   }
 

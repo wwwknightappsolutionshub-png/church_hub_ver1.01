@@ -3,17 +3,20 @@ import { MinistryCellsController } from './ministry-cells.controller';
 import { MinistryCellsService } from './ministry-cells.service';
 import { MinistryCellsAccessService } from './ministry-cells-access.service';
 import { MinistryCellsDigestScheduler } from './ministry-cells-digest.scheduler';
+import { WsfConnectService } from './wsf-connect.service';
 import { MembershipModule } from '../membership/membership.module';
 import { MemberPrivacyModule } from '../member-privacy/member-privacy.module';
 import { CommunicationsModule } from '../communications/communications.module';
+import { UploadsModule } from '../uploads/uploads.module';
 
 @Module({
-  imports: [MembershipModule, MemberPrivacyModule, CommunicationsModule],
+  imports: [MembershipModule, MemberPrivacyModule, CommunicationsModule, UploadsModule],
   controllers: [MinistryCellsController],
   providers: [
     MinistryCellsService,
     MinistryCellsAccessService,
     MinistryCellsDigestScheduler,
+    WsfConnectService,
   ],
   exports: [MinistryCellsService, MinistryCellsAccessService],
 })

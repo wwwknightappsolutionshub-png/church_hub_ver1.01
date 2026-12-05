@@ -14,6 +14,7 @@ import {
   parseOptionalFlexiblePhone,
 } from '@/lib/contact-validation';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
+import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { formatMemberName } from '@/lib/service-unit-utils';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -50,18 +51,28 @@ export function UnitLeadershipModal({
   onClose,
   unitId,
   variant,
+  embedded = false,
+  deputiesOnly = false,
 }: {
   open: boolean;
   onClose: () => void;
   unitId: string;
   /** Church staff assign volunteer Unit Admin; Unit Admin assigns deputies. */
   variant: 'add-leader' | 'assign-assistants';
+  /** Render as inline card (Establishment team page). */
+  embedded?: boolean;
+  /** Unit admin: Assistant / Secretary only (no new Unit Leader). */
+  deputiesOnly?: boolean;
 }) {
   const queryClient = useQueryClient();
+  const { isChurchStaff } = useModuleAccess();
+  const active = open || embedded;
   const [mode, setMode] = useState<Mode>('roster');
   const [busy, setBusy] = useState(false);
   const [memberId, setMemberId] = useState('');
-  const [deputySlot, setDeputySlot] = useState<DeputySlot | 'LEADER'>('LEADER');
+  const [deputySlot, setDeputySlot] = useState<DeputySlot | 'LEADER'>(
+    deputiesOnly ? 'ASSISTANT' : 'LEADER',
+  );
   const [form, setForm] = useState({
     firstName: '',
     lastName: '',
@@ -69,16 +80,22 @@ export function UnitLeadershipModal({
     phone: '',
   });
 
+  const rosterUrl = isChurchStaff
+    ? '/membership/members'
+    : `/service-units/${unitId}/leadership-roster`;
+
   const { data: churchMembers = [] } = useApiQuery<ChurchMemberOption[]>(
-    ['membership-members-picker'],
-    '/membership/members',
-    { enabled: open && variant === 'add-leader' },
+  isChurchStaff
+      ? ['membership-members-picker']
+      : ['service-unit-leadership-roster', unitId],
+    rosterUrl,
+    { enabled: active && variant === 'add-leader' },
   );
 
   const { data: unitMembers = [] } = useApiQuery<UnitMemberRow[]>(
     ['service-unit-members', unitId],
     `/service-units/${unitId}/members`,
-    { enabled: open },
+    { enabled: active },
   );
 
   const takenRoles = useMemo(() => {
@@ -104,7 +121,7 @@ export function UnitLeadershipModal({
       .map((r) => r.member);
   }, [variant, churchMembers, unitMembers]);
 
-  if (!open) return null;
+  if (!active) return null;
 
   const title = variant === 'add-leader' ? 'Add Leader' : 'Assign Assistants';
   const description =
@@ -180,7 +197,7 @@ export function UnitLeadershipModal({
           setBusy(false);
           return;
         }
-        const asLeader = deputySlot === 'LEADER';
+        const asLeader = deputiesOnly ? false : deputySlot === 'LEADER';
         const payload =
           mode === 'roster'
             ? {
@@ -199,7 +216,9 @@ export function UnitLeadershipModal({
                 ...(asLeader ? {} : { deputyRole: deputySlot }),
               };
         await api.post(`/service-units/${unitId}/leaders`, payload);
-        toast.success('Unit Leader assigned — welcome email sent');
+        toast.success(
+          asLeader ? 'Unit Leader assigned — welcome email sent' : 'Leadership role assigned',
+        );
       } else {
         if (deputySlot !== 'LEADER' && takenRoles.has(deputySlot)) {
           toast.error('That role is already assigned in this unit');
@@ -231,19 +250,15 @@ export function UnitLeadershipModal({
     }
   };
 
-  return (
+  const body = (
     <div
-      className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal
-      onClick={(e) => {
-        if (e.target === e.currentTarget) handleClose();
-      }}
+      className={cn(
+        'flex max-h-[100dvh] w-full flex-col overflow-hidden bg-background',
+        embedded
+          ? 'max-w-2xl rounded-xl border border-border shadow-sm'
+          : 'max-w-lg rounded-t-2xl border border-border shadow-xl sm:rounded-xl',
+      )}
     >
-      <div
-        className="flex max-h-[100dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-border bg-background shadow-xl sm:rounded-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
         <div className="border-b border-border px-4 py-3 sm:px-5">
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <UserPlus className="h-4 w-4" />
@@ -263,14 +278,16 @@ export function UnitLeadershipModal({
               >
                 From church roster
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={mode === 'form' ? 'default' : 'outline'}
-                onClick={() => setMode('form')}
-              >
-                New person
-              </Button>
+              {isChurchStaff && !deputiesOnly ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={mode === 'form' ? 'default' : 'outline'}
+                  onClick={() => setMode('form')}
+                >
+                  New person
+                </Button>
+              ) : null}
             </div>
           ) : null}
 
@@ -284,20 +301,21 @@ export function UnitLeadershipModal({
               ] as const
             ).map(([slot, label]) => {
               const filled = takenRoles.has(slot);
+              const lockedLeader = deputiesOnly && slot === 'LEADER';
               return (
                 <label
                   key={slot}
                   className={cn(
                     'flex items-center gap-2 text-sm',
-                    filled && 'cursor-not-allowed text-muted-foreground',
+                    (filled || lockedLeader) && 'cursor-not-allowed text-muted-foreground',
                   )}
                 >
                   <input
                     type="checkbox"
-                    checked={filled || deputySlot === slot}
-                    disabled={filled}
+                    checked={filled || lockedLeader || deputySlot === slot}
+                    disabled={filled || lockedLeader}
                     onChange={() => {
-                      if (!filled) setDeputySlot(slot);
+                      if (!filled && !lockedLeader) setDeputySlot(slot);
                     }}
                   />
                   <span>
@@ -381,9 +399,11 @@ export function UnitLeadershipModal({
         </div>
 
         <div className="flex justify-end gap-2 border-t border-border px-4 py-3 sm:px-5">
-          <Button type="button" variant="outline" onClick={handleClose}>
-            Cancel
-          </Button>
+          {!embedded ? (
+            <Button type="button" variant="outline" onClick={handleClose}>
+              Cancel
+            </Button>
+          ) : null}
           <Button
             type="button"
             disabled={busy}
@@ -391,10 +411,26 @@ export function UnitLeadershipModal({
             className={cn(busy && 'opacity-80')}
           >
             {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
-            {variant === 'add-leader' ? 'Assign Unit Leader' : 'Assign'}
+            {deputiesOnly || variant === 'assign-assistants'
+              ? 'Assign'
+              : 'Assign Unit Leader'}
           </Button>
         </div>
       </div>
+  );
+
+  if (embedded) return body;
+
+  return (
+    <div
+      className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleClose();
+      }}
+    >
+      <div onClick={(e) => e.stopPropagation()}>{body}</div>
     </div>
   );
 }

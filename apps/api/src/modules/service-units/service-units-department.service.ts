@@ -33,6 +33,7 @@ import {
   isDepartmentModuleEnabled,
   parseDepartmentModuleSettings,
 } from '../../common/department-module-settings';
+import { WorkforceAlertService } from './workforce-alert.service';
 
 const DEPARTMENT_LABEL: Record<DepartmentCode, string> = {
   USHERING: 'Ushering',
@@ -60,6 +61,7 @@ export class ServiceUnitsDepartmentService {
     private readonly commQueue: CommunicationsQueueService,
     private readonly email: EmailAdapter,
     private readonly sms: SmsAdapter,
+    private readonly workforceAlerts: WorkforceAlertService,
   ) {}
 
   private async upsertCatalogUnit(
@@ -353,7 +355,7 @@ export class ServiceUnitsDepartmentService {
     },
   ) {
     await this.assertParticipate(userId, churchId, serviceUnitId);
-    await this.requireUnit(churchId, serviceUnitId);
+    const unit = await this.requireUnit(churchId, serviceUnitId);
     const memberIds = new Set(
       (
         await this.prisma.serviceUnitMember.findMany({
@@ -367,7 +369,7 @@ export class ServiceUnitsDepartmentService {
         throw new BadRequestException(`Member ${e.memberId} is not in this unit`);
       }
     }
-    return this.attendance.recordBulk(
+    const saved = await this.attendance.recordBulk(
       churchId,
       {
         scope: AttendanceScope.DEPARTMENT,
@@ -377,6 +379,14 @@ export class ServiceUnitsDepartmentService {
       },
       userId,
     );
+    await this.workforceAlerts.notifyLeaders(churchId, {
+      type: 'WORKFORCE_ATTENDANCE',
+      title: `${this.unitDisplayName(unit)} attendance submitted`,
+      body: `Roll call saved for ${data.serviceDate}.`,
+      actorUserId: userId,
+      data: { serviceUnitId, serviceDate: data.serviceDate },
+    });
+    return saved;
   }
 
   async notifyAbsentees(
@@ -616,6 +626,16 @@ export class ServiceUnitsDepartmentService {
       },
       update: { body, stats: stats as Prisma.InputJsonValue },
     });
+
+    if (userId) {
+      await this.workforceAlerts.notifyLeaders(churchId, {
+        type: 'WORKFORCE_MEETING_REPORT',
+        title: `${label} meeting report submitted`,
+        body: `${label} sent a report for ${rangeLabel}.`,
+        actorUserId: userId,
+        data: { reportId: report.id, serviceUnitId },
+      });
+    }
 
     if (notifyInApp && userId) {
       const brand = await loadChurchMailBrand(this.prisma, churchId);

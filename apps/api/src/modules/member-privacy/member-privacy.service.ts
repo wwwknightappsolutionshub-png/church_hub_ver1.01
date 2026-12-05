@@ -420,8 +420,9 @@ export class MemberPrivacyService {
   /**
    * Ops create/update allowlist for cell flows.
    * Blocks privilege escalation (ADMIN/PASTOR member roles, userId link) and
-   * leadership-only profile fields (notes, DOB, socials, full address, customs).
-   * Contact may be captured on create (ops entered it) but responses are still projected.
+   * leadership-only profile fields (notes and social profiles).
+   * Contact, address, birth date, household, and registry fields from the congregant
+   * editor are kept so a cell or unit create actually persists. Responses stay projected.
    */
   sanitizeOpsMemberWritePayload(
     viewer: PrivacyViewer,
@@ -455,6 +456,16 @@ export class MemberPrivacyService {
       'specialOccasionDate',
       'membershipDate',
       'friendDate',
+      'dateOfBirth',
+      'hideAge',
+      'familyId',
+      'address',
+      'address2',
+      'state',
+      'zip',
+      'country',
+      'propertyIds',
+      'customFields',
       'startOnboarding',
       'requireContactFields',
       'cellBranchId',

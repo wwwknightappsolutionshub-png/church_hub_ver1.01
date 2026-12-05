@@ -37,6 +37,9 @@ const MODULE_PAGE_CHROME_PREFIXES = [
   '/dashboard/spirify',
   '/dashboard/sermon-notes',
   '/dashboard/ministry-cells',
+  '/dashboard/workforce',
+  '/dashboard/discipleship',
+  '/dashboard/wsf',
   '/dashboard/platform/marketing',
 ];
 

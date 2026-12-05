@@ -21,6 +21,7 @@ import { CommunicationsQueueService } from '../communications/communications-que
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
 import { SmsAdapter } from '../notifications/adapters/sms.adapter';
 import { trySendWhatsApp } from '../notifications/try-send-whatsapp';
+import { UploadsService } from '../uploads/uploads.service';
 import {
   escapeHtml,
   findOneAdminAndOnePastor,
@@ -37,6 +38,7 @@ import {
   isCellDeputyRole,
   type CellDeputyRole,
 } from './cell-leadership-deputies';
+import { saturdayReportState } from './wsf-dashboard.util';
 import {
   cellPostcodeMatchesCoverage,
   coverageKeyForCell,
@@ -94,6 +96,7 @@ export class MinistryCellsService {
     private readonly email: EmailAdapter,
     private readonly sms: SmsAdapter,
     private readonly memberPrivacy: MemberPrivacyService,
+    private readonly uploads: UploadsService,
   ) {}
 
   async getContext(user: AuthUser, churchId: string) {
@@ -133,6 +136,125 @@ export class MinistryCellsService {
       /** Hub analytics only — cell workspace users stay on their branch. */
       canViewAnalytics: isHubLeader,
     };
+  }
+
+  private async wsfBranch(user: AuthUser, churchId: string) {
+    const ctx = await this.access.assertCanAccess(user, churchId);
+    if (ctx.role !== 'cellLeader') {
+      throw new ForbiddenException('The WSF dashboard is limited to this cell’s minister, assistant, and secretary');
+    }
+    const branchId = ctx.leaderBranchId ?? ctx.deputyBranchIds[0] ?? null;
+    if (!branchId) throw new NotFoundException('Cell not found');
+    const branch = await this.prisma.cellBranch.findFirst({
+      where: { id: branchId, churchId },
+      select: { id: true, name: true, leaderUserId: true },
+    });
+    if (!branch) throw new NotFoundException('Cell not found');
+    return { ctx, branch };
+  }
+
+  async getWsfDashboard(user: AuthUser, churchId: string) {
+    const { ctx, branch } = await this.wsfBranch(user, churchId);
+    const [memberCount, latest, reports, teaching] = await Promise.all([
+      this.prisma.cellBranchMember.count({ where: { churchId, branchId: branch.id } }),
+      this.prisma.cellAttendance.findFirst({
+        where: { churchId, branchId: branch.id },
+        orderBy: { weekStart: 'desc' },
+        select: { presentCount: true, weekStart: true },
+      }),
+      this.prisma.cellReport.findMany({
+        where: { churchId, branchId: branch.id, form: { kind: 'WEEKLY_REPORT' } },
+        orderBy: { submittedAt: 'desc' },
+        take: 12,
+        select: { submittedAt: true },
+      }),
+      this.prisma.cellTeachingResource.findMany({
+        where: { churchId, OR: [{ branchId: null }, { branchId: branch.id }] },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+        select: { id: true, title: true, description: true, fileUrl: true, content: true, branchId: true },
+      }),
+    ]);
+    return {
+      branchId: branch.id,
+      branchName: branch.name,
+      canAssignLeaders: !ctx.isDeputy && branch.leaderUserId === user.userId,
+      memberCount,
+      lastAttendance: latest
+        ? { presentCount: latest.presentCount, weekStart: latest.weekStart.toISOString() }
+        : null,
+      saturdayReport: saturdayReportState(
+        new Date(),
+        reports.map((report) => report.submittedAt),
+      ),
+      teaching,
+    };
+  }
+
+  async searchWsfMembers(user: AuthUser, churchId: string, search: string) {
+    const { branch } = await this.wsfBranch(user, churchId);
+    const q = search.trim();
+    if (q.length < 2) return [];
+    const taken = await this.prisma.cellBranchMember.findMany({
+      where: { churchId, NOT: { branchId: branch.id } },
+      select: { memberId: true },
+    });
+    const rows = await this.prisma.member.findMany({
+      where: {
+        churchId,
+        deletedAt: null,
+        ...(taken.length ? { id: { notIn: taken.map((row) => row.memberId) } } : {}),
+        OR: [
+          { firstName: { contains: q, mode: 'insensitive' } },
+          { lastName: { contains: q, mode: 'insensitive' } },
+          { zip: { contains: q, mode: 'insensitive' } },
+        ],
+      },
+      select: { id: true, firstName: true, lastName: true, zip: true },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+      take: 20,
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      name: `${row.firstName} ${row.lastName}`.trim(),
+      postcode: row.zip ?? '',
+    }));
+  }
+
+  async submitIncident(
+    user: AuthUser,
+    churchId: string,
+    branchId: string,
+    body: { title: string; description: string; severity: CellIncidentSeverity },
+  ) {
+    await this.access.assertBranchAccess(user, churchId, branchId);
+    return this.prisma.cellIncident.create({
+      data: {
+        churchId,
+        branchId,
+        title: body.title,
+        description: body.description,
+        severity: body.severity,
+        reportedByUserId: user.userId,
+      },
+      select: { id: true, title: true, severity: true, status: true, createdAt: true },
+    });
+  }
+
+  async uploadCellTeaching(user: AuthUser, churchId: string, file: Express.Multer.File) {
+    if (!file?.buffer?.length) throw new BadRequestException('Choose a PDF outline');
+    const { branch } = await this.wsfBranch(user, churchId);
+    const saved = await this.uploads.saveCellOutline(churchId, branch.id, file);
+    const title = (file.originalname || 'Teaching outline').replace(/\.pdf$/i, '').slice(0, 160);
+    return this.prisma.cellTeachingResource.create({
+      data: {
+        churchId,
+        branchId: branch.id,
+        title,
+        fileUrl: saved.url,
+        description: 'Uploaded for this cell',
+      },
+      select: { id: true, title: true, fileUrl: true, branchId: true },
+    });
   }
 
   private branchWhere(
@@ -947,7 +1069,7 @@ export class MinistryCellsService {
   async listTeaching(user: AuthUser, churchId: string) {
     await this.access.assertCanAccess(user, churchId);
     return this.prisma.cellTeachingResource.findMany({
-      where: { churchId },
+      where: { churchId, branchId: null },
       orderBy: { sortOrder: 'asc' },
     });
   }
