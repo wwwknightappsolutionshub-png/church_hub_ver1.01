@@ -88,7 +88,9 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
   async function run(path: string, body?: unknown, method: 'post' | 'put' | 'delete' = 'post') {
     setError('');
     try {
-      await api[method](path, body);
+      if (method === 'delete') await api.delete(path);
+      else if (method === 'put') await api.put(path, body);
+      else await api.post(path, body);
       await refresh();
     } catch (err) {
       const axiosError = err as AxiosError<{ message?: string | string[] }>;
