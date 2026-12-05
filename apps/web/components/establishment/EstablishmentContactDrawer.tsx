@@ -12,6 +12,19 @@ import { api } from '@/lib/api';
 import { toast } from 'sonner';
 import { useState } from 'react';
 
+type Assignee = { id: string; firstName: string; lastName: string };
+type Template = { id: string; name: string; channel: string; subject?: string | null; body: string };
+type PastoralNote = {
+  id: string;
+  content: string;
+  isConfidential: boolean;
+  createdAt: string;
+  stageAtTime?: string | null;
+  kind?: string | null;
+  author: { firstName: string; lastName: string };
+};
+type MemberRow = { id: string; firstName: string; lastName: string };
+
 export function EstablishmentContactDrawer({
   selectedId,
   onClose,
@@ -36,22 +49,22 @@ export function EstablishmentContactDrawer({
   const { data: selectedDetail } = useApiQuery<
     FollowUpCard & { reminders: FollowUpCard['reminders'] }
   >(['follow-up', selectedKey], `/follow-up/${selectedKey}`, { enabled: Boolean(selectedId) });
-  const { data: assignees } = useApiQuery(
+  const { data: assignees } = useApiQuery<Assignee[]>(
     ['follow-up-assignees'],
     '/follow-up/assignees',
     { enabled: Boolean(selectedId) && isManager },
   );
-  const { data: templates } = useApiQuery(
+  const { data: templates } = useApiQuery<Template[]>(
     ['follow-up-templates'],
     '/follow-up/templates',
     { enabled: Boolean(selectedId) },
   );
-  const { data: pastoralNotes } = useApiQuery(
+  const { data: pastoralNotes } = useApiQuery<PastoralNote[]>(
     ['pastoral-notes', selectedKey],
     `/follow-up/${selectedKey}/pastoral-notes`,
     { enabled: Boolean(selectedId) },
   );
-  const { data: churchMembers } = useApiQuery(
+  const { data: churchMembers } = useApiQuery<MemberRow[]>(
     ['membership-members-picker'],
     '/membership/members',
     { enabled: Boolean(selectedId) && canManageMembers },
@@ -106,7 +119,7 @@ export function EstablishmentContactDrawer({
       assignees={assignees ?? []}
       templates={templates ?? []}
       pastoralNotes={pastoralNotes ?? []}
-      members={(churchMembers ?? []).map((m: { id: string; firstName: string; lastName: string }) => ({
+      members={(churchMembers ?? []).map((m) => ({
         id: m.id,
         firstName: m.firstName,
         lastName: m.lastName,
