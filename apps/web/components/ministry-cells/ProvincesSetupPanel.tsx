@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Eye, MoreHorizontal, Plus, StickyNote, Trash2 } from 'lucide-react';
+import { Eye, Loader2, MoreHorizontal, Plus, StickyNote, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
