@@ -2,7 +2,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { FollowUpDetailPanel } from '@/components/follow-up/FollowUpDetailPanel';
-import type { ProgressAdvancePayload } from '@/components/follow-up/FollowUpPipeline';
+import type { FollowUpCard, ProgressAdvancePayload } from '@/components/follow-up/FollowUpPipeline';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { useMembershipAccess } from '@/lib/hooks/use-membership-access';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
@@ -33,11 +33,9 @@ export function EstablishmentContactDrawer({
   });
 
   const selectedKey = selectedId ?? '';
-  const { data: selectedDetail } = useApiQuery(
-    ['follow-up', selectedKey],
-    `/follow-up/${selectedKey}`,
-    { enabled: Boolean(selectedId) },
-  );
+  const { data: selectedDetail } = useApiQuery<
+    FollowUpCard & { reminders: FollowUpCard['reminders'] }
+  >(['follow-up', selectedKey], `/follow-up/${selectedKey}`, { enabled: Boolean(selectedId) });
   const { data: assignees } = useApiQuery(
     ['follow-up-assignees'],
     '/follow-up/assignees',
