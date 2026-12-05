@@ -364,11 +364,17 @@ export class WsfPhase5Service {
 
   async sendMessage(user: AuthUser, churchId: string, conversationId: string, body: string) {
     const conversation = await this.ownedConversation(churchId, conversationId, user.userId);
-    const anchor = await this.branchForParticipant(user, churchId);
+    const directory = await this.messagingContext(user, churchId);
     const recipientId = conversation.participantAId === user.userId ? conversation.participantBId : conversation.participantAId;
-    const directory = anchor.id
-      ? await this.assertPair(churchId, anchor.id, user.userId, recipientId)
-      : await this.directoryForChurch(churchId);
+    const allowed = canOpenWsfThread({
+      senderIsCellLeader: directory.cellLeaderIds.has(user.userId),
+      senderIsContact: directory.contactIds.has(user.userId),
+      recipientIsCellLeader: directory.cellLeaderIds.has(recipientId),
+      recipientIsContact: directory.contactIds.has(recipientId),
+    });
+    if (!allowed) {
+      throw new ForbiddenException('This conversation stays with church admins, pastors, the provincial leader, and assigned leaders');
+    }
     const unread = await this.prisma.conversationMessage.count({
       where: { conversationId, senderId: user.userId, readAt: null },
     });

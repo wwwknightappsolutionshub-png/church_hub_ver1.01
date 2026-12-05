@@ -23,37 +23,37 @@ export class DiscipleshipController {
   @Get('access')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   access(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
-    return this.discipleship.access(churchId, user.id);
+    return this.discipleship.access(churchId, user.userId);
   }
 
   @Get('member-search')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   searchMembers(@ChurchId() churchId: string, @CurrentUser() user: AuthUser, @Query('q') q = '') {
-    return this.discipleship.searchMembers(churchId, user.id, q);
+    return this.discipleship.searchMembers(churchId, user.userId, q);
   }
 
   @Get('user-search')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   searchUsers(@ChurchId() churchId: string, @CurrentUser() user: AuthUser, @Query('q') q = '') {
-    return this.discipleship.searchUsers(churchId, user.id, q);
+    return this.discipleship.searchUsers(churchId, user.userId, q);
   }
 
   @Get('classes/:code')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   getClass(@ChurchId() churchId: string, @CurrentUser() user: AuthUser, @Param('code') code: string) {
-    return this.discipleship.getClass(churchId, user.id, codeOf(code));
+    return this.discipleship.getClass(churchId, user.userId, codeOf(code));
   }
 
   @Post('classes/:code/open')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   open(@ChurchId() churchId: string, @CurrentUser() user: AuthUser, @Param('code') code: string) {
-    return this.discipleship.openClass(churchId, user.id, codeOf(code));
+    return this.discipleship.openClass(churchId, user.userId, codeOf(code));
   }
 
   @Post('classes/:code/complete')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   complete(@ChurchId() churchId: string, @CurrentUser() user: AuthUser, @Param('code') code: string) {
-    return this.discipleship.completeClass(churchId, user.id, codeOf(code));
+    return this.discipleship.completeClass(churchId, user.userId, codeOf(code));
   }
 
   @Post('classes/:code/enroll')
@@ -64,7 +64,7 @@ export class DiscipleshipController {
     @Param('code') code: string,
     @Body() body: DiscipleshipMemberDto,
   ) {
-    return this.discipleship.enroll(churchId, user.id, codeOf(code), body.memberId);
+    return this.discipleship.enroll(churchId, user.userId, codeOf(code), body.memberId);
   }
 
   @Post('classes/:code/start')
@@ -75,7 +75,7 @@ export class DiscipleshipController {
     @Param('code') code: string,
     @Body() body: DiscipleshipEnrollmentDto,
   ) {
-    return this.discipleship.startStudent(churchId, user.id, codeOf(code), body.enrollmentId);
+    return this.discipleship.startStudent(churchId, user.userId, codeOf(code), body.enrollmentId);
   }
 
   @Post('classes/:code/advance')
@@ -86,7 +86,7 @@ export class DiscipleshipController {
     @Param('code') code: string,
     @Body() body: DiscipleshipEnrollmentDto,
   ) {
-    return this.discipleship.advanceStudent(churchId, user.id, codeOf(code), body.enrollmentId);
+    return this.discipleship.advanceStudent(churchId, user.userId, codeOf(code), body.enrollmentId);
   }
 
   @Post('classes/:code/confirm')
@@ -97,7 +97,7 @@ export class DiscipleshipController {
     @Param('code') code: string,
     @Body() body: DiscipleshipEnrollmentDto,
   ) {
-    return this.discipleship.confirm(churchId, user.id, codeOf(code), body.enrollmentId);
+    return this.discipleship.confirm(churchId, user.userId, codeOf(code), body.enrollmentId);
   }
 
   @Put('classes/:code/lessons')
@@ -108,7 +108,7 @@ export class DiscipleshipController {
     @Param('code') code: string,
     @Body() body: SaveDiscipleshipLessonsDto,
   ) {
-    return this.discipleship.saveLessons(churchId, user.id, codeOf(code), body.lessons);
+    return this.discipleship.saveLessons(churchId, user.userId, codeOf(code), body.lessons);
   }
 
   @Post('classes/:code/lessons/import')
@@ -119,7 +119,7 @@ export class DiscipleshipController {
     @Param('code') code: string,
     @Body() body: ImportDiscipleshipLessonsDto,
   ) {
-    return this.discipleship.importLessons(churchId, user.id, codeOf(code), body.text);
+    return this.discipleship.importLessons(churchId, user.userId, codeOf(code), body.text);
   }
 
   @Post('classes/:code/teachers')
@@ -130,7 +130,7 @@ export class DiscipleshipController {
     @Param('code') code: string,
     @Body() body: DiscipleshipUserDto,
   ) {
-    return this.discipleship.assignTeacher(churchId, user.id, codeOf(code), body.userId);
+    return this.discipleship.assignTeacher(churchId, user.userId, codeOf(code), body.userId);
   }
 
   @Delete('classes/:code/teachers/:userId')
@@ -141,12 +141,12 @@ export class DiscipleshipController {
     @Param('code') code: string,
     @Param('userId', ParseUUIDPipe) teacherUserId: string,
   ) {
-    return this.discipleship.removeTeacher(churchId, user.id, codeOf(code), teacherUserId);
+    return this.discipleship.removeTeacher(churchId, user.userId, codeOf(code), teacherUserId);
   }
 
   @Post('leaders')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   grantLeader(@ChurchId() churchId: string, @CurrentUser() user: AuthUser, @Body() body: DiscipleshipUserDto) {
-    return this.discipleship.grantLeader(churchId, user.id, body.userId);
+    return this.discipleship.grantLeader(churchId, user.userId, body.userId);
   }
 }
