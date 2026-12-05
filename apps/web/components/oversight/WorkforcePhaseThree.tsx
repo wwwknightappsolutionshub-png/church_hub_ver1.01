@@ -333,7 +333,7 @@ export function WorkforceReplyModal() {
     <>
       <button
         type="button"
-        className="fixed bottom-20 right-4 z-[80] rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground shadow-lg xl:bottom-6"
+        className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-[80] rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground shadow-lg xl:bottom-6"
         onClick={() => setOpen(true)}
       >
         Messages

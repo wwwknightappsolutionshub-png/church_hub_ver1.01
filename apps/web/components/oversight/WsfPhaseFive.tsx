@@ -189,7 +189,7 @@ export function WsfReplyModal() {
   if (!access.data?.show) return null;
   return (
     <>
-      <button type="button" className="fixed bottom-20 right-4 z-[70] rounded-full border bg-background px-4 py-2 text-sm shadow-lg xl:bottom-6" onClick={() => setOpen(true)}>WSF messages</button>
+      <button type="button" className="fixed bottom-[calc(8.75rem+env(safe-area-inset-bottom))] right-4 z-[70] max-w-[min(100vw-2rem,14rem)] truncate rounded-full border bg-background px-4 py-2 text-sm shadow-lg xl:bottom-24" onClick={() => setOpen(true)}>WSF messages</button>
       {open ? (
         <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 sm:items-center sm:p-4" onClick={() => setOpen(false)}>
           <div className="max-h-[85vh] w-full max-w-2xl overflow-auto rounded-t-2xl border-4 border-orange-500 bg-background p-4 sm:rounded-2xl" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>

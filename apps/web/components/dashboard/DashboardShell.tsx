@@ -242,6 +242,7 @@ function DesktopSidebar({
     (oversight.mode === 'passthrough' && (isUnitAdminOnly || isEstablishmentLeader));
   /** Community accordion starts collapsed for staff and members. */
   const [communityOpen, setCommunityOpen] = useState(false);
+  const [discipleshipOpen, setDiscipleshipOpen] = useState(false);
 
   const staffNav = useMemo(() => {
     if (oversight.mode === 'workforce' || oversight.mode === 'wsf') {
@@ -410,23 +411,40 @@ function DesktopSidebar({
               </>
             )}
             {discipleshipNav.length > 0 && (
-              <>
+              <div className={cn(!collapsed && 'mt-4')}>
                 {!collapsed ? (
-                  <p className="mb-2 mt-4 px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
-                    Discipleship
-                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDiscipleshipOpen((o) => !o);
+                      setCommunityOpen(false);
+                    }}
+                    className="mb-2 flex w-full items-center justify-between px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40 hover:text-sidebar-foreground/70"
+                    aria-expanded={discipleshipOpen}
+                  >
+                    <span>Discipleship</span>
+                    <ChevronDown
+                      className={cn('h-3.5 w-3.5 shrink-0 transition-transform', discipleshipOpen ? 'rotate-0' : '-rotate-90')}
+                      aria-hidden
+                    />
+                  </button>
                 ) : null}
-                {discipleshipNav.map((item) => (
-                  <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} collapsed={collapsed} />
-                ))}
-              </>
+                {!collapsed && discipleshipOpen
+                  ? discipleshipNav.map((item) => (
+                      <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} collapsed={collapsed} />
+                    ))
+                  : null}
+              </div>
             )}
             {staffCommunityNav.length > 0 && (
               <div className={cn(!collapsed && 'mt-4')}>
                 {!collapsed ? (
                   <button
                     type="button"
-                    onClick={() => setCommunityOpen((o) => !o)}
+                    onClick={() => {
+                      setCommunityOpen((o) => !o);
+                      setDiscipleshipOpen(false);
+                    }}
                     className="mb-2 flex w-full items-center justify-between px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40 hover:text-sidebar-foreground/70"
                     aria-expanded={communityOpen}
                   >
@@ -466,23 +484,40 @@ function DesktopSidebar({
               />
             ))}
             {discipleshipNav.length > 0 && (
-              <>
+              <div className={cn(!collapsed && 'mt-4')}>
                 {!collapsed ? (
-                  <p className="mb-2 mt-4 px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
-                    Discipleship
-                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDiscipleshipOpen((o) => !o);
+                      setCommunityOpen(false);
+                    }}
+                    className="mb-2 flex w-full items-center justify-between px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40 hover:text-sidebar-foreground/70"
+                    aria-expanded={discipleshipOpen}
+                  >
+                    <span>Discipleship</span>
+                    <ChevronDown
+                      className={cn('h-3.5 w-3.5 shrink-0 transition-transform', discipleshipOpen ? 'rotate-0' : '-rotate-90')}
+                      aria-hidden
+                    />
+                  </button>
                 ) : null}
-                {discipleshipNav.map((item) => (
-                  <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} collapsed={collapsed} />
-                ))}
-              </>
+                {!collapsed && discipleshipOpen
+                  ? discipleshipNav.map((item) => (
+                      <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} collapsed={collapsed} />
+                    ))
+                  : null}
+              </div>
             )}
             {memberCommunityNav.length > 0 && (
               <div className={cn(memberWorkNav.length > 0 && !collapsed && 'mt-4')}>
                 {!collapsed ? (
                   <button
                     type="button"
-                    onClick={() => setCommunityOpen((o) => !o)}
+                    onClick={() => {
+                      setCommunityOpen((o) => !o);
+                      setDiscipleshipOpen(false);
+                    }}
                     className="mb-2 flex w-full items-center justify-between px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40 hover:text-sidebar-foreground/70"
                     aria-expanded={communityOpen}
                   >
@@ -769,9 +804,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
-      if (localStorage.getItem(SIDEBAR_EXPANDED_KEY) === '1') {
-        setSidebarExpanded(true);
-      }
+      localStorage.setItem(SIDEBAR_EXPANDED_KEY, '0');
     } catch {
       /* ignore */
     }

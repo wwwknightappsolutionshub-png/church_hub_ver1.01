@@ -12,11 +12,11 @@ import { DISCIPLESHIP_SECTION_CODE } from '@/lib/member-nav';
 import { memberHomePath } from '@/lib/session-role';
 
 const COPY = {
-  'winning-foundation': { title: 'Winning Foundation', description: 'Winning Foundation' },
-  baptism: { title: 'Baptism', description: 'Baptism' },
-  bcc: { title: 'BCC', description: 'BCC' },
-  ldc: { title: 'LDC', description: 'LDC' },
-  lcc: { title: 'LCC', description: 'LCC' },
+  'winning-foundation': { title: 'Winning Foundation', description: 'Foundation class roll, teachers, and lesson outline.' },
+  baptism: { title: 'Baptism', description: 'Class before water baptism — roll, teachers, and outline.' },
+  bcc: { title: 'BCC', description: 'Believers class roll, teachers, and lesson outline.' },
+  ldc: { title: 'LDC', description: 'Leadership development class roll, teachers, and outline.' },
+  lcc: { title: 'LCC', description: 'Leadership commissioning class roll, teachers, and outline.' },
 } as const;
 
 type Person = { id: string; name: string };
@@ -112,131 +112,153 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
     return <p className="p-6 text-sm text-muted-foreground">This class could not be loaded.</p>;
   }
 
+  const panel = 'rounded-xl border border-border bg-card p-4 shadow-sm';
+  const listBtn = 'text-xs font-medium text-primary underline-offset-2 hover:underline';
+
   return (
     <EnterpriseShell>
-      <div data-testid={`discipleship-${section}`} className="space-y-6">
-        <EnterpriseHero eyebrow="Discipleship" title={COPY[section].title} description={`${data.status === 'OPEN' ? 'Open' : 'Closed'} · ${data.openCount} of 2 classes open`} />
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
-        {data.canLead && data.status !== 'OPEN' ? (
-          <button type="button" className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground" onClick={() => run(`/discipleship/classes/${code}/open`)}>
-            Open class
-          </button>
-        ) : null}
-        {data.canLead && data.status === 'OPEN' ? (
-          <button type="button" className="rounded-md border px-3 py-2 text-sm" onClick={() => run(`/discipleship/classes/${code}/complete`)}>
-            Mark class complete
-          </button>
-        ) : null}
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold">Registered</h2>
-          {data.registered.length === 0 ? <p className="text-sm text-muted-foreground">No one is registered yet.</p> : null}
-          {data.registered.map((person) => (
-            <p key={person.id} className="text-sm">
-              {person.name}
-              {data.canLead ? (
-                <button type="button" className="ml-2 underline" onClick={() => run(`/discipleship/classes/${code}/start`, { enrollmentId: person.id })}>Start</button>
-              ) : null}
-            </p>
-          ))}
-        </section>
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold">In class</h2>
-          {data.roll.length === 0 ? <p className="text-sm text-muted-foreground">No active students.</p> : null}
-          {data.roll.map((person) => (
-            <p key={person.id} className="text-sm">
-              {person.name}
-              {data.canLead && data.nextCode ? (
-                <button type="button" className="ml-2 underline" onClick={() => run(`/discipleship/classes/${code}/advance`, { enrollmentId: person.id })}>Advance to {data.nextCode.replace(/_/g, ' ')}</button>
-              ) : null}
-            </p>
-          ))}
-        </section>
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold">Completed</h2>
-          {data.completed.length === 0 ? <p className="text-sm text-muted-foreground">No completions yet.</p> : null}
-          {data.completed.map((person) => (
-            <p key={person.id} className="text-sm">{person.name}</p>
-          ))}
-          {data.canLead && data.status === 'OPEN' ? (
-            <label className="block text-sm">
-              Add congregant
-              <input className="mt-1 block h-10 w-full max-w-sm rounded-md border px-3" value={memberQ} onChange={(event) => {
-                const value = event.target.value;
-                setMemberQ(value);
-                if (value.trim().length < 2) return setMembers([]);
-                void api.get<Person[]>(`/discipleship/member-search?q=${encodeURIComponent(value)}`).then((res) => setMembers(res.data));
-              }} />
-            </label>
-          ) : null}
-          {members.map((person) => (
-            <button key={person.id} type="button" className="block text-sm underline" onClick={() => { setMembers([]); setMemberQ(''); void run(`/discipleship/classes/${code}/enroll`, { memberId: person.id }); }}>
-              {person.name}
-            </button>
-          ))}
-        </section>
-        {data.pending.length > 0 ? (
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold">Waiting for confirmation</h2>
-            {data.pending.map((person) => (
-              <p key={person.id} className="text-sm">
+      <div data-testid={`discipleship-${section}`} className="space-y-6 pb-28">
+        <EnterpriseHero
+          eyebrow="Discipleship"
+          title={COPY[section].title}
+          description={`${COPY[section].description} ${data.status === 'OPEN' ? 'Open' : 'Closed'} · ${data.openCount} of 2 classes open.`}
+          actions={
+            data.canLead ? (
+              data.status !== 'OPEN' ? (
+                <button type="button" className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground" onClick={() => run(`/discipleship/classes/${code}/open`)}>
+                  Open class
+                </button>
+              ) : (
+                <button type="button" className="rounded-md border border-white/30 bg-white/10 px-3 py-2 text-sm text-white" onClick={() => run(`/discipleship/classes/${code}/complete`)}>
+                  Mark class complete
+                </button>
+              )
+            ) : null
+          }
+        />
+        {error ? <p className="px-4 text-sm text-destructive sm:px-6">{error}</p> : null}
+        <div className="grid gap-4 px-4 sm:px-6 md:px-8 md:grid-cols-3">
+          <section className={panel}>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Registered</h2>
+            {data.registered.length === 0 ? <p className="text-sm text-muted-foreground">No one is registered yet.</p> : null}
+            <ul className="space-y-2">
+              {data.registered.map((person) => (
+                <li key={person.id} className="flex items-center justify-between gap-2 border-b border-border/60 py-1.5 text-sm last:border-0">
+                  <span>{person.name}</span>
+                  {data.canLead ? (
+                    <button type="button" className={listBtn} onClick={() => run(`/discipleship/classes/${code}/start`, { enrollmentId: person.id })}>Start</button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            {data.canLead && data.status === 'OPEN' ? (
+              <label className="mt-3 block text-xs font-medium text-muted-foreground">
+                Add congregant
+                <input className="mt-1 block h-10 w-full rounded-md border px-3 text-sm" value={memberQ} onChange={(event) => {
+                  const value = event.target.value;
+                  setMemberQ(value);
+                  if (value.trim().length < 2) return setMembers([]);
+                  void api.get<Person[]>(`/discipleship/member-search?q=${encodeURIComponent(value)}`).then((res) => setMembers(res.data));
+                }} />
+              </label>
+            ) : null}
+            {members.map((person) => (
+              <button key={person.id} type="button" className="mt-1 block text-sm underline" onClick={() => { setMembers([]); setMemberQ(''); void run(`/discipleship/classes/${code}/enroll`, { memberId: person.id }); }}>
                 {person.name}
+              </button>
+            ))}
+          </section>
+          <section className={panel}>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">In class</h2>
+            {data.roll.length === 0 ? <p className="text-sm text-muted-foreground">No active students.</p> : null}
+            <ul className="space-y-2">
+              {data.roll.map((person) => (
+                <li key={person.id} className="flex items-center justify-between gap-2 border-b border-border/60 py-1.5 text-sm last:border-0">
+                  <span>{person.name}</span>
+                  {data.canLead && data.nextCode ? (
+                    <button type="button" className={listBtn} onClick={() => run(`/discipleship/classes/${code}/advance`, { enrollmentId: person.id })}>Advance</button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section className={panel}>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Completed</h2>
+            {data.completed.length === 0 ? <p className="text-sm text-muted-foreground">No completions yet.</p> : null}
+            <ul className="space-y-2">
+              {data.completed.map((person) => (
+                <li key={person.id} className="border-b border-border/60 py-1.5 text-sm last:border-0">{person.name}</li>
+              ))}
+            </ul>
+          </section>
+        </div>
+        <div className="grid gap-4 px-4 sm:px-6 md:px-8 lg:grid-cols-2">
+          {data.pending.length > 0 ? (
+            <section className={panel}>
+              <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Waiting for confirmation</h2>
+              {data.pending.map((person) => (
+                <p key={person.id} className="flex items-center justify-between border-b border-border/60 py-1.5 text-sm last:border-0">
+                  {person.name}
+                  {data.canLead ? (
+                    <button type="button" className={listBtn} onClick={() => run(`/discipleship/classes/${code}/confirm`, { enrollmentId: person.id })}>Confirm</button>
+                  ) : null}
+                </p>
+              ))}
+            </section>
+          ) : null}
+          <section className={panel}>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Teachers</h2>
+            {data.teachers.map((teacher) => (
+              <p key={teacher.userId} className="flex items-center justify-between border-b border-border/60 py-1.5 text-sm last:border-0">
+                {teacher.name}
                 {data.canLead ? (
-                  <button type="button" className="ml-2 underline" onClick={() => run(`/discipleship/classes/${code}/confirm`, { enrollmentId: person.id })}>Confirm</button>
+                  <button type="button" className={listBtn} onClick={() => run(`/discipleship/classes/${code}/teachers/${teacher.userId}`, undefined, 'delete')}>Remove</button>
                 ) : null}
               </p>
             ))}
-          </section>
-        ) : null}
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold">Teachers</h2>
-          {data.teachers.map((teacher) => (
-            <p key={teacher.userId} className="text-sm">
-              {teacher.name}
-              {data.canLead ? (
-                <button type="button" className="ml-2 underline" onClick={() => run(`/discipleship/classes/${code}/teachers/${teacher.userId}`, undefined, 'delete')}>Remove</button>
-              ) : null}
-            </p>
-          ))}
-          {data.canLead ? (
-            <label className="block text-sm">
-              Assign teacher
-              <input className="mt-1 block h-10 w-full max-w-sm rounded-md border px-3" value={userQ} onChange={(event) => {
-                const value = event.target.value;
-                setUserQ(value);
-                if (value.trim().length < 2) return setUsers([]);
-                void api.get<Person[]>(`/discipleship/user-search?q=${encodeURIComponent(value)}`).then((res) => setUsers(res.data));
-              }} />
-            </label>
-          ) : null}
-          {users.map((person) => (
-            <button key={person.id} type="button" className="block text-sm underline" onClick={() => { setUsers([]); setUserQ(''); void run(`/discipleship/classes/${code}/teachers`, { userId: person.id }); }}>
-              {person.name}
-            </button>
-          ))}
-        </section>
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold">Lesson outline</h2>
-          {lessons.map((lesson, index) => (
-            <div key={`${lesson.title}-${index}`} className="space-y-1">
-              <input className="block h-10 w-full max-w-lg rounded-md border px-3 text-sm" value={lesson.title} disabled={!data.canLead} onChange={(event) => setLessons((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item))} />
-              <textarea className="block w-full max-w-lg rounded-md border px-3 py-2 text-sm" rows={3} value={lesson.body} disabled={!data.canLead} onChange={(event) => setLessons((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, body: event.target.value } : item))} />
-            </div>
-          ))}
-          {data.canLead ? (
-            <>
-              <button type="button" className="text-sm underline" onClick={() => setLessons((current) => [...current, { title: 'Lesson', body: '' }])}>Add lesson</button>
-              <button type="button" className="ml-3 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground" onClick={() => run(`/discipleship/classes/${code}/lessons`, { lessons }, 'put')}>Save outline</button>
-              <label className="block text-sm">
-                Import (one line: Title | notes)
-                <textarea className="mt-1 block w-full max-w-lg rounded-md border px-3 py-2" rows={4} value={importText} onChange={(event) => setImportText(event.target.value)} />
+            {data.canLead ? (
+              <label className="mt-3 block text-xs font-medium text-muted-foreground">
+                Assign teacher
+                <input className="mt-1 block h-10 w-full rounded-md border px-3 text-sm" value={userQ} onChange={(event) => {
+                  const value = event.target.value;
+                  setUserQ(value);
+                  if (value.trim().length < 2) return setUsers([]);
+                  void api.get<Person[]>(`/discipleship/user-search?q=${encodeURIComponent(value)}`).then((res) => setUsers(res.data));
+                }} />
               </label>
-              <button type="button" className="rounded-md border px-3 py-2 text-sm" onClick={() => run(`/discipleship/classes/${code}/lessons/import`, { text: importText })}>Import outline</button>
-            </>
-          ) : null}
-        </section>
+            ) : null}
+            {users.map((person) => (
+              <button key={person.id} type="button" className="mt-1 block text-sm underline" onClick={() => { setUsers([]); setUserQ(''); void run(`/discipleship/classes/${code}/teachers`, { userId: person.id }); }}>
+                {person.name}
+              </button>
+            ))}
+          </section>
+          <section className={panel}>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Lesson outline</h2>
+            {lessons.map((lesson, index) => (
+              <div key={`${lesson.title}-${index}`} className="mb-3 space-y-1">
+                <input className="block h-10 w-full rounded-md border px-3 text-sm" value={lesson.title} disabled={!data.canLead} onChange={(event) => setLessons((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item))} />
+                <textarea className="block w-full rounded-md border px-3 py-2 text-sm" rows={3} value={lesson.body} disabled={!data.canLead} onChange={(event) => setLessons((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, body: event.target.value } : item))} />
+              </div>
+            ))}
+            {data.canLead ? (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" className={listBtn} onClick={() => setLessons((current) => [...current, { title: 'Lesson', body: '' }])}>Add lesson</button>
+                <button type="button" className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground" onClick={() => run(`/discipleship/classes/${code}/lessons`, { lessons }, 'put')}>Save outline</button>
+              </div>
+            ) : null}
+            {data.canLead ? (
+              <label className="mt-4 block text-xs font-medium text-muted-foreground">
+                Import (one line: Title | notes)
+                <textarea className="mt-1 block w-full rounded-md border px-3 py-2 text-sm" rows={4} value={importText} onChange={(event) => setImportText(event.target.value)} />
+                <button type="button" className="mt-2 rounded-md border px-3 py-2 text-sm" onClick={() => run(`/discipleship/classes/${code}/lessons/import`, { text: importText })}>Import outline</button>
+              </label>
+            ) : null}
+          </section>
+        </div>
         {access.isChurchStaff ? (
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold">Discipleship Leader</h2>
+          <section className={`${panel} mx-4 mb-4 sm:mx-6 md:mx-8`}>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Discipleship Leader</h2>
             <input className="block h-10 w-full max-w-sm rounded-md border px-3 text-sm" value={leaderQ} placeholder="Search a person" onChange={(event) => {
               const value = event.target.value;
               setLeaderQ(value);
@@ -244,7 +266,7 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
               void api.get<Person[]>(`/discipleship/user-search?q=${encodeURIComponent(value)}`).then((res) => setLeaders(res.data)).catch(() => setLeaders([]));
             }} />
             {leaders.map((person) => (
-              <button key={person.id} type="button" className="block text-sm underline" onClick={() => { setLeaders([]); setLeaderQ(''); void run('/discipleship/leaders', { userId: person.id }); }}>
+              <button key={person.id} type="button" className="mt-2 block text-sm underline" onClick={() => { setLeaders([]); setLeaderQ(''); void run('/discipleship/leaders', { userId: person.id }); }}>
                 Assign {person.name}
               </button>
             ))}
