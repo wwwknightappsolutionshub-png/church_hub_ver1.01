@@ -32,9 +32,10 @@ export function EstablishmentContactDrawer({
     enabled: establishmentAccess.mode !== 'none',
   });
 
+  const selectedKey = selectedId ?? '';
   const { data: selectedDetail } = useApiQuery(
-    ['follow-up', selectedId],
-    `/follow-up/${selectedId}`,
+    ['follow-up', selectedKey],
+    `/follow-up/${selectedKey}`,
     { enabled: Boolean(selectedId) },
   );
   const { data: assignees } = useApiQuery(
