@@ -49,8 +49,8 @@ export function EstablishmentContactDrawer({
     { enabled: Boolean(selectedId) },
   );
   const { data: pastoralNotes } = useApiQuery(
-    ['pastoral-notes', selectedId],
-    `/follow-up/${selectedId}/pastoral-notes`,
+    ['pastoral-notes', selectedKey],
+    `/follow-up/${selectedKey}/pastoral-notes`,
     { enabled: Boolean(selectedId) },
   );
   const { data: churchMembers } = useApiQuery(
