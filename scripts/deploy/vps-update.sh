@@ -178,7 +178,13 @@ pnpm --filter @church-hub/api build
 
 echo "==> Build web (NEXT_PUBLIC_* from .env)"
 export NODE_OPTIONS="--max-old-space-size=3072"
-pnpm --filter @church-hub/web build
+# New session avoids SIGHUP killing pnpm when SSH/console disconnects during long typecheck.
+if command -v setsid >/dev/null 2>&1; then
+  setsid pnpm --filter @church-hub/web build
+else
+  trap '' HUP
+  pnpm --filter @church-hub/web build
+fi
 WEB="$ROOT/apps/web"
 STANDALONE="$WEB/.next/standalone"
 if [[ ! -f "$STANDALONE/apps/web/server.js" ]]; then
