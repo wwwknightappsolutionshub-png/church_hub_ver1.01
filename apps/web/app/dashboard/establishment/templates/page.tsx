@@ -13,6 +13,7 @@ function EstablishmentTemplatesPageContent() {
   const searchParams = useSearchParams();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const followUpId = searchParams.get('followUpId') ?? selectedId;
+  const followUpKey = followUpId ?? '';
 
   useEffect(() => {
     const fid = searchParams.get('followUpId');
@@ -20,8 +21,8 @@ function EstablishmentTemplatesPageContent() {
   }, [searchParams]);
 
   const { data: contact } = useApiQuery<{ contactName: string }>(
-    ['follow-up', followUpId],
-    `/follow-up/${followUpId}`,
+    ['follow-up', followUpKey],
+    `/follow-up/${followUpKey}`,
     { enabled: Boolean(followUpId) },
   );
 
