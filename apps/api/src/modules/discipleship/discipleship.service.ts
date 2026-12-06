@@ -1,5 +1,10 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { createReadStream } from 'fs';
+import { mkdir, unlink, writeFile } from 'fs/promises';
+import { join } from 'path';
+import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
+import * as ExcelJS from 'exceljs';
 import { PrismaService } from '../../prisma/prisma.module';
 import { ModuleAccessService } from '../access/module-access.service';
 import { AuthzDenialService } from '../../common/security/authz-denial.service';
@@ -20,6 +25,24 @@ const MAX_OPEN = 2;
 
 function sanitizeLessonText(value: string, max: number) {
   return value.replace(/\0/g, '').replace(/<[^>]*>/g, '').slice(0, max);
+}
+
+const OUTLINE_MAX_BYTES = 2 * 1024 * 1024;
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+function assertPdfOrDocx(file: Express.Multer.File) {
+  if (!file?.buffer?.length) throw new BadRequestException('Choose a PDF or Word file');
+  if (file.buffer.length > OUTLINE_MAX_BYTES) throw new BadRequestException('File must be 2MB or smaller');
+  const name = (file.originalname ?? '').toLowerCase();
+  const mime = (file.mimetype ?? '').toLowerCase();
+  const pdfMagic = file.buffer.slice(0, 4).toString('utf8') === '%PDF';
+  const zipMagic = file.buffer[0] === 0x50 && file.buffer[1] === 0x4b;
+  const isPdf = pdfMagic && (mime === 'application/pdf' || name.endsWith('.pdf'));
+  const isDocx = zipMagic && (mime === DOCX_MIME || name.endsWith('.docx'));
+  if (!isPdf && !isDocx) throw new BadRequestException('Only PDF and DOCX files are allowed');
+  return isPdf
+    ? { ext: '.pdf' as const, mime: 'application/pdf' }
+    : { ext: '.docx' as const, mime: DOCX_MIME };
 }
 
 @Injectable()
@@ -53,22 +76,23 @@ export class DiscipleshipService {
       this.recordDenied(churchId, userId, `discipleship_class:${code}`);
       throw new ForbiddenException('Discipleship access denied');
     }
+    const canSeeStudents = gate.canLead || gate.taught;
     const row = await this.prisma.discipleshipClass.findFirst({
       where: { churchId, code },
       include: {
-        enrollments: gate.canLead || gate.taught,
+        enrollments: canSeeStudents,
         teachers: true,
         lessons: { orderBy: { sortOrder: 'asc' } },
+        outlineFiles: canSeeStudents ? { orderBy: { createdAt: 'desc' } } : false,
       },
     });
-    const canSeeStudents = gate.canLead || gate.taught;
     const memberIds = canSeeStudents ? row?.enrollments.map((item) => item.memberId) ?? [] : [];
     const teacherIds = row?.teachers.map((item) => item.userId) ?? [];
     const [members, teachers, openCount] = await Promise.all([
       memberIds.length
         ? this.prisma.member.findMany({
             where: { churchId, id: { in: memberIds }, deletedAt: null },
-            select: { id: true, firstName: true, lastName: true },
+            select: { id: true, firstName: true, lastName: true, email: true },
           })
         : [],
       teacherIds.length
@@ -80,19 +104,34 @@ export class DiscipleshipService {
       this.prisma.discipleshipClass.count({ where: { churchId, status: 'OPEN' } }),
     ]);
     const memberName = new Map(members.map((member) => [member.id, `${member.firstName} ${member.lastName}`.trim()]));
+    const memberEmail = new Map(members.map((member) => [member.id, member.email ?? '']));
     const teacherName = new Map(teachers.map((user) => [user.id, `${user.firstName} ${user.lastName}`.trim()]));
-    const mapStudent = (item: { id: string; memberId: string; status: string }) => ({
+    const mapStudent = (item: {
+      id: string;
+      memberId: string;
+      status: string;
+      studentNumber: string | null;
+      lecturesAttended: number;
+    }) => ({
       id: item.id,
       ...(gate.canLead ? { memberId: item.memberId } : {}),
       name: memberName.get(item.memberId),
+      email: memberEmail.get(item.memberId) ?? '',
+      studentNumber: item.studentNumber ?? '',
+      lecturesAttended: item.lecturesAttended,
       status: item.status,
     });
+    const rollRows = (row?.enrollments ?? [])
+      .filter((item) => memberName.has(item.memberId) && item.status !== 'PENDING')
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
     return {
       canLead: gate.canLead,
+      canTeach: canSeeStudents,
       code,
       status: row?.status ?? 'CLOSED',
       openCount,
       nextCode: NEXT_DISCIPLESHIP_CLASS[code],
+      students: rollRows.map((item, index) => ({ serial: index + 1, ...mapStudent(item) })),
       registered: canSeeStudents
         ? (row?.enrollments ?? [])
             .filter((item) => item.status === 'REGISTERED' && memberName.has(item.memberId))
@@ -122,6 +161,14 @@ export class DiscipleshipService {
         name: teacherName.get(item.userId) ?? 'Teacher',
       })),
       lessons: (row?.lessons ?? []).map((item) => ({ id: item.id, title: item.title, body: item.body })),
+      outlineFiles: canSeeStudents
+        ? (row?.outlineFiles ?? []).map((item) => ({
+            id: item.id,
+            fileName: item.fileName,
+            mimeType: item.mimeType,
+            sizeBytes: item.sizeBytes,
+          }))
+        : [],
     };
   }
 
@@ -166,7 +213,7 @@ export class DiscipleshipService {
 
   async enroll(churchId: string, userId: string, code: DiscipleshipCode, memberId: string) {
     await this.requireLead(churchId, userId);
-    const row = await this.openClassRow(churchId, code);
+    const row = await this.ensureClass(churchId, code);
     await this.place(churchId, row.id, memberId, false);
     await this.audit.append({ churchId, actorId: userId, action: 'DISCIPLESHIP_ENROLLED', targetType: 'Member', targetId: memberId, metadata: { code } });
     return this.getClass(churchId, userId, code);
@@ -317,6 +364,134 @@ export class DiscipleshipService {
     return this.saveLessons(churchId, userId, code, lessons);
   }
 
+  async uploadOutline(churchId: string, userId: string, code: DiscipleshipCode, file: Express.Multer.File) {
+    await this.requireLead(churchId, userId);
+    const kind = assertPdfOrDocx(file);
+    const row = await this.ensureClass(churchId, code);
+    const safeChurch = churchId.replace(/[^a-zA-Z0-9_-]/g, '');
+    const safeClass = row.id.replace(/[^a-zA-Z0-9_-]/g, '');
+    if (safeChurch !== churchId || safeClass !== row.id) throw new BadRequestException('Invalid class');
+    const storagePath = join('discipleship', safeChurch, safeClass, `${randomUUID()}${kind.ext}`).replace(/\\/g, '/');
+    const abs = join(process.cwd(), 'uploads', storagePath);
+    await mkdir(join(abs, '..'), { recursive: true });
+    await writeFile(abs, file.buffer);
+    const saved = await this.prisma.discipleshipOutlineFile.create({
+      data: {
+        churchId,
+        classId: row.id,
+        fileName: (file.originalname || `outline${kind.ext}`).replace(/[^\w.\- ()]/g, '_').slice(0, 180),
+        mimeType: kind.mime,
+        storagePath,
+        sizeBytes: file.buffer.length,
+        createdByUserId: userId,
+      },
+    });
+    await this.audit.append({
+      churchId,
+      actorId: userId,
+      action: 'DISCIPLESHIP_OUTLINE_UPLOADED',
+      targetType: 'DiscipleshipClass',
+      targetId: row.id,
+      metadata: { code, fileId: saved.id },
+    });
+    return this.getClass(churchId, userId, code);
+  }
+
+  async openOutline(churchId: string, userId: string, code: DiscipleshipCode, fileId: string) {
+    const gate = await this.gate(churchId, userId, code);
+    if (!gate.canLead && !gate.taught) {
+      this.recordDenied(churchId, userId, 'discipleship_outline_read');
+      throw new ForbiddenException('Only assigned class teachers can view this outline');
+    }
+    const row = await this.prisma.discipleshipClass.findFirst({ where: { churchId, code }, select: { id: true } });
+    if (!row) throw new NotFoundException('Class not found');
+    const file = await this.prisma.discipleshipOutlineFile.findFirst({
+      where: { id: fileId, churchId, classId: row.id },
+    });
+    if (!file) throw new NotFoundException('Outline not found');
+    const abs = join(process.cwd(), 'uploads', file.storagePath);
+    const expected = join(process.cwd(), 'uploads', 'discipleship', churchId).replace(/\\/g, '/');
+    if (!abs.replace(/\\/g, '/').startsWith(expected)) throw new NotFoundException('Outline not found');
+    return { stream: createReadStream(abs), fileName: file.fileName, mimeType: file.mimeType };
+  }
+
+  async deleteOutline(churchId: string, userId: string, code: DiscipleshipCode, fileId: string) {
+    await this.requireLead(churchId, userId);
+    const row = await this.prisma.discipleshipClass.findFirst({ where: { churchId, code }, select: { id: true } });
+    if (!row) throw new NotFoundException('Class not found');
+    const file = await this.prisma.discipleshipOutlineFile.findFirst({
+      where: { id: fileId, churchId, classId: row.id },
+    });
+    if (!file) throw new NotFoundException('Outline not found');
+    await this.prisma.discipleshipOutlineFile.deleteMany({ where: { id: file.id, churchId } });
+    try {
+      await unlink(join(process.cwd(), 'uploads', file.storagePath));
+    } catch {
+      /* ignore missing disk file */
+    }
+    await this.audit.append({
+      churchId,
+      actorId: userId,
+      action: 'DISCIPLESHIP_OUTLINE_DELETED',
+      targetType: 'DiscipleshipClass',
+      targetId: row.id,
+      metadata: { code, fileId },
+    });
+    return this.getClass(churchId, userId, code);
+  }
+
+  async studentTemplate(churchId: string, userId: string) {
+    await this.requireLead(churchId, userId);
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Students');
+    sheet.addRow(['studentNumber', 'firstName', 'lastName', 'email']);
+    sheet.addRow(['DS-0001', 'Jane', 'Doe', 'jane@example.com']);
+    const buffer = await workbook.xlsx.writeBuffer();
+    return Buffer.from(buffer);
+  }
+
+  async importStudents(churchId: string, userId: string, code: DiscipleshipCode, file: Express.Multer.File) {
+    await this.requireLead(churchId, userId);
+    if (!file?.buffer?.length) throw new BadRequestException('Choose an Excel file');
+    if (file.buffer.length > OUTLINE_MAX_BYTES) throw new BadRequestException('Excel file must be 2MB or smaller');
+    const name = (file.originalname ?? '').toLowerCase();
+    if (!name.endsWith('.xlsx') && !name.endsWith('.csv')) throw new BadRequestException('Upload an .xlsx or .csv template');
+    const row = await this.ensureClass(churchId, code);
+    const parsed = await this.parseStudentSheet(file);
+    const skipped: Array<{ row: number; reason: string }> = [];
+    let imported = 0;
+    for (const item of parsed) {
+      const email = item.email.toLowerCase();
+      if (!email) {
+        skipped.push({ row: item.row, reason: 'Email is required' });
+        continue;
+      }
+      const member = await this.prisma.member.findFirst({
+        where: { churchId, deletedAt: null, email: { equals: email, mode: 'insensitive' } },
+        select: { id: true },
+      });
+      if (!member) {
+        skipped.push({ row: item.row, reason: 'No congregant with this email' });
+        continue;
+      }
+      try {
+        await this.place(churchId, row.id, member.id, false, item.studentNumber);
+        imported += 1;
+      } catch (err) {
+        skipped.push({ row: item.row, reason: err instanceof Error ? err.message : 'Not enrolled' });
+      }
+    }
+    await this.audit.append({
+      churchId,
+      actorId: userId,
+      action: 'DISCIPLESHIP_STUDENTS_IMPORTED',
+      targetType: 'DiscipleshipClass',
+      targetId: row.id,
+      metadata: { code, imported, skipped: skipped.length },
+    });
+    return { ...(await this.getClass(churchId, userId, code)), imported, skipped };
+  }
+
   async assignTeacher(churchId: string, userId: string, code: DiscipleshipCode, teacherUserId: string) {
     await this.requireLead(churchId, userId);
     const teacher = await this.prisma.user.findFirst({ where: { id: teacherUserId, churchId, isActive: true }, select: { id: true } });
@@ -401,7 +576,13 @@ export class DiscipleshipService {
     return users.map((user) => ({ id: user.id, name: `${user.firstName} ${user.lastName}`.trim() }));
   }
 
-  private async place(churchId: string, classId: string, memberId: string, confirming: boolean) {
+  private async place(
+    churchId: string,
+    classId: string,
+    memberId: string,
+    confirming: boolean,
+    studentNumber?: string,
+  ) {
     const member = await this.prisma.member.findFirst({ where: { id: memberId, churchId, deletedAt: null }, select: { id: true } });
     if (!member) throw new NotFoundException('Congregant not found');
     const existing = await this.prisma.discipleshipEnrollment.findFirst({ where: { churchId, classId, memberId } });
@@ -417,14 +598,66 @@ export class DiscipleshipService {
       );
     }
     const status = confirming ? 'OPEN' : 'REGISTERED';
+    const number =
+      (studentNumber ?? existing?.studentNumber ?? '').replace(/[^\w-]/g, '').slice(0, 32) ||
+      (await this.nextStudentNumber(churchId, classId));
     if (existing) {
       await this.prisma.discipleshipEnrollment.updateMany({
         where: { id: existing.id, churchId, classId },
-        data: { status },
+        data: { status, studentNumber: existing.studentNumber || number },
       });
     } else {
-      await this.prisma.discipleshipEnrollment.create({ data: { churchId, classId, memberId, status } });
+      await this.prisma.discipleshipEnrollment.create({
+        data: { churchId, classId, memberId, status, studentNumber: number },
+      });
     }
+  }
+
+  private async nextStudentNumber(churchId: string, classId: string) {
+    const count = await this.prisma.discipleshipEnrollment.count({ where: { churchId, classId } });
+    return `DS-${String(count + 1).padStart(4, '0')}`;
+  }
+
+  private async parseStudentSheet(file: Express.Multer.File) {
+    const name = (file.originalname ?? '').toLowerCase();
+    const rows: Array<{ row: number; studentNumber: string; email: string }> = [];
+    if (name.endsWith('.csv')) {
+      const text = file.buffer.toString('utf8').replace(/^\uFEFF/, '');
+      const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, 201);
+      const header = (lines.shift() ?? '').toLowerCase();
+      if (!header.includes('email')) throw new BadRequestException('The first row must include email');
+      const cols = header.split(',').map((item) => item.trim().replace(/^"|"$/g, ''));
+      const emailIdx = cols.findIndex((item) => item === 'email');
+      const numberIdx = cols.findIndex((item) => item === 'studentnumber' || item === 'student_number');
+      lines.forEach((line, index) => {
+        const parts = line.split(',').map((item) => item.trim().replace(/^"|"$/g, ''));
+        rows.push({
+          row: index + 2,
+          studentNumber: numberIdx >= 0 ? parts[numberIdx] ?? '' : '',
+          email: parts[emailIdx] ?? '',
+        });
+      });
+      return rows;
+    }
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(file.buffer as unknown as ExcelJS.Buffer);
+    const sheet = workbook.worksheets[0];
+    if (!sheet) throw new BadRequestException('Workbook has no worksheet');
+    const header = sheet.getRow(1);
+    const labels: string[] = [];
+    header.eachCell({ includeEmpty: false }, (cell, col) => {
+      if (col <= 12) labels[col - 1] = String(cell.value ?? '').trim().toLowerCase();
+    });
+    const emailIdx = labels.findIndex((item) => item === 'email');
+    if (emailIdx < 0) throw new BadRequestException('The first row must include an email column');
+    const numberIdx = labels.findIndex((item) => item === 'studentnumber' || item === 'student_number');
+    sheet.eachRow((excelRow, rowNumber) => {
+      if (rowNumber === 1 || rowNumber > 201) return;
+      const email = String(excelRow.getCell(emailIdx + 1).value ?? '').trim();
+      const studentNumber = numberIdx >= 0 ? String(excelRow.getCell(numberIdx + 1).value ?? '').trim() : '';
+      if (email || studentNumber) rows.push({ row: rowNumber, studentNumber, email });
+    });
+    return rows;
   }
 
   private async queueNextClass(churchId: string, memberId: string, code: DiscipleshipCode) {

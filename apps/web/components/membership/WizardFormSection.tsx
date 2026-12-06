@@ -15,7 +15,7 @@ export function WizardSection({
   children: ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900/40">
+    <section className="overflow-visible rounded-xl border border-slate-200/90 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900/40">
       <div className="border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white px-4 py-3 sm:px-5 dark:border-slate-800 dark:from-slate-900 dark:to-slate-900/80">
         <div className="flex items-start gap-3">
           {Icon ? (

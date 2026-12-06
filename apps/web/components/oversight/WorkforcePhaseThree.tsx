@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
+import { Loader2, MessageSquare } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
@@ -333,10 +333,12 @@ export function WorkforceReplyModal() {
     <>
       <button
         type="button"
-        className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-[80] rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground shadow-lg xl:bottom-6"
+        title="Workforce messages"
+        aria-label="Workforce messages"
+        className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm hover:bg-primary/90"
         onClick={() => setOpen(true)}
       >
-        Messages
+        <MessageSquare className="h-5 w-5" strokeWidth={2} />
       </button>
       {open ? (
         <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4" onClick={() => setOpen(false)}>

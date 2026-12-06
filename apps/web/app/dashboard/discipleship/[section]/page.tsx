@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { notFound, useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
-import { Loader2 } from 'lucide-react';
+import { Eye, FileSpreadsheet, Loader2, Save, Trash2, Upload, UserPlus } from 'lucide-react';
 import { EnterpriseHero, EnterpriseShell } from '@/components/layout/EnterpriseModuleShell';
 import { api } from '@/lib/api';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
@@ -20,17 +20,32 @@ const COPY = {
 } as const;
 
 type Person = { id: string; name: string };
+type StudentRow = {
+  id: string;
+  serial: number;
+  studentNumber: string;
+  name?: string;
+  email: string;
+  lecturesAttended: number;
+  status: string;
+};
+type OutlineFile = { id: string; fileName: string; mimeType: string; sizeBytes: number };
 type ClassView = {
   canLead: boolean;
+  canTeach: boolean;
   status: string;
   openCount: number;
   nextCode: string | null;
+  students: StudentRow[];
   registered: { id: string; memberId: string; name?: string }[];
   roll: { id: string; memberId: string; name?: string; status: string }[];
   completed: { id: string; memberId: string; name?: string }[];
   pending: { id: string; name?: string }[];
   teachers: { userId?: string; name: string }[];
   lessons: { id: string; title: string; body: string }[];
+  outlineFiles: OutlineFile[];
+  imported?: number;
+  skipped?: Array<{ row: number; reason: string }>;
 };
 
 export default function DiscipleshipPage({ params }: { params: { section: string } }) {
@@ -57,8 +72,11 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
   const [users, setUsers] = useState<Person[]>([]);
   const [leaders, setLeaders] = useState<Person[]>([]);
   const [lessons, setLessons] = useState<{ title: string; body: string }[]>([]);
-  const [importText, setImportText] = useState('');
   const [error, setError] = useState('');
+  const [addOpen, setAddOpen] = useState(false);
+  const [pendingOutline, setPendingOutline] = useState<File | null>(null);
+  const outlineInput = useRef<HTMLInputElement>(null);
+  const excelInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (query.data) setLessons(query.data.lessons.map((lesson) => ({ title: lesson.title, body: lesson.body })));
@@ -83,6 +101,50 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ['discipleship-class', code] });
     await queryClient.invalidateQueries({ queryKey: ['discipleship-access'] });
+  }
+
+  async function previewOutline(id: string) {
+    setError('');
+    try {
+      const res = await api.get<Blob>(`/discipleship/classes/${code}/outlines/${id}`, { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch {
+      setError('That outline could not be opened.');
+    }
+  }
+
+  async function uploadOutline() {
+    if (!pendingOutline) return;
+    setError('');
+    try {
+      const form = new FormData();
+      form.append('file', pendingOutline);
+      await api.post(`/discipleship/classes/${code}/outlines`, form);
+      setPendingOutline(null);
+      await refresh();
+    } catch (err) {
+      const axiosError = err as AxiosError<{ message?: string | string[] }>;
+      const message = axiosError.response?.data?.message;
+      setError(Array.isArray(message) ? message.join(' ') : message || 'That outline could not be saved.');
+    }
+  }
+
+  async function importStudents(file: File) {
+    setError('');
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const res = await api.post<ClassView>(`/discipleship/classes/${code}/students/import`, form);
+      if (res.data.skipped?.length) {
+        setError(res.data.skipped.map((item) => `Row ${item.row}: ${item.reason}`).join(' '));
+      }
+      await refresh();
+    } catch (err) {
+      const axiosError = err as AxiosError<{ message?: string | string[] }>;
+      const message = axiosError.response?.data?.message;
+      setError(Array.isArray(message) ? message.join(' ') : message || 'Students could not be imported.');
+    }
   }
 
   async function run(path: string, body?: unknown, method: 'post' | 'put' | 'delete' = 'post') {
@@ -137,111 +199,90 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
           }
         />
         {error ? <p className="px-4 text-sm text-destructive sm:px-6">{error}</p> : null}
-        {data.status === 'OPEN' ? (
-          <section className={`${panel} mx-4 overflow-x-auto sm:mx-6 md:mx-8`}>
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Students</h2>
-            {data.registered.length + data.roll.length + data.completed.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No students yet.</p>
-            ) : (
-              <table className="w-full min-w-[28rem] border-collapse text-sm">
-                <thead>
-                  <tr className="border-b text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    <th className="py-2 pr-3 font-semibold">Student</th>
-                    <th className="py-2 pr-3 font-semibold">Status</th>
-                    <th className="py-2 font-semibold">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.registered.map((person) => (
-                    <tr key={person.id} className="border-b border-border/60">
-                      <td className="py-2 pr-3">{person.name}</td>
-                      <td className="py-2 pr-3">Registered</td>
-                      <td className="py-2">
-                        {data.canLead ? (
-                          <button type="button" className={listBtn} onClick={() => run(`/discipleship/classes/${code}/start`, { enrollmentId: person.id })}>Start</button>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                  {data.roll.map((person) => (
-                    <tr key={person.id} className="border-b border-border/60">
-                      <td className="py-2 pr-3">{person.name}</td>
-                      <td className="py-2 pr-3">In class</td>
-                      <td className="py-2">
-                        {data.canLead && data.nextCode ? (
-                          <button type="button" className={listBtn} onClick={() => run(`/discipleship/classes/${code}/advance`, { enrollmentId: person.id })}>Advance</button>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                  {data.completed.map((person) => (
-                    <tr key={person.id} className="border-b border-border/60">
-                      <td className="py-2 pr-3">{person.name}</td>
-                      <td className="py-2 pr-3">Completed</td>
-                      <td className="py-2" />
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+        <section className={`${panel} mx-4 overflow-x-auto sm:mx-6 md:mx-8`}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Students</h2>
             {data.canLead ? (
-              <label className="mt-3 block text-xs font-medium text-muted-foreground">
-                Add congregant
-                <input className="mt-1 block h-10 w-full rounded-md border px-3 text-sm" value={memberQ} onChange={(event) => {
-                  const value = event.target.value;
-                  setMemberQ(value);
-                  if (value.trim().length < 2) return setMembers([]);
-                  void api.get<Person[]>(`/discipleship/member-search?q=${encodeURIComponent(value)}`).then((res) => setMembers(res.data));
-                }} />
-              </label>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-sm" onClick={() => setAddOpen((open) => !open)}>
+                  <UserPlus className="h-4 w-4" /> Add student
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-sm"
+                  onClick={() => {
+                    void api.get<Blob>(`/discipleship/classes/${code}/students/template`, { responseType: 'blob' }).then((res) => {
+                      const url = URL.createObjectURL(res.data);
+                      const link = document.createElement('a');
+                      link.href = url;
+                      link.download = 'discipleship-students-template.xlsx';
+                      link.click();
+                      URL.revokeObjectURL(url);
+                    });
+                  }}
+                >
+                  <FileSpreadsheet className="h-4 w-4" /> Sample Excel
+                </button>
+                <button type="button" className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground" onClick={() => excelInput.current?.click()}>
+                  Import students
+                </button>
+                <input
+                  ref={excelInput}
+                  type="file"
+                  accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = '';
+                    if (file) void importStudents(file);
+                  }}
+                />
+              </div>
             ) : null}
-            {members.map((person) => (
-              <button key={person.id} type="button" className="mt-1 block text-sm underline" onClick={() => { setMembers([]); setMemberQ(''); void run(`/discipleship/classes/${code}/enroll`, { memberId: person.id }); }}>
-                {person.name}
-              </button>
-            ))}
-          </section>
-        ) : (
-        <div className="grid gap-4 px-4 sm:px-6 md:px-8 md:grid-cols-3">
-          <section className={panel}>
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Registered</h2>
-            {data.registered.length === 0 ? <p className="text-sm text-muted-foreground">No one is registered yet.</p> : null}
-            <ul className="space-y-2">
-              {data.registered.map((person) => (
-                <li key={person.id} className="flex items-center justify-between gap-2 border-b border-border/60 py-1.5 text-sm last:border-0">
-                  <span>{person.name}</span>
-                  {data.canLead ? (
-                    <button type="button" className={listBtn} onClick={() => run(`/discipleship/classes/${code}/start`, { enrollmentId: person.id })}>Start</button>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section className={panel}>
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">In class</h2>
-            {data.roll.length === 0 ? <p className="text-sm text-muted-foreground">No active students.</p> : null}
-            <ul className="space-y-2">
-              {data.roll.map((person) => (
-                <li key={person.id} className="flex items-center justify-between gap-2 border-b border-border/60 py-1.5 text-sm last:border-0">
-                  <span>{person.name}</span>
-                  {data.canLead && data.nextCode ? (
-                    <button type="button" className={listBtn} onClick={() => run(`/discipleship/classes/${code}/advance`, { enrollmentId: person.id })}>Advance</button>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section className={panel}>
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Completed</h2>
-            {data.completed.length === 0 ? <p className="text-sm text-muted-foreground">No completions yet.</p> : null}
-            <ul className="space-y-2">
-              {data.completed.map((person) => (
-                <li key={person.id} className="border-b border-border/60 py-1.5 text-sm last:border-0">{person.name}</li>
-              ))}
-            </ul>
-          </section>
-        </div>
-        )}
+          </div>
+          {addOpen && data.canLead ? (
+            <label className="mb-3 block text-xs font-medium text-muted-foreground">
+              Search congregant
+              <input className="mt-1 block h-10 w-full rounded-md border px-3 text-sm" value={memberQ} onChange={(event) => {
+                const value = event.target.value;
+                setMemberQ(value);
+                if (value.trim().length < 2) return setMembers([]);
+                void api.get<Person[]>(`/discipleship/member-search?q=${encodeURIComponent(value)}`).then((res) => setMembers(res.data));
+              }} />
+            </label>
+          ) : null}
+          {members.map((person) => (
+            <button key={person.id} type="button" className="mt-1 block text-sm underline" onClick={() => { setMembers([]); setMemberQ(''); setAddOpen(false); void run(`/discipleship/classes/${code}/enroll`, { memberId: person.id }); }}>
+              {person.name}
+            </button>
+          ))}
+          {(data.students ?? []).length === 0 ? (
+            <p className="text-sm text-muted-foreground">No students yet.</p>
+          ) : (
+            <table className="w-full min-w-[40rem] border-collapse text-sm">
+              <thead>
+                <tr className="border-b text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <th className="py-2 pr-3 font-semibold">Serial No</th>
+                  <th className="py-2 pr-3 font-semibold">Student Number</th>
+                  <th className="py-2 pr-3 font-semibold">Student Name</th>
+                  <th className="py-2 pr-3 font-semibold">Student Email</th>
+                  <th className="py-2 font-semibold">Lectures attended</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(data.students ?? []).map((person) => (
+                  <tr key={person.id} className="border-b border-border/60">
+                    <td className="py-2 pr-3">{person.serial}</td>
+                    <td className="py-2 pr-3">{person.studentNumber || '—'}</td>
+                    <td className="py-2 pr-3">{person.name}</td>
+                    <td className="py-2 pr-3">{person.email || '—'}</td>
+                    <td className="py-2">{person.lecturesAttended}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
         <div className="grid gap-4 px-4 sm:px-6 md:px-8 lg:grid-cols-2">
           {data.pending.length > 0 ? (
             <section className={panel}>
@@ -285,8 +326,72 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
           </section>
           <section className={panel}>
             <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Lesson outline</h2>
+            {(data.outlineFiles ?? []).map((file) => (
+              <div key={file.id} className="mb-2 flex items-center justify-between gap-2 border-b border-border/60 py-1.5 text-sm last:border-0">
+                <span className="truncate">{file.fileName}</span>
+                <span className="flex shrink-0 gap-1">
+                  <button type="button" title="Preview" className="rounded-md border p-1.5" onClick={() => void previewOutline(file.id)}>
+                    <Eye className="h-4 w-4" />
+                  </button>
+                  {data.canLead ? (
+                    <button type="button" title="Delete" className="rounded-md border p-1.5" onClick={() => void run(`/discipleship/classes/${code}/outlines/${file.id}`, undefined, 'delete')}>
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  ) : null}
+                </span>
+              </div>
+            ))}
+            {data.canLead ? (
+              <div className="mt-3 space-y-2">
+                <input
+                  ref={outlineInput}
+                  type="file"
+                  accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0] ?? null;
+                    event.target.value = '';
+                    if (!file) return;
+                    if (file.size > 2 * 1024 * 1024) {
+                      setError('File must be 2MB or smaller');
+                      return;
+                    }
+                    const ok = /\.pdf$/i.test(file.name) || /\.docx$/i.test(file.name);
+                    if (!ok) {
+                      setError('Only PDF and DOCX files are allowed');
+                      return;
+                    }
+                    setPendingOutline(file);
+                  }}
+                />
+                <button type="button" className="inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-sm" onClick={() => outlineInput.current?.click()}>
+                  <Upload className="h-4 w-4" /> Import outline
+                </button>
+                {pendingOutline ? (
+                  <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
+                    <span className="truncate">{pendingOutline.name}</span>
+                    <span className="flex shrink-0 gap-1">
+                      <button
+                        type="button"
+                        title="Preview"
+                        className="rounded-md border p-1.5"
+                        onClick={() => window.open(URL.createObjectURL(pendingOutline), '_blank', 'noopener,noreferrer')}
+                      >
+                        <Eye className="h-4 w-4" />
+                      </button>
+                      <button type="button" title="Save" className="rounded-md border p-1.5" onClick={() => void uploadOutline()}>
+                        <Save className="h-4 w-4" />
+                      </button>
+                      <button type="button" title="Delete" className="rounded-md border p-1.5" onClick={() => setPendingOutline(null)}>
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             {lessons.map((lesson, index) => (
-              <div key={`${lesson.title}-${index}`} className="mb-3 space-y-1">
+              <div key={`${lesson.title}-${index}`} className="mb-3 mt-4 space-y-1">
                 <input className="block h-10 w-full rounded-md border px-3 text-sm" value={lesson.title} disabled={!data.canLead} onChange={(event) => setLessons((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item))} />
                 <textarea className="block w-full rounded-md border px-3 py-2 text-sm" rows={3} value={lesson.body} disabled={!data.canLead} onChange={(event) => setLessons((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, body: event.target.value } : item))} />
               </div>
@@ -294,15 +399,8 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
             {data.canLead ? (
               <div className="mt-2 flex flex-wrap gap-2">
                 <button type="button" className={listBtn} onClick={() => setLessons((current) => [...current, { title: 'Lesson', body: '' }])}>Add lesson</button>
-                <button type="button" className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground" onClick={() => run(`/discipleship/classes/${code}/lessons`, { lessons }, 'put')}>Save outline</button>
+                <button type="button" className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground" onClick={() => run(`/discipleship/classes/${code}/lessons`, { lessons }, 'put')}>Save notes</button>
               </div>
-            ) : null}
-            {data.canLead ? (
-              <label className="mt-4 block text-xs font-medium text-muted-foreground">
-                Import (one line: Title | notes)
-                <textarea className="mt-1 block w-full rounded-md border px-3 py-2 text-sm" rows={4} value={importText} onChange={(event) => setImportText(event.target.value)} />
-                <button type="button" className="mt-2 rounded-md border px-3 py-2 text-sm" onClick={() => run(`/discipleship/classes/${code}/lessons/import`, { text: importText })}>Import outline</button>
-              </label>
             ) : null}
           </section>
         </div>

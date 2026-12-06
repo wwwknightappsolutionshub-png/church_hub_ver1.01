@@ -568,7 +568,7 @@ export function CongregantEditorForm({
             icon={Users}
           >
             <div className="grid gap-3 sm:grid-cols-6">
-              <div className="sm:col-span-1">
+              <div className="relative z-20 sm:col-span-1">
                 <FieldLabel>Birth Month</FieldLabel>
                 <FormSelect
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -586,7 +586,7 @@ export function CongregantEditorForm({
                   })}
                 </FormSelect>
               </div>
-              <div className="sm:col-span-1">
+              <div className="relative z-20 sm:col-span-1">
                 <FieldLabel>Day</FieldLabel>
                 <FormSelect
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -621,7 +621,7 @@ export function CongregantEditorForm({
                 />
                 <span className="text-sm text-slate-700">Hide age on directory</span>
               </label>
-              <div className="sm:col-span-3">
+              <div className="relative z-10 sm:col-span-3 sm:col-start-1">
                 <FieldLabel>Family</FieldLabel>
                 <FormSelect
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -638,7 +638,7 @@ export function CongregantEditorForm({
                   ))}
                 </FormSelect>
               </div>
-              <div className="sm:col-span-3">
+              <div className="relative z-10 sm:col-span-3">
                 <FieldLabel>Family Role</FieldLabel>
                 <FormSelect
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"

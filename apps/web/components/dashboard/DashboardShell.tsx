@@ -918,6 +918,11 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
                 </>
               )}
               <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+                {!pathname.startsWith('/dashboard/wsf') ? <WsfReplyModal /> : null}
+                {(isChurchStaff || (unitAdminUnitIds.length > 0 && workforceLeaderUnitIds.length === 0)) &&
+                !pathname.startsWith('/dashboard/workforce') ? (
+                  <WorkforceReplyModal />
+                ) : null}
                 <NotificationBell />
                 {showMobileApp ? (
                   <Link
@@ -953,11 +958,6 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           >
             {children}
           </main>
-          {(isChurchStaff || (unitAdminUnitIds.length > 0 && workforceLeaderUnitIds.length === 0)) &&
-          !pathname.startsWith('/dashboard/workforce') ? (
-            <WorkforceReplyModal />
-          ) : null}
-          {!pathname.startsWith('/dashboard/wsf') ? <WsfReplyModal /> : null}
         </div>
 
         {showMobileApp && (

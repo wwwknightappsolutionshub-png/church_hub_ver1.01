@@ -113,6 +113,16 @@ export function ServiceUnitMembersPanel({
     [churchMembers, unitMemberIds],
   );
 
+  const occupiedRoles = useMemo(() => {
+    const taken = { UNIT_ADMIN: false, ASSISTANT: false, SECRETARY: false };
+    for (const row of rows) {
+      if (row.unitRole === 'UNIT_ADMIN') taken.UNIT_ADMIN = true;
+      if (row.unitRole === 'ASSISTANT') taken.ASSISTANT = true;
+      if (row.unitRole === 'SECRETARY') taken.SECRETARY = true;
+    }
+    return taken;
+  }, [rows]);
+
   const invalidate = () => {
     refetch();
     queryClient.invalidateQueries({ queryKey: ['service-unit', unitId] });
@@ -129,11 +139,25 @@ export function ServiceUnitMembersPanel({
     }
     setBusy(true);
     try {
-      await api.post(`/service-units/${unitId}/members`, {
-        memberId: existingMemberId,
-        unitRole: existingRole,
-        designation: existingDesignation.trim() || undefined,
-      });
+      if (existingRole === 'UNIT_ADMIN') {
+        await api.post(`/service-units/${unitId}/leaders`, {
+          memberId: existingMemberId,
+          isUnitAdmin: true,
+          role: 'LEADER',
+        });
+      } else if (existingRole === 'ASSISTANT' || existingRole === 'SECRETARY') {
+        await api.post(`/service-units/${unitId}/leaders`, {
+          memberId: existingMemberId,
+          deputyRole: existingRole,
+          role: existingRole,
+        });
+      } else {
+        await api.post(`/service-units/${unitId}/members`, {
+          memberId: existingMemberId,
+          unitRole: 'MEMBER',
+          designation: existingDesignation.trim() || undefined,
+        });
+      }
       toast.success('Member added to unit');
       setExistingMemberId('');
       setExistingRole('MEMBER');
@@ -334,6 +358,7 @@ export function ServiceUnitMembersPanel({
                   onRoleChange={setExistingRole}
                   onDesignationChange={setExistingDesignation}
                   allowAssignUnitAdmin={allowAssignUnitAdmin}
+                  occupiedRoles={occupiedRoles}
                 />
                 <Button type="submit" disabled={busy} className="gap-1">
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
@@ -478,6 +503,11 @@ export function ServiceUnitMembersPanel({
                             }
                             className="md:col-span-2"
                             allowAssignUnitAdmin={allowAssignUnitAdmin}
+                            occupiedRoles={{
+                              UNIT_ADMIN: occupiedRoles.UNIT_ADMIN && editForm.unitRole !== 'UNIT_ADMIN',
+                              ASSISTANT: occupiedRoles.ASSISTANT && editForm.unitRole !== 'ASSISTANT',
+                              SECRETARY: occupiedRoles.SECRETARY && editForm.unitRole !== 'SECRETARY',
+                            }}
                           />
                           <div className="flex flex-wrap gap-2 md:col-span-2">
                             <Button
@@ -604,6 +634,7 @@ function RoleFields({
   onDesignationChange,
   className,
   allowAssignUnitAdmin = false,
+  occupiedRoles,
 }: {
   unitRole: UnitRole;
   designation: string;
@@ -611,16 +642,22 @@ function RoleFields({
   onDesignationChange: (value: string) => void;
   className?: string;
   allowAssignUnitAdmin?: boolean;
+  occupiedRoles?: { UNIT_ADMIN: boolean; ASSISTANT: boolean; SECRETARY: boolean };
 }) {
+  const occupied = occupiedRoles ?? { UNIT_ADMIN: false, ASSISTANT: false, SECRETARY: false };
   return (
     <div className={`grid gap-3 md:grid-cols-2 ${className ?? ''}`}>
       <FormSelect
         className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-        value={unitRole === 'ASSISTANT' || unitRole === 'SECRETARY' ? 'MEMBER' : unitRole}
+        value={unitRole}
         onChange={(e) => onRoleChange(e.target.value as UnitRole)}
       >
         <option value="MEMBER">Unit member</option>
-        {allowAssignUnitAdmin ? <option value="UNIT_ADMIN">Unit admin</option> : null}
+        {allowAssignUnitAdmin && !occupied.UNIT_ADMIN ? (
+          <option value="UNIT_ADMIN">Unit Leader</option>
+        ) : null}
+        {!occupied.ASSISTANT ? <option value="ASSISTANT">Assistant Admin</option> : null}
+        {!occupied.SECRETARY ? <option value="SECRETARY">Unit secretary</option> : null}
       </FormSelect>
       {unitRole === 'UNIT_ADMIN' && allowAssignUnitAdmin ? (
         <Input

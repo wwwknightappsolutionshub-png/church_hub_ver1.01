@@ -111,6 +111,7 @@ export function FormSelect({
           if (item) emit(item.realValue);
         }}
         disabled={disabled}
+        modal
       >
         <SelectTrigger
           id={id}

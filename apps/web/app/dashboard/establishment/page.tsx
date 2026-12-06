@@ -56,6 +56,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FormSelect } from '@/components/ui/form-select';
+import { ServiceUnitMembersPanel } from '@/components/service-units/ServiceUnitMembersPanel';
 
 interface FollowUpStats {
   assigned?: number;
@@ -117,6 +118,8 @@ function FollowUpPageContent() {
   const canArchive = establishmentAccess.canArchive;
   const canRequestArchive = establishmentAccess.canRequestArchive;
   const canCreate = establishmentAccess.canCreate;
+  const canAddEstablishmentMember =
+    isChurchLeadershipRole(userRoles) || isVolunteerLeader;
   const canAssign = establishmentAccess.canAssign;
   const canMutate = establishmentAccess.canMutate;
   const readOnly = isEstablishmentReadOnly(establishmentAccess);
@@ -127,6 +130,19 @@ function FollowUpPageContent() {
   const [view, setView] = useState<'pipeline' | 'table' | 'calendar' | 'archived'>(
     'pipeline',
   );
+  const { data: serviceUnits = [] } = useApiQuery<Array<{ id: string; name: string }>>(
+    ['service-units'],
+    '/service-units',
+    { enabled: canAddEstablishmentMember },
+  );
+  const establishmentUnits = useMemo(() => {
+    const names = new Set(['Follow-up', 'Harvesters Squad']);
+    return serviceUnits.filter(
+      (unit) =>
+        establishmentLeaderUnitIds.includes(unit.id) ||
+        (isChurchLeadershipRole(userRoles) && names.has(unit.name)),
+    );
+  }, [serviceUnits, establishmentLeaderUnitIds, userRoles]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -134,6 +150,12 @@ function FollowUpPageContent() {
     if (fid) setSelectedId(fid);
   }, [searchParams]);
   const [showNew, setShowNew] = useState(false);
+  const [showAddUnitMember, setShowAddUnitMember] = useState(false);
+  const [addUnitId, setAddUnitId] = useState('');
+
+  useEffect(() => {
+    if (!addUnitId && establishmentUnits[0]?.id) setAddUnitId(establishmentUnits[0].id);
+  }, [addUnitId, establishmentUnits]);
   const [assigneeFilter, setAssigneeFilter] = useState('');
   const [stageFilter, setStageFilter] = useState('NEW_LEAD');
   const [dateFrom, setDateFrom] = useState('');
@@ -352,11 +374,26 @@ function FollowUpPageContent() {
         title="Establishment"
         description={MODULE_DESCRIPTIONS.establishment}
         actions={
-          canCreate ? (
-            <Button size="sm" onClick={() => setShowNew(true)}>
-              <Plus className="mr-1.5 h-4 w-4" />
-              New Contact
-            </Button>
+          canCreate || canAddEstablishmentMember ? (
+            <div className="flex flex-wrap gap-2">
+              {canCreate ? (
+                <Button size="sm" onClick={() => setShowNew(true)}>
+                  <Plus className="mr-1.5 h-4 w-4" />
+                  New Contact
+                </Button>
+              ) : null}
+              {canAddEstablishmentMember ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="border-white/30 bg-white/15 text-white hover:bg-white/25"
+                  onClick={() => setShowAddUnitMember(true)}
+                >
+                  <UserPlus className="mr-1.5 h-4 w-4" />
+                  Add unit member
+                </Button>
+              ) : null}
+            </div>
           ) : undefined
         }
       />
@@ -715,6 +752,50 @@ function FollowUpPageContent() {
           onClose={() => setShowNew(false)}
           onSuccess={refresh}
         />
+      ) : null}
+
+      {showAddUnitMember && canAddEstablishmentMember && addUnitId ? (
+        <div
+          className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
+          onClick={() => setShowAddUnitMember(false)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-background p-4 shadow-xl sm:rounded-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Add establishment unit member"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h2 className="font-heading text-lg font-semibold">Add unit member</h2>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setShowAddUnitMember(false)}>
+                Close
+              </Button>
+            </div>
+            {establishmentUnits.length > 1 ? (
+              <label className="mb-4 block space-y-1">
+                <span className="text-xs font-medium text-muted-foreground">Establishment unit</span>
+                <FormSelect
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  value={addUnitId}
+                  onChange={(e) => setAddUnitId(e.target.value)}
+                >
+                  {establishmentUnits.map((unit) => (
+                    <option key={unit.id} value={unit.id}>
+                      {unit.name}
+                    </option>
+                  ))}
+                </FormSelect>
+              </label>
+            ) : null}
+            <ServiceUnitMembersPanel
+              unitId={addUnitId}
+              canManage
+              isOnline={() => false}
+              allowAssignUnitAdmin={isChurchLeadershipRole(userRoles)}
+            />
+          </div>
+        </div>
       ) : null}
 
       {selectedId && selectedDetail && (

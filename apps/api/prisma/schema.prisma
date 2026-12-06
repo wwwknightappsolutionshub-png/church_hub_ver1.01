@@ -6599,9 +6599,10 @@ model DiscipleshipClass {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  enrollments DiscipleshipEnrollment[]
-  teachers    DiscipleshipTeacher[]
-  lessons     DiscipleshipLesson[]
+  enrollments  DiscipleshipEnrollment[]
+  teachers     DiscipleshipTeacher[]
+  lessons      DiscipleshipLesson[]
+  outlineFiles DiscipleshipOutlineFile[]
 
   @@unique([churchId, code])
   @@index([churchId, status])
@@ -6609,13 +6610,15 @@ model DiscipleshipClass {
 }
 
 model DiscipleshipEnrollment {
-  id        String    @id @default(uuid())
-  churchId  String
-  classId   String
-  memberId  String
-  status    String    @default("OPEN")
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id                String    @id @default(uuid())
+  churchId          String
+  classId           String
+  memberId          String
+  status            String    @default("OPEN")
+  studentNumber     String?
+  lecturesAttended  Int       @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   class DiscipleshipClass @relation(fields: [classId], references: [id], onDelete: Cascade)
 
@@ -6652,4 +6655,21 @@ model DiscipleshipLesson {
 
   @@index([classId, sortOrder])
   @@map("discipleship_lessons")
+}
+
+model DiscipleshipOutlineFile {
+  id              String   @id @default(uuid())
+  churchId        String
+  classId         String
+  fileName        String
+  mimeType        String
+  storagePath     String
+  sizeBytes       Int
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  class DiscipleshipClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@index([churchId, classId])
+  @@map("discipleship_outline_files")
 }

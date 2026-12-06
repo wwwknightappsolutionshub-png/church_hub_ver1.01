@@ -1,4 +1,20 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { Throttle } from '@nestjs/throttler';
 import { ChurchId, CurrentUser, type AuthUser } from '../auth/current-user.decorator';
 import { DiscipleshipService, DISCIPLESHIP_CODES, type DiscipleshipCode } from './discipleship.service';
@@ -120,6 +136,70 @@ export class DiscipleshipController {
     @Body() body: ImportDiscipleshipLessonsDto,
   ) {
     return this.discipleship.importLessons(churchId, user.userId, codeOf(code), body.text);
+  }
+
+  @Post('classes/:code/outlines')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @UseInterceptors(
+    FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } }),
+  )
+  uploadOutline(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('code') code: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.discipleship.uploadOutline(churchId, user.userId, codeOf(code), file);
+  }
+
+  @Get('classes/:code/outlines/:id')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  async downloadOutline(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('code') code: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const outline = await this.discipleship.openOutline(churchId, user.userId, codeOf(code), id);
+    return new StreamableFile(outline.stream, {
+      type: outline.mimeType,
+      disposition: `inline; filename="${outline.fileName.replace(/"/g, '')}"`,
+    });
+  }
+
+  @Delete('classes/:code/outlines/:id')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  deleteOutline(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('code') code: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.discipleship.deleteOutline(churchId, user.userId, codeOf(code), id);
+  }
+
+  @Get('classes/:code/students/template')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async studentTemplate(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    const buffer = await this.discipleship.studentTemplate(churchId, user.userId);
+    return new StreamableFile(buffer, {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      disposition: 'attachment; filename="discipleship-students-template.xlsx"',
+    });
+  }
+
+  @Post('classes/:code/students/import')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @UseInterceptors(
+    FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } }),
+  )
+  importStudents(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('code') code: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.discipleship.importStudents(churchId, user.userId, codeOf(code), file);
   }
 
   @Post('classes/:code/teachers')

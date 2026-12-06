@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
+import { Loader2, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api-errors';
@@ -189,7 +189,15 @@ export function WsfReplyModal() {
   if (!access.data?.show) return null;
   return (
     <>
-      <button type="button" className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-4 z-[70] max-w-[min(100vw-2rem,14rem)] truncate rounded-full border bg-background px-4 py-2 text-sm shadow-lg xl:bottom-6" onClick={() => setOpen(true)}>WSF messages</button>
+      <button
+        type="button"
+        title="WSF messages"
+        aria-label="WSF messages"
+        className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white shadow-sm hover:bg-orange-600"
+        onClick={() => setOpen(true)}
+      >
+        <MessageCircle className="h-5 w-5" strokeWidth={2} />
+      </button>
       {open ? (
         <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 sm:items-center sm:p-4" onClick={() => setOpen(false)}>
           <div className="max-h-[85vh] w-full max-w-2xl overflow-auto rounded-t-2xl border-4 border-orange-500 bg-background p-4 sm:rounded-2xl" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
