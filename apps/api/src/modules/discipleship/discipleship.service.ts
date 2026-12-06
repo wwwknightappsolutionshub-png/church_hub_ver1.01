@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.module';
 import { ModuleAccessService } from '../access/module-access.service';
 import { AuthzDenialService } from '../../common/security/authz-denial.service';
@@ -16,6 +17,10 @@ export const NEXT_DISCIPLESHIP_CLASS: Record<DiscipleshipCode, DiscipleshipCode 
 };
 
 const MAX_OPEN = 2;
+
+function sanitizeLessonText(value: string, max: number) {
+  return value.replace(/\0/g, '').replace(/<[^>]*>/g, '').slice(0, max);
+}
 
 @Injectable()
 export class DiscipleshipService {
@@ -51,12 +56,13 @@ export class DiscipleshipService {
     const row = await this.prisma.discipleshipClass.findFirst({
       where: { churchId, code },
       include: {
-        enrollments: true,
+        enrollments: gate.canLead || gate.taught,
         teachers: true,
         lessons: { orderBy: { sortOrder: 'asc' } },
       },
     });
-    const memberIds = row?.enrollments.map((item) => item.memberId) ?? [];
+    const canSeeStudents = gate.canLead || gate.taught;
+    const memberIds = canSeeStudents ? row?.enrollments.map((item) => item.memberId) ?? [] : [];
     const teacherIds = row?.teachers.map((item) => item.userId) ?? [];
     const [members, teachers, openCount] = await Promise.all([
       memberIds.length
@@ -75,56 +81,67 @@ export class DiscipleshipService {
     ]);
     const memberName = new Map(members.map((member) => [member.id, `${member.firstName} ${member.lastName}`.trim()]));
     const teacherName = new Map(teachers.map((user) => [user.id, `${user.firstName} ${user.lastName}`.trim()]));
+    const mapStudent = (item: { id: string; memberId: string; status: string }) => ({
+      id: item.id,
+      ...(gate.canLead ? { memberId: item.memberId } : {}),
+      name: memberName.get(item.memberId),
+      status: item.status,
+    });
     return {
       canLead: gate.canLead,
       code,
       status: row?.status ?? 'CLOSED',
       openCount,
       nextCode: NEXT_DISCIPLESHIP_CLASS[code],
-      registered: (row?.enrollments ?? [])
-        .filter((item) => item.status === 'REGISTERED' && memberName.has(item.memberId))
-        .map((item) => ({
-          id: item.id,
-          ...(gate.canLead ? { memberId: item.memberId } : {}),
-          name: memberName.get(item.memberId),
-        })),
-      roll: (row?.enrollments ?? [])
-        .filter((item) => item.status === 'OPEN' && memberName.has(item.memberId))
-        .map((item) => ({
-          id: item.id,
-          ...(gate.canLead ? { memberId: item.memberId } : {}),
-          name: memberName.get(item.memberId),
-          status: item.status,
-        })),
-      completed: (row?.enrollments ?? [])
-        .filter((item) => item.status === 'COMPLETED' && memberName.has(item.memberId))
-        .map((item) => ({
-          id: item.id,
-          ...(gate.canLead ? { memberId: item.memberId } : {}),
-          name: memberName.get(item.memberId),
-        })),
+      registered: canSeeStudents
+        ? (row?.enrollments ?? [])
+            .filter((item) => item.status === 'REGISTERED' && memberName.has(item.memberId))
+            .map(mapStudent)
+        : [],
+      roll: canSeeStudents
+        ? (row?.enrollments ?? [])
+            .filter((item) => item.status === 'OPEN' && memberName.has(item.memberId))
+            .map(mapStudent)
+        : [],
+      completed: canSeeStudents
+        ? (row?.enrollments ?? [])
+            .filter((item) => item.status === 'COMPLETED' && memberName.has(item.memberId))
+            .map((item) => ({
+              id: item.id,
+              ...(gate.canLead ? { memberId: item.memberId } : {}),
+              name: memberName.get(item.memberId),
+            }))
+        : [],
       pending: gate.canLead
         ? (row?.enrollments ?? [])
             .filter((item) => item.status === 'PENDING' && memberName.has(item.memberId))
             .map((item) => ({ id: item.id, memberId: item.memberId, name: memberName.get(item.memberId) }))
         : [],
-      teachers: (row?.teachers ?? []).map((item) => ({ userId: item.userId, name: teacherName.get(item.userId) ?? 'Teacher' })),
+      teachers: (row?.teachers ?? []).map((item) => ({
+        ...(gate.canLead ? { userId: item.userId } : {}),
+        name: teacherName.get(item.userId) ?? 'Teacher',
+      })),
       lessons: (row?.lessons ?? []).map((item) => ({ id: item.id, title: item.title, body: item.body })),
     };
   }
 
   async openClass(churchId: string, userId: string, code: DiscipleshipCode) {
     const gate = await this.requireLead(churchId, userId);
-    const row = await this.prisma.$transaction(async (tx) => {
-      const existing = await tx.discipleshipClass.findFirst({ where: { churchId, code } });
-      if (existing?.status !== 'OPEN') {
+    const row = await this.prisma.$transaction(
+      async (tx) => {
+        const existing = await tx.discipleshipClass.findFirst({ where: { churchId, code } });
+        if (existing?.status === 'OPEN') return existing;
         const openCount = await tx.discipleshipClass.count({ where: { churchId, status: 'OPEN' } });
         if (openCount >= MAX_OPEN) throw new BadRequestException('Two classes are already open. Complete one first.');
-      }
-      return existing
-        ? tx.discipleshipClass.update({ where: { id: existing.id }, data: { status: 'OPEN', completedAt: null, completedByUserId: null } })
-        : tx.discipleshipClass.create({ data: { churchId, code, status: 'OPEN' } });
-    });
+        return existing
+          ? tx.discipleshipClass.update({
+              where: { churchId_code: { churchId, code } },
+              data: { status: 'OPEN', completedAt: null, completedByUserId: null },
+            })
+          : tx.discipleshipClass.create({ data: { churchId, code, status: 'OPEN' } });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
     await this.audit.append({ churchId, actorId: userId, action: 'DISCIPLESHIP_CLASS_OPENED', targetType: 'DiscipleshipClass', targetId: row.id });
     return this.getClass(churchId, gate.userId, code);
   }
@@ -135,7 +152,7 @@ export class DiscipleshipService {
     if (!row || row.status !== 'OPEN') throw new BadRequestException('This class is not open');
     await this.prisma.$transaction([
       this.prisma.discipleshipClass.update({
-        where: { id: row.id },
+        where: { churchId_code: { churchId, code } },
         data: { status: 'COMPLETED', completedAt: new Date(), completedByUserId: userId },
       }),
       this.prisma.discipleshipEnrollment.updateMany({
@@ -162,11 +179,20 @@ export class DiscipleshipService {
       where: { id: enrollmentId, churchId, classId: row.id, status: 'REGISTERED' },
     });
     if (!enrollment) throw new NotFoundException('Registered student not found');
-    const openCount = await this.prisma.discipleshipEnrollment.count({
-      where: { churchId, memberId: enrollment.memberId, status: 'OPEN', id: { not: enrollment.id } },
-    });
-    if (openCount >= MAX_OPEN) throw new BadRequestException('This person is already in two classes.');
-    await this.prisma.discipleshipEnrollment.update({ where: { id: enrollment.id }, data: { status: 'OPEN' } });
+    await this.prisma.$transaction(
+      async (tx) => {
+        const openCount = await tx.discipleshipEnrollment.count({
+          where: { churchId, memberId: enrollment.memberId, status: 'OPEN', id: { not: enrollment.id } },
+        });
+        if (openCount >= MAX_OPEN) throw new BadRequestException('This person is already in two classes.');
+        const updated = await tx.discipleshipEnrollment.updateMany({
+          where: { id: enrollment.id, churchId, classId: row.id, status: 'REGISTERED' },
+          data: { status: 'OPEN' },
+        });
+        if (!updated.count) throw new NotFoundException('Registered student not found');
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
     await this.audit.append({
       churchId,
       actorId: userId,
@@ -187,7 +213,11 @@ export class DiscipleshipService {
     if (!enrollment) throw new NotFoundException('Active student not found');
     const nextCode = NEXT_DISCIPLESHIP_CLASS[code];
     if (!nextCode) throw new BadRequestException('This is the final class');
-    await this.prisma.discipleshipEnrollment.update({ where: { id: enrollment.id }, data: { status: 'COMPLETED' } });
+    const advanced = await this.prisma.discipleshipEnrollment.updateMany({
+      where: { id: enrollment.id, churchId, classId: row.id, status: 'OPEN' },
+      data: { status: 'COMPLETED' },
+    });
+    if (!advanced.count) throw new NotFoundException('Active student not found');
     await this.prisma.memberActivityLog.create({
       data: {
         churchId,
@@ -213,8 +243,10 @@ export class DiscipleshipService {
   async confirm(churchId: string, userId: string, code: DiscipleshipCode, enrollmentId: string) {
     await this.requireLead(churchId, userId);
     const row = await this.openClassRow(churchId, code);
-    const enrollment = await this.prisma.discipleshipEnrollment.findFirst({ where: { id: enrollmentId, churchId, classId: row.id } });
-    if (!enrollment || enrollment.status !== 'PENDING') throw new NotFoundException('Waiting enrollment not found');
+    const enrollment = await this.prisma.discipleshipEnrollment.findFirst({
+      where: { id: enrollmentId, churchId, classId: row.id, status: 'PENDING' },
+    });
+    if (!enrollment) throw new NotFoundException('Waiting enrollment not found');
     await this.place(churchId, row.id, enrollment.memberId, true);
     await this.audit.append({ churchId, actorId: userId, action: 'DISCIPLESHIP_BAPTISM_CONFIRMED', targetType: 'Member', targetId: enrollment.memberId });
     return this.getClass(churchId, userId, code);
@@ -225,16 +257,29 @@ export class DiscipleshipService {
     if (!member) return;
     let row = await this.prisma.discipleshipClass.findFirst({ where: { churchId, code: 'BAPTISM' } });
     if (!row) row = await this.prisma.discipleshipClass.create({ data: { churchId, code: 'BAPTISM', status: 'CLOSED' } });
-    const existing = await this.prisma.discipleshipEnrollment.findFirst({ where: { classId: row.id, memberId } });
+    const existing = await this.prisma.discipleshipEnrollment.findFirst({
+      where: { churchId, classId: row.id, memberId },
+    });
     if (existing?.status === 'OPEN' || existing?.status === 'REGISTERED') return;
     const openCount = await this.prisma.discipleshipEnrollment.count({ where: { churchId, memberId, status: 'OPEN' } });
     const status =
       row.status === 'OPEN' && openCount < MAX_OPEN ? 'REGISTERED' : 'PENDING';
     if (existing) {
-      await this.prisma.discipleshipEnrollment.update({ where: { id: existing.id }, data: { status } });
+      await this.prisma.discipleshipEnrollment.updateMany({
+        where: { id: existing.id, churchId },
+        data: { status },
+      });
     } else {
       await this.prisma.discipleshipEnrollment.create({ data: { churchId, classId: row.id, memberId, status } });
     }
+    await this.audit.append({
+      churchId,
+      actorId: null,
+      action: 'DISCIPLESHIP_ENROLLED',
+      targetType: 'Member',
+      targetId: memberId,
+      metadata: { code: 'BAPTISM', source: 'follow-up' },
+    });
   }
 
   async saveLessons(churchId: string, userId: string, code: DiscipleshipCode, lessons: { title: string; body: string }[]) {
@@ -247,8 +292,8 @@ export class DiscipleshipService {
           data: lessons.map((lesson, sortOrder) => ({
             churchId,
             classId: row.id,
-            title: lesson.title.replace(/\0/g, '').slice(0, 200),
-            body: lesson.body.replace(/\0/g, '').slice(0, 8000),
+            title: sanitizeLessonText(lesson.title, 200),
+            body: sanitizeLessonText(lesson.body, 8000),
             sortOrder,
           })),
         });
@@ -282,7 +327,6 @@ export class DiscipleshipService {
       create: { churchId, classId: row.id, userId: teacherUserId },
       update: {},
     });
-    await this.attachRole(teacherUserId, 'CLASS_TEACHER', 'Class teacher');
     await this.audit.append({ churchId, actorId: userId, action: 'DISCIPLESHIP_TEACHER_ASSIGNED', targetType: 'User', targetId: teacherUserId, metadata: { code } });
     return this.getClass(churchId, userId, code);
   }
@@ -360,7 +404,7 @@ export class DiscipleshipService {
   private async place(churchId: string, classId: string, memberId: string, confirming: boolean) {
     const member = await this.prisma.member.findFirst({ where: { id: memberId, churchId, deletedAt: null }, select: { id: true } });
     if (!member) throw new NotFoundException('Congregant not found');
-    const existing = await this.prisma.discipleshipEnrollment.findFirst({ where: { classId, memberId } });
+    const existing = await this.prisma.discipleshipEnrollment.findFirst({ where: { churchId, classId, memberId } });
     if (existing?.status === 'OPEN') return;
     const openCount = await this.prisma.discipleshipEnrollment.count({
       where: { churchId, memberId, status: 'OPEN', ...(existing ? { id: { not: existing.id } } : {}) },
@@ -373,14 +417,20 @@ export class DiscipleshipService {
       );
     }
     const status = confirming ? 'OPEN' : 'REGISTERED';
-    if (existing) await this.prisma.discipleshipEnrollment.update({ where: { id: existing.id }, data: { status } });
-    else await this.prisma.discipleshipEnrollment.create({ data: { churchId, classId, memberId, status } });
+    if (existing) {
+      await this.prisma.discipleshipEnrollment.updateMany({
+        where: { id: existing.id, churchId, classId },
+        data: { status },
+      });
+    } else {
+      await this.prisma.discipleshipEnrollment.create({ data: { churchId, classId, memberId, status } });
+    }
   }
 
   private async queueNextClass(churchId: string, memberId: string, code: DiscipleshipCode) {
     let row = await this.prisma.discipleshipClass.findFirst({ where: { churchId, code } });
     if (!row) row = await this.prisma.discipleshipClass.create({ data: { churchId, code, status: 'CLOSED' } });
-    const existing = await this.prisma.discipleshipEnrollment.findFirst({ where: { classId: row.id, memberId } });
+    const existing = await this.prisma.discipleshipEnrollment.findFirst({ where: { churchId, classId: row.id, memberId } });
     if (existing?.status === 'OPEN' || existing?.status === 'REGISTERED') return;
     const openCount = await this.prisma.discipleshipEnrollment.count({ where: { churchId, memberId, status: 'OPEN' } });
     const registeredCount = await this.prisma.discipleshipEnrollment.count({
@@ -391,8 +441,14 @@ export class DiscipleshipService {
     else if (row.status === 'OPEN' && openCount + registeredCount < MAX_OPEN) status = 'REGISTERED';
     else if (row.status !== 'OPEN') status = 'REGISTERED';
     else status = 'PENDING';
-    if (existing) await this.prisma.discipleshipEnrollment.update({ where: { id: existing.id }, data: { status } });
-    else await this.prisma.discipleshipEnrollment.create({ data: { churchId, classId: row.id, memberId, status } });
+    if (existing) {
+      await this.prisma.discipleshipEnrollment.updateMany({
+        where: { id: existing.id, churchId, classId: row.id },
+        data: { status },
+      });
+    } else {
+      await this.prisma.discipleshipEnrollment.create({ data: { churchId, classId: row.id, memberId, status } });
+    }
   }
 
   private async openClassRow(churchId: string, code: DiscipleshipCode) {
@@ -445,8 +501,9 @@ export class DiscipleshipService {
         ? this.prisma.discipleshipTeacher.findFirst({ where: { churchId, userId, class: { code } }, select: { id: true } })
         : this.prisma.discipleshipTeacher.findFirst({ where: { churchId, userId }, select: { id: true } }),
     ]);
-    const canView = canLead || oversight.workforceLeaderUnitIds.length > 0 || establishment.length > 0 || Boolean(taught);
-    return { userId, canLead, canView, staff };
+    const taughtThisClass = Boolean(taught);
+    const canView = canLead || oversight.workforceLeaderUnitIds.length > 0 || establishment.length > 0 || taughtThisClass;
+    return { userId, canLead, canView, staff, taught: taughtThisClass };
   }
 
   private async attachRole(userId: string, name: string, description: string) {
@@ -465,6 +522,12 @@ export class DiscipleshipService {
   private async detachRole(userId: string, name: string) {
     const role = await this.prisma.role.findUnique({ where: { name } });
     if (!role) return;
-    await this.prisma.userRole.deleteMany({ where: { userId, roleId: role.id } });
+    const removed = await this.prisma.userRole.deleteMany({ where: { userId, roleId: role.id } });
+    if (removed.count) {
+      await this.prisma.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
   }
 }

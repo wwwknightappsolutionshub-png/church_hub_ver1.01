@@ -29,7 +29,7 @@ type ClassView = {
   roll: { id: string; memberId: string; name?: string; status: string }[];
   completed: { id: string; memberId: string; name?: string }[];
   pending: { id: string; name?: string }[];
-  teachers: { userId: string; name: string }[];
+  teachers: { userId?: string; name: string }[];
   lessons: { id: string; title: string; body: string }[];
 };
 
@@ -137,21 +137,54 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
           }
         />
         {error ? <p className="px-4 text-sm text-destructive sm:px-6">{error}</p> : null}
-        <div className="grid gap-4 px-4 sm:px-6 md:px-8 md:grid-cols-3">
-          <section className={panel}>
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Registered</h2>
-            {data.registered.length === 0 ? <p className="text-sm text-muted-foreground">No one is registered yet.</p> : null}
-            <ul className="space-y-2">
-              {data.registered.map((person) => (
-                <li key={person.id} className="flex items-center justify-between gap-2 border-b border-border/60 py-1.5 text-sm last:border-0">
-                  <span>{person.name}</span>
-                  {data.canLead ? (
-                    <button type="button" className={listBtn} onClick={() => run(`/discipleship/classes/${code}/start`, { enrollmentId: person.id })}>Start</button>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-            {data.canLead && data.status === 'OPEN' ? (
+        {data.status === 'OPEN' ? (
+          <section className={`${panel} mx-4 overflow-x-auto sm:mx-6 md:mx-8`}>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Students</h2>
+            {data.registered.length + data.roll.length + data.completed.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No students yet.</p>
+            ) : (
+              <table className="w-full min-w-[28rem] border-collapse text-sm">
+                <thead>
+                  <tr className="border-b text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <th className="py-2 pr-3 font-semibold">Student</th>
+                    <th className="py-2 pr-3 font-semibold">Status</th>
+                    <th className="py-2 font-semibold">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.registered.map((person) => (
+                    <tr key={person.id} className="border-b border-border/60">
+                      <td className="py-2 pr-3">{person.name}</td>
+                      <td className="py-2 pr-3">Registered</td>
+                      <td className="py-2">
+                        {data.canLead ? (
+                          <button type="button" className={listBtn} onClick={() => run(`/discipleship/classes/${code}/start`, { enrollmentId: person.id })}>Start</button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                  {data.roll.map((person) => (
+                    <tr key={person.id} className="border-b border-border/60">
+                      <td className="py-2 pr-3">{person.name}</td>
+                      <td className="py-2 pr-3">In class</td>
+                      <td className="py-2">
+                        {data.canLead && data.nextCode ? (
+                          <button type="button" className={listBtn} onClick={() => run(`/discipleship/classes/${code}/advance`, { enrollmentId: person.id })}>Advance</button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                  {data.completed.map((person) => (
+                    <tr key={person.id} className="border-b border-border/60">
+                      <td className="py-2 pr-3">{person.name}</td>
+                      <td className="py-2 pr-3">Completed</td>
+                      <td className="py-2" />
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {data.canLead ? (
               <label className="mt-3 block text-xs font-medium text-muted-foreground">
                 Add congregant
                 <input className="mt-1 block h-10 w-full rounded-md border px-3 text-sm" value={memberQ} onChange={(event) => {
@@ -167,6 +200,22 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
                 {person.name}
               </button>
             ))}
+          </section>
+        ) : (
+        <div className="grid gap-4 px-4 sm:px-6 md:px-8 md:grid-cols-3">
+          <section className={panel}>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Registered</h2>
+            {data.registered.length === 0 ? <p className="text-sm text-muted-foreground">No one is registered yet.</p> : null}
+            <ul className="space-y-2">
+              {data.registered.map((person) => (
+                <li key={person.id} className="flex items-center justify-between gap-2 border-b border-border/60 py-1.5 text-sm last:border-0">
+                  <span>{person.name}</span>
+                  {data.canLead ? (
+                    <button type="button" className={listBtn} onClick={() => run(`/discipleship/classes/${code}/start`, { enrollmentId: person.id })}>Start</button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
           </section>
           <section className={panel}>
             <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">In class</h2>
@@ -192,6 +241,7 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
             </ul>
           </section>
         </div>
+        )}
         <div className="grid gap-4 px-4 sm:px-6 md:px-8 lg:grid-cols-2">
           {data.pending.length > 0 ? (
             <section className={panel}>
@@ -209,9 +259,9 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
           <section className={panel}>
             <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Teachers</h2>
             {data.teachers.map((teacher) => (
-              <p key={teacher.userId} className="flex items-center justify-between border-b border-border/60 py-1.5 text-sm last:border-0">
+              <p key={teacher.userId ?? teacher.name} className="flex items-center justify-between border-b border-border/60 py-1.5 text-sm last:border-0">
                 {teacher.name}
-                {data.canLead ? (
+                {data.canLead && teacher.userId ? (
                   <button type="button" className={listBtn} onClick={() => run(`/discipleship/classes/${code}/teachers/${teacher.userId}`, undefined, 'delete')}>Remove</button>
                 ) : null}
               </p>

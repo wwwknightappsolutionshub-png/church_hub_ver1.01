@@ -36,6 +36,7 @@ import { MobileMoreMenu } from '@/components/app/MobileMoreMenu';
 import {
   Building2,
   BarChart3,
+  BookOpen,
   ChevronDown,
   FileText,
   Mail,
@@ -111,6 +112,52 @@ function NavLink({
       />
       {!collapsed ? <span className="flex-1 truncate">{label}</span> : null}
     </Link>
+  );
+}
+
+function DiscipleshipToggle({
+  collapsed,
+  open,
+  pathname,
+  onToggle,
+}: {
+  collapsed?: boolean;
+  open: boolean;
+  pathname: string;
+  onToggle: () => void;
+}) {
+  const active = pathname.startsWith('/dashboard/discipleship');
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      title={collapsed ? 'Discipleship' : undefined}
+      aria-label="Discipleship"
+      aria-expanded={open}
+      className={cn(
+        'relative flex w-full items-center rounded-lg text-sm transition-colors',
+        collapsed ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2.5',
+        active
+          ? cn(
+              'bg-sidebar-accent/20 font-semibold text-white shadow-[inset_0_0_0_1px_hsl(var(--sidebar-accent)/0.45)]',
+              'before:absolute before:left-0 before:top-1/2 before:h-6 before:w-1 before:-translate-y-1/2 before:rounded-r-full before:bg-sidebar-accent',
+            )
+          : 'font-medium text-sidebar-foreground/60 hover:bg-white/8 hover:text-sidebar-foreground',
+      )}
+    >
+      <BookOpen
+        className={cn('h-4 w-4 shrink-0', active ? 'text-sidebar-accent' : 'text-sidebar-foreground/55')}
+        strokeWidth={active ? 2.5 : 2}
+        aria-hidden
+      />
+      {!collapsed ? <span className="flex-1 truncate text-left">Discipleship</span> : null}
+      {!collapsed ? (
+        <ChevronDown
+          className={cn('h-3.5 w-3.5 shrink-0 transition-transform', open ? 'rotate-0' : '-rotate-90')}
+          aria-hidden
+        />
+      ) : null}
+    </button>
   );
 }
 
@@ -399,7 +446,13 @@ function DesktopSidebar({
                     Leadership
                   </p>
                 ) : null}
-                {staffNav.map((item) => (
+                {staffNav
+                  .slice(
+                    0,
+                    (staffNav.findIndex((item) => item.href === '/dashboard/establishment') + 1) ||
+                      staffNav.length,
+                  )
+                  .map((item) => (
                   <NavLink
                     key={item.href}
                     item={item}
@@ -411,24 +464,17 @@ function DesktopSidebar({
               </>
             )}
             {discipleshipNav.length > 0 && (
-              <div className={cn(!collapsed && 'mt-4')}>
-                {!collapsed ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDiscipleshipOpen((o) => !o);
-                      setCommunityOpen(false);
-                    }}
-                    className="mb-2 flex w-full items-center justify-between px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40 hover:text-sidebar-foreground/70"
-                    aria-expanded={discipleshipOpen}
-                  >
-                    <span>Discipleship</span>
-                    <ChevronDown
-                      className={cn('h-3.5 w-3.5 shrink-0 transition-transform', discipleshipOpen ? 'rotate-0' : '-rotate-90')}
-                      aria-hidden
-                    />
-                  </button>
-                ) : null}
+              <div>
+                <DiscipleshipToggle
+                  collapsed={collapsed}
+                  open={discipleshipOpen}
+                  pathname={pathname}
+                  onToggle={() => {
+                    if (collapsed) onToggleExpanded();
+                    setDiscipleshipOpen((o) => (collapsed ? true : !o));
+                    setCommunityOpen(false);
+                  }}
+                />
                 {!collapsed && discipleshipOpen
                   ? discipleshipNav.map((item) => (
                       <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} collapsed={collapsed} />
@@ -436,6 +482,20 @@ function DesktopSidebar({
                   : null}
               </div>
             )}
+            {staffNav
+              .slice(
+                (staffNav.findIndex((item) => item.href === '/dashboard/establishment') + 1) ||
+                  staffNav.length,
+              )
+              .map((item) => (
+              <NavLink
+                key={item.href}
+                item={item}
+                pathname={pathname}
+                onNavigate={onNavigate}
+                collapsed={collapsed}
+              />
+            ))}
             {staffCommunityNav.length > 0 && (
               <div className={cn(!collapsed && 'mt-4')}>
                 {!collapsed ? (
@@ -484,24 +544,17 @@ function DesktopSidebar({
               />
             ))}
             {discipleshipNav.length > 0 && (
-              <div className={cn(!collapsed && 'mt-4')}>
-                {!collapsed ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDiscipleshipOpen((o) => !o);
-                      setCommunityOpen(false);
-                    }}
-                    className="mb-2 flex w-full items-center justify-between px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40 hover:text-sidebar-foreground/70"
-                    aria-expanded={discipleshipOpen}
-                  >
-                    <span>Discipleship</span>
-                    <ChevronDown
-                      className={cn('h-3.5 w-3.5 shrink-0 transition-transform', discipleshipOpen ? 'rotate-0' : '-rotate-90')}
-                      aria-hidden
-                    />
-                  </button>
-                ) : null}
+              <div>
+                <DiscipleshipToggle
+                  collapsed={collapsed}
+                  open={discipleshipOpen}
+                  pathname={pathname}
+                  onToggle={() => {
+                    if (collapsed) onToggleExpanded();
+                    setDiscipleshipOpen((o) => (collapsed ? true : !o));
+                    setCommunityOpen(false);
+                  }}
+                />
                 {!collapsed && discipleshipOpen
                   ? discipleshipNav.map((item) => (
                       <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} collapsed={collapsed} />
