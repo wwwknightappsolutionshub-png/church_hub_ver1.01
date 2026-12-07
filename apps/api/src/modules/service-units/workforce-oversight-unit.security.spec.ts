@@ -30,13 +30,22 @@ describe('Workforce oversight unit scope (IDOR)', () => {
 
   it('rejects a unit outside the leader assignment scope', async () => {
     await expect(
-      service.resolveReportingScope('church-a', { memberId: 'member-a', unitId: 'unit-from-church-b' }),
+      service.resolveReportingScope('church-a', {
+        memberId: 'member-a',
+        unitId: '00000000-0000-4000-8000-0000000000bb',
+      }),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('uses assignment-backed units for leaders', async () => {
     const scope = await service.resolveReportingScope('church-a', { memberId: 'member-a' });
     expect(scope.units.map((unit) => unit.id)).toEqual(['unit-a']);
+  });
+
+  it('rejects church staff unitId outside tenant reporting catalog', async () => {
+    await expect(
+      service.resolveReportingScope('church-a', { churchStaff: true, unitId: '00000000-0000-4000-8000-000000000099' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('does not load church-wide follow-up metrics for assignment-scoped analytics', async () => {

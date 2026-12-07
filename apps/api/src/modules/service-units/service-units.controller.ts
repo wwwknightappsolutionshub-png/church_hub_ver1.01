@@ -47,6 +47,12 @@ export class ServiceUnitsController {
     return this.serviceUnits.listUnits(churchId, q);
   }
 
+  @Get('switcher')
+  @ApiOperation({ summary: 'Minimal active units for dashboard unit switcher (id and name only)' })
+  listSwitcher(@ChurchId() churchId: string) {
+    return this.serviceUnits.listSwitcherUnits(churchId);
+  }
+
   /** Static segment before :id — avoids GET service-units/departments matching :id. */
   @Get('departments')
   @ApiOperation({ summary: 'List Phase 8 department units (ushering, choir, youth, etc.)' })

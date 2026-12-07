@@ -23,6 +23,7 @@ describe('resolveOversightMenu', () => {
     });
     expect(menu.mode).toBe('workforce');
     expect(menu.leadership?.map((item) => item.label)).toEqual([
+      'Overview',
       'Calendar',
       'Analytics',
       'Units Attendance Report',
@@ -76,8 +77,46 @@ describe('resolveOversightMenu', () => {
       isChurchStaff: true,
       workforceLeaderUnitIds: ['elders'],
       isCellBranchWorkspaceUser: true,
+      staffSidebarMode: 'church',
     });
     expect(menu.mode).toBe('passthrough');
+  });
+
+  it('staff acting as Workforce use the workforce menu', () => {
+    const menu = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard',
+      isChurchStaff: true,
+      staffSidebarMode: 'unit',
+      activeUnitId: 'wf-1',
+      activeUnitName: 'Workforce',
+      allActiveUnitCount: 3,
+    });
+    expect(menu.mode).toBe('workforce');
+  });
+
+  it('staff acting as Harvesters use the establishment menu', () => {
+    const menu = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard',
+      isChurchStaff: true,
+      staffSidebarMode: 'unit',
+      activeUnitId: 'harv-1',
+      activeUnitName: 'Harvesters Squad',
+    });
+    expect(menu.mode).toBe('establishment');
+  });
+
+  it('uses active unit instead of global workforce when another unit is selected', () => {
+    const menu = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/lounge',
+      workforceLeaderUnitIds: ['elders'],
+      unitAdminUnitIds: ['elders', 'choir'],
+      otherServiceUnitIds: ['choir'],
+      activeUnitId: 'choir',
+    });
+    expect(menu.mode).toBe('unit-leader');
   });
 
   it('gives WSF cell leaders their menu and keeps other unit leaders unchanged', () => {

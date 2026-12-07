@@ -4,6 +4,7 @@ import {
   WSF_LEADER_NAV,
   type DashboardNavItem,
 } from '@/lib/member-nav';
+import { isWorkforceOversightUnitName, menuModeForUnitName } from '@/lib/unit-menu-profile';
 
 const HUB_ITEM: DashboardNavItem = {
   href: '/dashboard/service-units',
@@ -103,23 +104,48 @@ export function resolveOversightMenu(input: {
   unitAdminUnitIds: string[];
   unitDeputyUnitIds: string[];
   establishmentLeaderUnitIds: string[];
+  /** When set (volunteer or staff acting as), drives sidebar for that unit instead of global workforce menu. */
+  activeUnitId?: string | null;
+  activeUnitName?: string | null;
+  staffSidebarMode?: 'church' | 'unit';
+  allActiveUnitCount?: number;
 }): { mode: OversightMenuMode; leadership: DashboardNavItem[] | null } {
-  if (input.isChurchStaff) return { mode: 'passthrough', leadership: null };
+  const staffChurchHome =
+    input.isChurchStaff && (input.staffSidebarMode ?? 'church') === 'church';
+  if (staffChurchHome) return { mode: 'passthrough', leadership: null };
 
-  const unitId = serviceUnitIdFromPath(input.pathname);
+  const staffActingAsUnit =
+    input.isChurchStaff &&
+    (input.staffSidebarMode ?? 'church') === 'unit' &&
+    input.activeUnitId &&
+    input.activeUnitName;
+  if (staffActingAsUnit) {
+    const actAs = menuModeForUnitName(input.activeUnitName!);
+    const showHub = input.allActiveUnitCount ? input.allActiveUnitCount > 1 : true;
+    if (actAs === 'workforce') {
+      return { mode: 'workforce', leadership: withHub(WORKFORCE_LEADER_NAV, showHub) };
+    }
+    if (actAs === 'establishment') {
+      return { mode: 'establishment', leadership: null };
+    }
+    return { mode: 'unit-leader', leadership: null };
+  }
+
+  const pathUnitId = serviceUnitIdFromPath(input.pathname);
+  const focusUnitId = pathUnitId ?? input.activeUnitId ?? null;
   const workforceIds = new Set(input.workforceLeaderUnitIds);
   const leadIds = new Set([...input.unitAdminUnitIds, ...input.unitDeputyUnitIds]);
   const showHub = input.otherServiceUnitIds.length > 0;
 
-  if (unitId && !workforceIds.has(unitId)) {
+  if (focusUnitId && !workforceIds.has(focusUnitId)) {
     if (
       input.isEstablishmentLeader &&
-      input.establishmentLeaderUnitIds.includes(unitId)
+      input.establishmentLeaderUnitIds.includes(focusUnitId)
     ) {
       return { mode: 'establishment', leadership: null };
     }
-    if (leadIds.has(unitId)) return { mode: 'unit-leader', leadership: null };
-    if (input.otherServiceUnitIds.includes(unitId)) return { mode: 'member-unit', leadership: null };
+    if (leadIds.has(focusUnitId)) return { mode: 'unit-leader', leadership: null };
+    if (input.otherServiceUnitIds.includes(focusUnitId)) return { mode: 'member-unit', leadership: null };
   }
 
   if (
@@ -140,7 +166,19 @@ export function resolveOversightMenu(input: {
   if (onWorkforce && input.workforceLeaderUnitIds.length > 0) {
     return { mode: 'workforce', leadership: withHub(WORKFORCE_LEADER_NAV, showHub) };
   }
-  if (input.workforceLeaderUnitIds.length > 0 && !onWsf && !onCells) {
+  const focusIsWorkforce =
+    focusUnitId &&
+    (workforceIds.has(focusUnitId) ||
+      (input.activeUnitName && isWorkforceOversightUnitName(input.activeUnitName)));
+  if (focusIsWorkforce && !onWsf && !onCells) {
+    return { mode: 'workforce', leadership: withHub(WORKFORCE_LEADER_NAV, showHub) };
+  }
+  if (
+    input.workforceLeaderUnitIds.length > 0 &&
+    !focusUnitId &&
+    !onWsf &&
+    !onCells
+  ) {
     return { mode: 'workforce', leadership: withHub(WORKFORCE_LEADER_NAV, showHub) };
   }
   if (input.isCellBranchWorkspaceUser) {
@@ -152,7 +190,9 @@ export function resolveOversightMenu(input: {
 export function workforceSectionAllowed(
   isChurchStaff: boolean,
   workforceLeaderUnitIds: string[],
+  staffActingAsWorkforce = false,
 ): boolean {
+  if (staffActingAsWorkforce) return true;
   return !isChurchStaff && workforceLeaderUnitIds.length > 0;
 }
 

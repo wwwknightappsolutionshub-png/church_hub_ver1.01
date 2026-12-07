@@ -23,6 +23,8 @@ import {
   WORKFORCE_PAGE_COPY,
   WSF_PAGE_COPY,
 } from '@/lib/oversight-nav';
+import { useActiveServiceUnit } from '@/lib/active-service-unit';
+import { isWorkforceOversightUnitName } from '@/lib/unit-menu-profile';
 
 function homeFor(access: {
   isCellBranchWorkspaceUser: boolean;
@@ -47,8 +49,20 @@ function homeFor(access: {
 export function WorkforceSection({ section }: { section: WorkforceSection }) {
   const router = useRouter();
   const access = useModuleAccess();
+  const { staffSidebarMode, activeUnitId, unitsById } = useActiveServiceUnit();
   const copy = WORKFORCE_PAGE_COPY[section];
-  const allowed = workforceSectionAllowed(access.isChurchStaff, access.workforceLeaderUnitIds);
+  const activeUnitName =
+    activeUnitId && unitsById[activeUnitId] ? unitsById[activeUnitId].name : null;
+  const staffActingAsWorkforce =
+    access.isChurchStaff &&
+    staffSidebarMode === 'unit' &&
+    !!activeUnitName &&
+    isWorkforceOversightUnitName(activeUnitName);
+  const allowed = workforceSectionAllowed(
+    access.isChurchStaff,
+    access.workforceLeaderUnitIds,
+    staffActingAsWorkforce,
+  );
 
   useEffect(() => {
     if (access.isLoading || allowed) return;

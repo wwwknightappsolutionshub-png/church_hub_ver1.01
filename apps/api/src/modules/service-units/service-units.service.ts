@@ -144,6 +144,18 @@ export class ServiceUnitsService {
     }
   }
 
+  /** Id + name only — for unit switcher UI (no leader roster or counts). */
+  async listSwitcherUnits(churchId: string) {
+    await this.renameWorkforceUnit(churchId);
+    await this.hideRetiredHubUnits(churchId);
+    await this.ensureCatalogUnits(churchId);
+    return this.prisma.serviceUnit.findMany({
+      where: { churchId, isActive: true },
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
+    });
+  }
+
   async listUnits(churchId: string, q?: string) {
     await this.renameWorkforceUnit(churchId);
     await this.hideRetiredHubUnits(churchId);

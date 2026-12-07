@@ -1,7 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { AlertTriangle, Info, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { isUuid } from '@/lib/security/uuid';
 import {
   Bar,
   BarChart,
@@ -283,7 +286,25 @@ function UnassignedLeaderNotice({ show }: { show: boolean }) {
 
 function Status({ loading, error }: { loading: boolean; error: boolean }) {
   if (loading) return <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />;
-  if (error) return <p className="text-sm text-destructive">This report could not be loaded.</p>;
+  if (error) {
+    return (
+      <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-4 text-sm" role="alert">
+        <p className="font-medium text-foreground">This report could not be loaded.</p>
+        <p className="mt-1 text-muted-foreground">
+          Check your connection or sign in as church admin or pastor. Workforce data may still be empty if no units have
+          reports in this date range.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="secondary" asChild>
+            <Link href="/dashboard/analytics">Back to analytics</Link>
+          </Button>
+          <Button type="button" size="sm" variant="outline" asChild>
+            <Link href="/dashboard/settings">Church settings</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
   return null;
 }
 
@@ -309,34 +330,37 @@ export function WorkforceReports({
   apiPrefix?: 'workforce' | 'admin';
   narrowView?: 'rollup' | 'detail' | 'unit-growth' | 'church-growth';
 }) {
-  const apiBase = apiPrefix === 'admin' ? '/admin' : '/workforce';
   const { workforceReportingUnitIds, workforceLeaderUnitIds, isChurchStaff } = useModuleAccess();
-  const adminWorkforceAllowed = apiPrefix !== 'admin' || isChurchStaff;
+  /** Church staff always use RBAC-gated /admin workforce routes; never leader-only /workforce as a bypass. */
+  const usesAdminApi = isChurchStaff || apiPrefix === 'admin';
+  const apiBase = usesAdminApi ? '/admin' : '/workforce';
+  const mayFetchWorkforceReports = !usesAdminApi || isChurchStaff;
   const leaderUnassigned =
-    apiPrefix === 'workforce' &&
+    !usesAdminApi &&
     workforceLeaderUnitIds.length > 0 &&
     workforceReportingUnitIds.length === 0;
   const initial = useMemo(defaultRange, []);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [unitId, setUnitId] = useState('');
-  const unitQuery = unitId ? `&unitId=${encodeURIComponent(unitId)}` : '';
+  const scopedUnitId = unitId && isUuid(unitId) ? unitId : '';
+  const unitQuery = scopedUnitId ? `&unitId=${encodeURIComponent(scopedUnitId)}` : '';
   const query = `from=${from}&to=${to}${unitQuery}`;
 
   const attendance = useApiQuery<AttendancePayload>(
-    ['workforce-attendance', apiPrefix, from, to, unitId],
+    ['workforce-attendance', usesAdminApi ? 'admin' : 'workforce', from, to, scopedUnitId],
     `${apiBase}/workforce-attendance?${query}`,
-    { enabled: section === 'attendance' && adminWorkforceAllowed },
+    { enabled: section === 'attendance' && mayFetchWorkforceReports },
   );
   const reports = useApiQuery<{ units: Array<{ id: string; name: string }>; rows: ReportRow[] }>(
-    ['workforce-reports', apiPrefix, from, to, unitId],
+    ['workforce-reports', usesAdminApi ? 'admin' : 'workforce', from, to, scopedUnitId],
     `${apiBase}/workforce-meeting-reports?${query}`,
-    { enabled: section === 'meeting-reports' && adminWorkforceAllowed },
+    { enabled: section === 'meeting-reports' && mayFetchWorkforceReports },
   );
   const analytics = useApiQuery<Analytics>(
-    ['workforce-analytics', apiPrefix, from, to, unitId],
+    ['workforce-analytics', usesAdminApi ? 'admin' : 'workforce', from, to, scopedUnitId],
     `${apiBase}/workforce-analytics?${query}`,
-    { enabled: section === 'analytics' && adminWorkforceAllowed },
+    { enabled: section === 'analytics' && mayFetchWorkforceReports },
   );
   const templates = useApiQuery<TemplateRow[]>(
     ['workforce-templates'],
@@ -570,8 +594,8 @@ export function WorkforceReports({
       String(row.membersAtEnd),
     ]);
     const stages = [
-      ['First timers', String(data?.churchGrowth.firstTimers ?? 0)],
-      ...(data?.churchGrowth.stages ?? []).map((row) => [row.label, String(row.count)]),
+      ['First timers', String(data?.churchGrowth?.firstTimers ?? 0)],
+      ...(data?.churchGrowth?.stages ?? []).map((row) => [row.label, String(row.count)]),
     ];
     const trendChart = (data?.attendanceTrend ?? []).map((row) => ({
       ...row,
@@ -582,7 +606,7 @@ export function WorkforceReports({
       present: row.present,
       absent: row.absent,
     }));
-    const stageBar = (data?.churchGrowth.stages ?? []).map((row) => ({
+    const stageBar = (data?.churchGrowth?.stages ?? []).map((row) => ({
       name: row.label.length > 14 ? `${row.label.slice(0, 12)}…` : row.label,
       count: row.count,
     }));
@@ -659,8 +683,8 @@ export function WorkforceReports({
             <DataTable
               headers={['Stage', 'Count']}
               rows={[
-                ['First timers', String(data.churchGrowth.firstTimers ?? 0)],
-                ...(data.churchGrowth.stages ?? []).map((row) => [row.label, String(row.count)]),
+                ['First timers', String(data.churchGrowth?.firstTimers ?? 0)],
+                ...(data.churchGrowth?.stages ?? []).map((row) => [row.label, String(row.count)]),
               ]}
             />
           </>

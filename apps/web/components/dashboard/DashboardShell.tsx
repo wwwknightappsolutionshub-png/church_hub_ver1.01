@@ -23,6 +23,12 @@ import {
 import { isChurchAdminRole, isPastorRole, memberHomePath } from '@/lib/session-role';
 import { isEstablishmentVolunteerManager } from '@/lib/establishment-leader';
 import { resolveOversightMenu } from '@/lib/oversight-nav';
+import {
+  ActiveServiceUnitProvider,
+  useActiveServiceUnit,
+  volunteerSwitchableUnitIds,
+} from '@/lib/active-service-unit';
+import { ServiceUnitSwitcher } from '@/components/dashboard/ServiceUnitSwitcher';
 import { filterNavByTenantModules } from '@/lib/tenant-modules';
 import { getAppRouteTitle, hasModulePageChrome } from '@/lib/app-route-meta';
 import { memberInitials } from '@/lib/member-initials';
@@ -163,6 +169,36 @@ function DiscipleshipToggle({
   );
 }
 
+function useResolvedOversight(
+  pathname: string,
+  access: {
+    isChurchStaff: boolean;
+    isEstablishmentLeader: boolean;
+    isCellBranchWorkspaceUser: boolean;
+    workforceLeaderUnitIds: string[];
+    otherServiceUnitIds: string[];
+    unitAdminUnitIds: string[];
+    unitDeputyUnitIds: string[];
+    establishmentLeaderUnitIds: string[];
+  },
+) {
+  const { staffSidebarMode, activeUnitId, unitsById, allActiveUnits } = useActiveServiceUnit();
+  const activeUnitName =
+    activeUnitId && unitsById[activeUnitId] ? unitsById[activeUnitId].name : null;
+  return useMemo(
+    () =>
+      resolveOversightMenu({
+        pathname,
+        ...access,
+        activeUnitId,
+        activeUnitName,
+        staffSidebarMode: access.isChurchStaff ? staffSidebarMode : undefined,
+        allActiveUnitCount: allActiveUnits.length,
+      }),
+    [pathname, access, activeUnitId, activeUnitName, staffSidebarMode, allActiveUnits.length],
+  );
+}
+
 function DesktopSidebar({
   onNavigate,
   expanded,
@@ -211,31 +247,16 @@ function DesktopSidebar({
     isChurchStaff,
     establishmentLeaderUnitIds,
   );
-  const oversight = useMemo(
-    () =>
-      resolveOversightMenu({
-        pathname,
-        isChurchStaff,
-        isEstablishmentLeader,
-        isCellBranchWorkspaceUser,
-        workforceLeaderUnitIds,
-        otherServiceUnitIds,
-        unitAdminUnitIds,
-        unitDeputyUnitIds,
-        establishmentLeaderUnitIds,
-      }),
-    [
-      pathname,
-      isChurchStaff,
-      isEstablishmentLeader,
-      isCellBranchWorkspaceUser,
-      workforceLeaderUnitIds,
-      otherServiceUnitIds,
-      unitAdminUnitIds,
-      unitDeputyUnitIds,
-      establishmentLeaderUnitIds,
-    ],
-  );
+  const oversight = useResolvedOversight(pathname, {
+    isChurchStaff,
+    isEstablishmentLeader,
+    isCellBranchWorkspaceUser,
+    workforceLeaderUnitIds,
+    otherServiceUnitIds,
+    unitAdminUnitIds,
+    unitDeputyUnitIds,
+    establishmentLeaderUnitIds,
+  });
 
   const platformNav = useMemo(
     () =>
@@ -673,6 +694,49 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 }
 
 function DashboardShellInner({ children }: { children: React.ReactNode }) {
+  const { isChurchStaff, isPlatformOperator, unitAdminUnitIds, unitDeputyUnitIds, workforceLeaderUnitIds, establishmentLeaderUnitIds, otherServiceUnitIds } =
+    useModuleAccess();
+  const volunteerUnitIds = useMemo(
+    () =>
+      volunteerSwitchableUnitIds({
+        unitAdminUnitIds,
+        unitDeputyUnitIds,
+        workforceLeaderUnitIds,
+        establishmentLeaderUnitIds,
+        otherServiceUnitIds,
+      }),
+    [
+      unitAdminUnitIds,
+      unitDeputyUnitIds,
+      workforceLeaderUnitIds,
+      establishmentLeaderUnitIds,
+      otherServiceUnitIds,
+    ],
+  );
+  const unitChoicesQueryEnabled =
+    !isPlatformOperator && (isChurchStaff || volunteerUnitIds.length > 1);
+  const unitChoices = useApiQuery<Array<{ id: string; name: string }>>(
+    ['unit-switcher'],
+    '/service-units/switcher',
+    { enabled: unitChoicesQueryEnabled, staleTime: 60_000 },
+  );
+  const allowedUnitIds = useMemo(() => {
+    const list = unitChoices.data ?? [];
+    if (isChurchStaff) return new Set(list.map((unit) => unit.id));
+    return new Set(volunteerUnitIds.filter((id) => list.some((unit) => unit.id === id)));
+  }, [unitChoices.data, isChurchStaff, volunteerUnitIds]);
+  return (
+    <ActiveServiceUnitProvider
+      isChurchStaff={isChurchStaff}
+      units={unitChoices.data ?? []}
+      allowedUnitIds={allowedUnitIds}
+    >
+      <DashboardShellFrame>{children}</DashboardShellFrame>
+    </ActiveServiceUnitProvider>
+  );
+}
+
+function DashboardShellFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -716,31 +780,16 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     isChurchStaff,
     establishmentLeaderUnitIds,
   );
-  const oversight = useMemo(
-    () =>
-      resolveOversightMenu({
-        pathname,
-        isChurchStaff,
-        isEstablishmentLeader,
-        isCellBranchWorkspaceUser,
-        workforceLeaderUnitIds,
-        otherServiceUnitIds,
-        unitAdminUnitIds,
-        unitDeputyUnitIds,
-        establishmentLeaderUnitIds,
-      }),
-    [
-      pathname,
-      isChurchStaff,
-      isEstablishmentLeader,
-      isCellBranchWorkspaceUser,
-      workforceLeaderUnitIds,
-      otherServiceUnitIds,
-      unitAdminUnitIds,
-      unitDeputyUnitIds,
-      establishmentLeaderUnitIds,
-    ],
-  );
+  const oversight = useResolvedOversight(pathname, {
+    isChurchStaff,
+    isEstablishmentLeader,
+    isCellBranchWorkspaceUser,
+    workforceLeaderUnitIds,
+    otherServiceUnitIds,
+    unitAdminUnitIds,
+    unitDeputyUnitIds,
+    establishmentLeaderUnitIds,
+  });
 
   const memberNav = useMemo(
     () =>
@@ -941,15 +990,6 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       return next;
     });
   };
-  const assignedUnitIds = useMemo(
-    () => [...new Set([...(unitAdminUnitIds ?? []), ...(unitDeputyUnitIds ?? [])])],
-    [unitAdminUnitIds, unitDeputyUnitIds],
-  );
-  const unitChoices = useApiQuery<Array<{ id: string; name: string }>>(['unit-switcher'], '/service-units', {
-    enabled: !isChurchStaff && assignedUnitIds.length > 1,
-  });
-  const switchUnits = (unitChoices.data ?? []).filter((unit) => assignedUnitIds.includes(unit.id));
-
   return (
     <div className="app-root min-h-[100dvh] bg-[hsl(var(--muted))]">
       <div className="app-frame relative mx-auto flex min-h-[100dvh] w-full max-w-[100%] flex-col bg-background xl:max-w-none">
@@ -993,21 +1033,14 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
                 </>
               )}
               <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-                {switchUnits.length > 1 ? (
-                  <select
-                    className="h-10 max-w-[9rem] rounded-md border bg-background px-2 text-xs sm:max-w-[14rem]"
-                    aria-label="Switch service unit"
-                    value={switchUnits.some((unit) => pathname.includes(unit.id)) ? switchUnits.find((unit) => pathname.includes(unit.id))?.id : ''}
-                    onChange={(event) => {
-                      if (event.target.value) router.push(`/dashboard/service-units/${event.target.value}`);
-                    }}
-                  >
-                    <option value="">Units</option>
-                    {switchUnits.map((unit) => (
-                      <option key={unit.id} value={unit.id}>{unit.name}</option>
-                    ))}
-                  </select>
-                ) : null}
+                <ServiceUnitSwitcher
+                  isChurchStaff={isChurchStaff}
+                  unitAdminUnitIds={unitAdminUnitIds}
+                  unitDeputyUnitIds={unitDeputyUnitIds}
+                  workforceLeaderUnitIds={workforceLeaderUnitIds}
+                  establishmentLeaderUnitIds={establishmentLeaderUnitIds}
+                  otherServiceUnitIds={otherServiceUnitIds}
+                />
                 {!pathname.startsWith('/dashboard/wsf') ? <WsfReplyModal /> : null}
                 {(isChurchStaff || (unitAdminUnitIds.length > 0 && workforceLeaderUnitIds.length === 0)) &&
                 !pathname.startsWith('/dashboard/workforce') ? (
