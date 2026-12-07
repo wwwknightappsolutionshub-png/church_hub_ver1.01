@@ -105,10 +105,20 @@ function RangeBar({
 }
 
 function DataTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
+  const [scrollTop, setScrollTop] = useState(0);
+  const rowHeight = 44;
+  const view = 480;
+  const start = Math.max(0, Math.floor(scrollTop / rowHeight) - 2);
+  const count = Math.ceil(view / rowHeight) + 6;
+  const visible = rows.slice(start, start + count);
+  const tail = Math.max(0, rows.length - (start + visible.length));
   return (
-    <div className="overflow-x-auto rounded-xl border">
-      <table className="w-full text-left text-sm">
-        <thead className="bg-muted/40">
+    <div
+      className="max-h-[32rem] overflow-auto rounded-xl border"
+      onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+    >
+      <table className="w-full min-w-[40rem] text-left text-sm">
+        <thead className="sticky top-0 z-10 bg-muted/90">
           <tr>
             {headers.map((header) => (
               <th key={header} className="px-3 py-2 font-medium">
@@ -125,15 +135,27 @@ function DataTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
               </td>
             </tr>
           ) : (
-            rows.map((row, index) => (
-              <tr key={index} className="border-t">
-                {row.map((cell, cellIndex) => (
-                  <td key={cellIndex} className="px-3 py-2 align-top whitespace-pre-wrap">
-                    {cell}
-                  </td>
-                ))}
-              </tr>
-            ))
+            <>
+              {start > 0 ? (
+                <tr aria-hidden>
+                  <td colSpan={headers.length} style={{ height: start * rowHeight, padding: 0 }} />
+                </tr>
+              ) : null}
+              {visible.map((row, index) => (
+                <tr key={start + index} className="border-t">
+                  {row.map((cell, cellIndex) => (
+                    <td key={cellIndex} className="max-w-md truncate px-3 py-2 align-middle">
+                      {cell}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+              {tail > 0 ? (
+                <tr aria-hidden>
+                  <td colSpan={headers.length} style={{ height: tail * rowHeight, padding: 0 }} />
+                </tr>
+              ) : null}
+            </>
           )}
         </tbody>
       </table>

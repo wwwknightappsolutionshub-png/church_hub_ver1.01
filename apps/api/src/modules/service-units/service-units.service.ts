@@ -45,6 +45,7 @@ import {
   isUnitDeputyRole,
   normalizeUnitLeaderRole,
   unitRoleFromLeader,
+  type AssignableUnitRole,
   type UnitDeputyRole,
 } from './service-unit-leader-roles';
 
@@ -2039,6 +2040,15 @@ export class ServiceUnitsService {
         'Only church admin or pastor can assign a Unit Leader. Use Assign Assistants for Assistant/Secretary.',
       );
     }
+    if (
+      body.unitRole &&
+      isUnitDeputyRole(body.unitRole) &&
+      !this.moduleAccess.canAssignUnitDeputies(ctx, serviceUnitId)
+    ) {
+      throw new ForbiddenException(
+        'Only the Unit Admin or church staff can assign Assistant or Secretary',
+      );
+    }
 
     const member = await this.prisma.member.findFirst({
       where: { id: memberId, churchId },
@@ -2121,6 +2131,15 @@ export class ServiceUnitsService {
         'Only church admin or pastor can assign a Unit Leader. Use Assign Assistants for Assistant/Secretary.',
       );
     }
+    if (
+      body.unitRole &&
+      isUnitDeputyRole(body.unitRole) &&
+      !this.moduleAccess.canAssignUnitDeputies(ctx, serviceUnitId)
+    ) {
+      throw new ForbiddenException(
+        'Only the Unit Admin or church staff can assign Assistant or Secretary',
+      );
+    }
 
     let memberId = body.memberId?.trim();
     if (!memberId) {
@@ -2184,7 +2203,7 @@ export class ServiceUnitsService {
     churchId: string,
     serviceUnitId: string,
     memberId: string,
-    unitRole: 'MEMBER' | 'UNIT_ADMIN',
+    unitRole: AssignableUnitRole,
     designation?: string,
   ) {
     if (!memberId) {
@@ -2197,6 +2216,11 @@ export class ServiceUnitsService {
     });
 
     if (unitRole === 'UNIT_ADMIN') {
+      const existingAdmin = await this.prisma.serviceUnitLeader.findFirst({
+        where: { serviceUnitId, isUnitAdmin: true, memberId: { not: memberId } },
+        select: { id: true },
+      });
+      if (existingAdmin) throw new BadRequestException('This role is already assigned');
       await this.assertSoleUnitAdminLeadership(churchId, memberId, serviceUnitId);
       await this.prisma.serviceUnitLeader.upsert({
         where: { serviceUnitId_memberId: { serviceUnitId, memberId } },
@@ -2210,6 +2234,23 @@ export class ServiceUnitsService {
         update: {
           isUnitAdmin: true,
           role: designation?.trim() || 'LEADER',
+        },
+      });
+    } else if (isUnitDeputyRole(unitRole)) {
+      await this.assertSoleDeputySlot(serviceUnitId, unitRole, memberId);
+      await this.prisma.serviceUnitLeader.upsert({
+        where: { serviceUnitId_memberId: { serviceUnitId, memberId } },
+        create: {
+          serviceUnitId,
+          memberId,
+          role: unitRole,
+          isModerator: true,
+          isUnitAdmin: false,
+        },
+        update: {
+          role: unitRole,
+          isModerator: true,
+          isUnitAdmin: false,
         },
       });
     } else {
@@ -2652,9 +2693,7 @@ export class ServiceUnitsService {
         normalizeUnitLeaderRole(row.role) === deputyRole && row.memberId !== memberId,
     );
     if (taken) {
-      throw new BadRequestException(
-        `This unit already has a ${deputyRole === 'ASSISTANT' ? 'Assistant' : 'Secretary'}. Remove them first.`,
-      );
+      throw new BadRequestException('This role is already assigned');
     }
   }
 

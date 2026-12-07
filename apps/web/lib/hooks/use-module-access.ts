@@ -34,6 +34,7 @@ export interface ModuleAccess extends AuthMeResponse {
   canAccessSermonNote?: boolean;
   canAccessMinistryCells?: boolean;
   isCellBranchWorkspaceUser?: boolean;
+  isProvincialPastor?: boolean;
   userRoles?: string[];
   unitMembershipIds?: string[];
   unitAdminUnitIds?: string[];
@@ -98,6 +99,7 @@ export function useModuleAccess() {
     canAccessSermonNote: data?.canAccessSermonNote === true,
     canAccessMinistryCells: data?.canAccessMinistryCells === true || pastorOrAdmin,
     isCellBranchWorkspaceUser: data?.isCellBranchWorkspaceUser === true,
+  isProvincialPastor: data?.isProvincialPastor === true,
     /** Owner only */
     isPlatformAdmin,
     /** Owner or custom platform role */

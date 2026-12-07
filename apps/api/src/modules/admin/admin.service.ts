@@ -392,4 +392,82 @@ export class AdminService {
       chopAttendanceByUnit: Array.from(chopByUnitMap.values()),
     };
   }
+
+  async getLeadershipOverview(churchId: string) {
+    const now = new Date();
+    const [members, meetings, newContacts, pendingFollowUps, attendance] = await Promise.all([
+      this.prisma.member.findMany({
+        where: { churchId, deletedAt: null },
+        select: { createdAt: true, gender: true, dateOfBirth: true },
+      }),
+      this.prisma.serviceUnitMeeting.findMany({
+        where: { churchId, startsAt: { gte: now } },
+        orderBy: { startsAt: 'asc' },
+        take: 8,
+        select: { title: true, startsAt: true, serviceUnit: { select: { name: true } } },
+      }),
+      this.prisma.outreachContact.count({ where: { churchId } }),
+      this.prisma.followUp.count({ where: { churchId, stage: { not: 'JOINED_GROUP' } } }),
+      this.prisma.attendanceRecord.count({
+        where: { churchId, scope: 'DEPARTMENT', present: true, serviceDate: { gte: new Date(now.getFullYear(), now.getMonth() - 5, 1) } },
+      }),
+    ]);
+    const buckets = new Map<string, number>();
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
+      buckets.set(`${d.getFullYear()}-${d.getMonth()}`, 0);
+    }
+    let before = 0;
+    const start = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+    for (const member of members) {
+      const key = `${member.createdAt.getFullYear()}-${member.createdAt.getMonth()}`;
+      if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + 1);
+      else if (member.createdAt < start) before += 1;
+    }
+    let running = before;
+    const growth = [...buckets.entries()].map(([key, added]) => {
+      running += added;
+      const [year, month] = key.split('-').map(Number);
+      return { label: new Date(year, month, 1).toLocaleString('en', { month: 'short' }), value: running };
+    });
+    const genderCounts: Record<string, number> = { Female: 0, Male: 0, Unknown: 0 };
+    const ageCounts = new Map<string, number>([
+      ['Children: 0–12', 0],
+      ['Teens: 13–17', 0],
+      ['Young adults: 18–39', 0],
+      ['Adults: 40+', 0],
+      ['Unknown', 0],
+    ]);
+    for (const member of members) {
+      if (member.gender === 'FEMALE') genderCounts.Female += 1;
+      else if (member.gender === 'MALE') genderCounts.Male += 1;
+      else genderCounts.Unknown += 1;
+      let band = 'Unknown';
+      if (member.dateOfBirth) {
+        let age = now.getFullYear() - member.dateOfBirth.getFullYear();
+        const month = now.getMonth() - member.dateOfBirth.getMonth();
+        if (month < 0 || (month === 0 && now.getDate() < member.dateOfBirth.getDate())) age -= 1;
+        if (age >= 0 && age <= 12) band = 'Children: 0–12';
+        else if (age <= 17) band = 'Teens: 13–17';
+        else if (age <= 39) band = 'Young adults: 18–39';
+        else if (age > 39) band = 'Adults: 40+';
+      }
+      ageCounts.set(band, (ageCounts.get(band) ?? 0) + 1);
+    }
+    const total = members.length || 1;
+    const slices = (entries: Array<[string, number]>) =>
+      entries.filter(([, count]) => count > 0).map(([label, count]) => ({ label, pct: Math.round((count / total) * 100) }));
+    return {
+      totalMembers: members.length,
+      growth,
+      gender: slices(Object.entries(genderCounts)),
+      age: slices([...ageCounts.entries()]),
+      events: meetings.map((row) => ({ title: row.title, when: row.startsAt.toISOString(), place: row.serviceUnit.name })),
+      kpis: [
+        { label: 'New contacts', value: String(newContacts) },
+        { label: 'Follow-up open', value: String(pendingFollowUps) },
+        { label: 'Service-unit attendance', value: String(attendance) },
+      ],
+    };
+  }
 }

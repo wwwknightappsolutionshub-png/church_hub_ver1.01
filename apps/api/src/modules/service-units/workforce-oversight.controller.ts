@@ -50,6 +50,12 @@ export class WorkforceOversightController {
     return this.oversight.meetingReports(churchId, dates.from, dates.to);
   }
 
+  @Get('overview')
+  async overview(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    await this.oversight.assertLeader(user.userId, churchId);
+    return this.oversight.overview(churchId);
+  }
+
   @Get('analytics')
   async analytics(
     @ChurchId() churchId: string,
@@ -91,6 +97,11 @@ export class WorkforceOversightController {
   @Get('message-recipients')
   recipients(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
     return this.connect.recipients(user.userId, churchId);
+  }
+
+  @Get('unread-count')
+  unreadCount(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.connect.unreadCount(user.userId, churchId);
   }
 
   @Get('threads')

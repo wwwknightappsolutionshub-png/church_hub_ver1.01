@@ -9,6 +9,7 @@ import {
   MEMBER_COMMUNITY_NAV,
   MEMBER_WORK_NAV,
   MOBILE_TAB_HREFS,
+  withOutreachNavItem,
   type DashboardNavItem,
 } from '@/lib/member-nav';
 import { cn } from '@/lib/utils';
@@ -121,7 +122,7 @@ export function MobileMoreMenu({
                 Leadership
               </p>
               <div className="mb-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {staffNav.map((item) => (
+                {withOutreachNavItem(staffNav).map((item) => (
                   <ModuleTile
                     key={item.href}
                     item={item}

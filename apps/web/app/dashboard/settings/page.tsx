@@ -258,6 +258,7 @@ export default function SettingsPage() {
           { id: 'settings-pipeline', label: 'Pipeline' },
           { id: 'settings-privacy', label: 'Privacy' },
           { id: 'settings-field-access', label: 'Field access' },
+          { id: 'settings-module-access', label: 'Module access' },
         ]
       : []),
     ...(isChurchStaff ? [{ id: 'settings-backup', label: 'Backup' }] : []),
@@ -502,6 +503,20 @@ export default function SettingsPage() {
                   saveUrl="/member-privacy/church-policies"
                   canWrite={showLeadershipPrivacySession}
                 />
+              </SettingsSection>
+            ) : null}
+
+            {activeId === 'settings-module-access' && showLeadershipPrivacySession ? (
+              <SettingsSection
+                id="settings-module-access"
+                index={sectionIndex['settings-module-access']}
+                title="Module access"
+                description="Show or hide modules for members, units, or leader roles. Outreach always stays on; role checks still apply on APIs."
+                icon={<Shield className="h-4 w-4" aria-hidden />}
+              >
+                <Button variant="outline" asChild>
+                  <Link href="/dashboard/settings/module-access">Manage module access</Link>
+                </Button>
               </SettingsSection>
             ) : null}
 

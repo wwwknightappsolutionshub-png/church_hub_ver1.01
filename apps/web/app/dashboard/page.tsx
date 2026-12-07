@@ -11,6 +11,8 @@ import { MODULE_DESCRIPTIONS } from '@/lib/module-descriptions';
 import { DashboardChurchCalendar } from '@/components/dashboard/DashboardChurchCalendar';
 import { QuickActionsMenu } from '@/components/dashboard/QuickActionsMenu';
 import { StatCard } from '@/components/dashboard/StatCard';
+import { LeadershipOverview, type LeadershipOverviewData } from '@/components/oversight/LeadershipOverview';
+import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { DashboardModuleShell } from '@/components/layout/DashboardModuleShell';
 import { DashboardPageSkeleton } from '@/components/dashboard/DashboardPageSkeleton';
 import {
@@ -44,6 +46,9 @@ export default function DashboardPage() {
     user,
     member,
   } = useModuleAccess();
+  const overview = useApiQuery<LeadershipOverviewData>(['church-overview'], '/admin/overview', {
+    enabled: isChurchStaff && !isPlatformOperator,
+  });
   const [hub, setHub] = useState<UnifiedAdminHubDto | null>(null);
   const [metrics, setMetrics] = useState<DashboardMetrics>(() => normalizeDashboardMetrics(null));
   const [metricsLoaded, setMetricsLoaded] = useState(false);
@@ -134,6 +139,7 @@ export default function DashboardPage() {
       actions={<QuickActionsMenu actions={DASHBOARD_QUICK_ACTIONS} />}
     >
       <div className="space-y-6">
+        {overview.data ? <LeadershipOverview data={overview.data} /> : null}
         {!metricsLoaded ? (
           <DashboardPageSkeleton cards={4} />
         ) : (

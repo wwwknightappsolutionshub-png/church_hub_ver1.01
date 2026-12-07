@@ -145,4 +145,88 @@ export class WorkforceOversightService {
   messageTemplates(churchId: string) {
     return this.followUp.listTemplates(churchId);
   }
+
+  async overview(churchId: string) {
+    const now = new Date();
+    const from = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+    const [members, meetings, attendance] = await Promise.all([
+      this.prisma.member.findMany({
+        where: { churchId, deletedAt: null },
+        select: { createdAt: true, gender: true, dateOfBirth: true },
+      }),
+      this.prisma.serviceUnitMeeting.findMany({
+        where: { churchId, startsAt: { gte: now } },
+        orderBy: { startsAt: 'asc' },
+        take: 8,
+        select: { title: true, startsAt: true, serviceUnit: { select: { name: true } } },
+      }),
+      this.attendance(churchId, from, now),
+    ]);
+    const present = attendance.reduce((sum, row) => sum + row.present, 0);
+    return {
+      ...buildPeopleOverview(members, now),
+      events: meetings.map((row) => ({
+        title: row.title,
+        when: row.startsAt.toISOString(),
+        place: row.serviceUnit.name,
+      })),
+      kpis: [{ label: 'Sunday attendance', value: String(present) }],
+    };
+  }
+}
+
+function buildPeopleOverview(
+  members: Array<{ createdAt: Date; gender: string; dateOfBirth: Date | null }>,
+  now: Date,
+) {
+  const buckets = new Map<string, number>();
+  for (let i = 0; i < 6; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
+    buckets.set(`${d.getFullYear()}-${d.getMonth()}`, 0);
+  }
+  let before = 0;
+  for (const member of members) {
+    const key = `${member.createdAt.getFullYear()}-${member.createdAt.getMonth()}`;
+    if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + 1);
+    else if (member.createdAt < new Date(now.getFullYear(), now.getMonth() - 5, 1)) before += 1;
+  }
+  let running = before;
+  const growth = [...buckets.entries()].map(([key, added]) => {
+    running += added;
+    const [year, month] = key.split('-').map(Number);
+    return { label: new Date(year, month, 1).toLocaleString('en', { month: 'short' }), value: running };
+  });
+  const genderCounts = { Female: 0, Male: 0, Unknown: 0 };
+  const ageCounts = new Map<string, number>([
+    ['Children: 0–12', 0],
+    ['Teens: 13–17', 0],
+    ['Young adults: 18–39', 0],
+    ['Adults: 40+', 0],
+    ['Unknown', 0],
+  ]);
+  for (const member of members) {
+    if (member.gender === 'FEMALE') genderCounts.Female += 1;
+    else if (member.gender === 'MALE') genderCounts.Male += 1;
+    else genderCounts.Unknown += 1;
+    const band = ageBand(member.dateOfBirth, now);
+    ageCounts.set(band, (ageCounts.get(band) ?? 0) + 1);
+  }
+  const total = members.length || 1;
+  const slices = (counts: Record<string, number> | Map<string, number>) =>
+    [...(counts instanceof Map ? counts.entries() : Object.entries(counts))]
+      .filter(([, count]) => count > 0)
+      .map(([label, count]) => ({ label, pct: Math.round((count / total) * 100) }));
+  return { totalMembers: members.length, growth, gender: slices(genderCounts), age: slices(ageCounts) };
+}
+
+function ageBand(dob: Date | null, now: Date) {
+  if (!dob) return 'Unknown';
+  let age = now.getFullYear() - dob.getFullYear();
+  const month = now.getMonth() - dob.getMonth();
+  if (month < 0 || (month === 0 && now.getDate() < dob.getDate())) age -= 1;
+  if (age < 0) return 'Unknown';
+  if (age <= 12) return 'Children: 0–12';
+  if (age <= 17) return 'Teens: 13–17';
+  if (age <= 39) return 'Young adults: 18–39';
+  return 'Adults: 40+';
 }

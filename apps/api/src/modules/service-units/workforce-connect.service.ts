@@ -208,6 +208,31 @@ export class WorkforceConnectService {
     return directory;
   }
 
+  async unreadCount(userId: string, churchId: string) {
+    await this.access(userId, churchId);
+    const directory = await this.directory(churchId);
+    const rows = await this.prisma.conversation.findMany({
+      where: { churchId, OR: [{ participantAId: userId }, { participantBId: userId }] },
+      select: { id: true, participantAId: true, participantBId: true },
+      take: 50,
+    });
+    const ids = rows.flatMap((row) => {
+      const otherId = row.participantAId === userId ? row.participantBId : row.participantAId;
+      const allowed = canOpenWorkforceThread({
+        senderIsWorkforceLeader: directory.workforceLeaderIds.has(userId),
+        senderIsChurchContact: directory.churchContactIds.has(userId),
+        recipientIsWorkforceLeader: directory.workforceLeaderIds.has(otherId),
+        recipientIsChurchContact: directory.churchContactIds.has(otherId),
+      });
+      return allowed ? [row.id] : [];
+    });
+    if (!ids.length) return { count: 0 };
+    const count = await this.prisma.conversationMessage.count({
+      where: { conversationId: { in: ids }, senderId: { not: userId }, readAt: null },
+    });
+    return { count };
+  }
+
   async threads(userId: string, churchId: string) {
     await this.access(userId, churchId);
     const directory = await this.directory(churchId);

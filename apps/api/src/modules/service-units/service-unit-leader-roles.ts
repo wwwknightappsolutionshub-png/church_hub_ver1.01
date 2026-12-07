@@ -1,5 +1,7 @@
 /** Volunteer unit leadership kinds (stored on ServiceUnitLeader.role when not unit admin). */
 export const UNIT_DEPUTY_ROLES = ['ASSISTANT', 'SECRETARY'] as const;
+export const ASSIGNABLE_UNIT_ROLES = ['MEMBER', 'UNIT_ADMIN', ...UNIT_DEPUTY_ROLES] as const;
+export type AssignableUnitRole = (typeof ASSIGNABLE_UNIT_ROLES)[number];
 export type UnitDeputyRole = (typeof UNIT_DEPUTY_ROLES)[number];
 
 export type UnitLeaderKind = 'UNIT_ADMIN' | UnitDeputyRole | 'LEADER';

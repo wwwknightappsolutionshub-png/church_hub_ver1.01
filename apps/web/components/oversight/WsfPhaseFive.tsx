@@ -182,6 +182,10 @@ export function WsfInvite() {
 
 export function WsfReplyModal() {
   const access = useApiQuery<{ show: boolean; canAssign: boolean }>(['wsf-reply-access'], '/ministry-cells/wsf/connect/reply-access');
+  const unread = useApiQuery<{ count: number }>(['wsf-unread'], '/ministry-cells/wsf/connect/unread-count', {
+    enabled: Boolean(access.data?.show),
+    refetchInterval: 20000,
+  });
   const [open, setOpen] = useState(false);
   const [branchId, setBranchId] = useState('');
   const [userId, setUserId] = useState('');
@@ -206,6 +210,7 @@ export function WsfReplyModal() {
         onClick={() => setOpen(true)}
       >
         <MessageCircle className="h-5 w-5" strokeWidth={2} />
+        <UnreadCount count={unread.data?.count ?? 0} />
       </button>
       {open
         ? createPortal(
@@ -242,5 +247,14 @@ export function WsfReplyModal() {
         )
         : null}
     </>
+  );
+}
+
+function UnreadCount({ count }: { count: number }) {
+  if (!count) return null;
+  return (
+    <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white">
+      {count > 99 ? '99+' : count}
+    </span>
   );
 }

@@ -10,6 +10,13 @@ import { Roles } from '../auth/decorators';
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
+  @Get('overview')
+  @Roles('ADMIN', 'PASTOR')
+  @ApiOperation({ summary: 'Church leadership overview charts' })
+  getOverview(@ChurchId() churchId: string) {
+    return this.adminService.getLeadershipOverview(churchId);
+  }
+
   @Get('dashboard')
   @Roles('ADMIN', 'PASTOR')
   @ApiOperation({ summary: 'Admin analytics dashboard metrics' })

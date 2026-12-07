@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
@@ -12,6 +12,8 @@ import {
   UNIT_ADMIN_LEADERSHIP_NAV,
   ESTABLISHMENT_UNIT_LEADER_NAV,
   visibleDiscipleshipNav,
+  canSeeDiscipleshipMenu,
+  applyModuleGrantNav,
   buildVisibleMemberNav,
   buildVisibleMemberCommunityNav,
   buildVisibleMemberWorkNav,
@@ -189,6 +191,7 @@ function DesktopSidebar({
     establishmentLeaderUnitIds,
     workforceLeaderUnitIds,
     otherServiceUnitIds,
+    isProvincialPastor,
     establishmentAccess,
     churchName,
     user,
@@ -196,6 +199,12 @@ function DesktopSidebar({
     enabledModules,
     isLoading: accessLoading,
   } = useModuleAccess();
+
+  const moduleGrants = useApiQuery<{ allow: string[]; deny: string[] }>(
+    ['module-grants-mine'],
+    '/access/module-grants/mine',
+    { enabled: Boolean(user) && !isPlatformOperator, retry: false, staleTime: 30_000 },
+  );
 
   const isEstablishmentLeader = isEstablishmentVolunteerManager(
     establishmentAccess,
@@ -246,7 +255,8 @@ function DesktopSidebar({
     accessLoading,
   };
   const memberWorkNav = useMemo(
-    () => buildVisibleMemberWorkNav(memberGateAccess, enabledModules),
+    () =>
+      applyModuleGrantNav(buildVisibleMemberWorkNav(memberGateAccess, enabledModules), moduleGrants.data),
     [
       canAccessFollowUp,
       canAccessServiceUnitHub,
@@ -256,6 +266,7 @@ function DesktopSidebar({
       canAccessMinistryCells,
       accessLoading,
       enabledModules,
+      moduleGrants.data,
     ],
   );
   const memberCommunityNav = useMemo(
@@ -291,30 +302,41 @@ function DesktopSidebar({
   const [communityOpen, setCommunityOpen] = useState(false);
   const [discipleshipOpen, setDiscipleshipOpen] = useState(false);
 
+  useEffect(() => {
+    setDiscipleshipOpen(pathname.startsWith('/dashboard/discipleship'));
+  }, [pathname]);
+
   const staffNav = useMemo(() => {
+    const finish = (items: DashboardNavItem[]) => applyModuleGrantNav(items, moduleGrants.data);
     if (oversight.mode === 'workforce' || oversight.mode === 'wsf') {
       const items = oversight.leadership ?? [];
-      return enabledModules ? filterNavByTenantModules(items, enabledModules) : items;
+      return finish(enabledModules ? filterNavByTenantModules(items, enabledModules) : items);
     }
     if (oversight.mode === 'establishment' || (isEstablishmentLeader && oversight.mode === 'passthrough')) {
-      return enabledModules
-        ? filterNavByTenantModules(ESTABLISHMENT_UNIT_LEADER_NAV, enabledModules)
-        : ESTABLISHMENT_UNIT_LEADER_NAV;
+      return finish(
+        enabledModules
+          ? filterNavByTenantModules(ESTABLISHMENT_UNIT_LEADER_NAV, enabledModules)
+          : ESTABLISHMENT_UNIT_LEADER_NAV,
+      );
     }
     if (oversight.mode === 'unit-leader' || (isUnitAdminOnly && oversight.mode === 'passthrough')) {
-      return enabledModules
-        ? filterNavByTenantModules(UNIT_ADMIN_LEADERSHIP_NAV, enabledModules)
-        : UNIT_ADMIN_LEADERSHIP_NAV;
+      return finish(
+        enabledModules
+          ? filterNavByTenantModules(UNIT_ADMIN_LEADERSHIP_NAV, enabledModules)
+          : UNIT_ADMIN_LEADERSHIP_NAV,
+      );
     }
-    return filterStaffNav(
-      STAFF_LEADERSHIP_NAV,
-      {
-        canManageStaff,
-        isChurchLeadership,
-        isPastor,
-        isChurchAdmin,
-      },
-      enabledModules,
+    return finish(
+      filterStaffNav(
+        STAFF_LEADERSHIP_NAV,
+        {
+          canManageStaff,
+          isChurchLeadership,
+          isPastor,
+          isChurchAdmin,
+        },
+        enabledModules,
+      ),
     );
   }, [
     oversight,
@@ -325,36 +347,48 @@ function DesktopSidebar({
     isPastor,
     isChurchAdmin,
     enabledModules,
+    moduleGrants.data,
   ]);
-  const discipleshipAccess = useApiQuery<{ teacherCodes: string[] }>(
-    ['discipleship-access'],
-    '/discipleship/access',
-    { enabled: Boolean(user) && !isPlatformOperator, retry: false },
+  const discipleshipDenied = (moduleGrants.data?.deny ?? []).some(
+    (key) => key === '/dashboard/discipleship' || key.startsWith('/dashboard/discipleship/'),
   );
-  const discipleshipNav = visibleDiscipleshipNav(
-    isChurchStaff || isEstablishmentLeader || workforceLeaderUnitIds.length > 0,
-    discipleshipAccess.data?.teacherCodes ?? [],
-  );
+  const discipleshipNav = discipleshipDenied
+    ? []
+    : visibleDiscipleshipNav(
+        (moduleGrants.data?.allow ?? []).some(
+          (key) => key === '/dashboard/discipleship' || key.startsWith('/dashboard/discipleship/'),
+        ) ||
+          canSeeDiscipleshipMenu({
+            isChurchStaff,
+            isEstablishmentLeader,
+            workforceLeaderUnitIds,
+            isProvincialPastor,
+          }),
+        [],
+      );
   const staffCommunityNav = useMemo(() => {
     const establishmentCommunity =
       oversight.mode === 'establishment' ||
       (oversight.mode === 'passthrough' && isEstablishmentLeader);
     if (establishmentCommunity) return [];
-    const base = filterStaffNav(
-      STAFF_COMMUNITY_NAV,
-      {
-        canManageStaff,
-        isChurchLeadership:
-          isChurchLeadership ||
-          isUnitAdminOnly ||
-          oversight.mode === 'workforce' ||
-          oversight.mode === 'wsf' ||
-          oversight.mode === 'unit-leader',
-        isPastor,
-        isChurchAdmin,
-        canAccessDepartmentTools,
-      },
-      enabledModules,
+    const base = applyModuleGrantNav(
+      filterStaffNav(
+        STAFF_COMMUNITY_NAV,
+        {
+          canManageStaff,
+          isChurchLeadership:
+            isChurchLeadership ||
+            isUnitAdminOnly ||
+            oversight.mode === 'workforce' ||
+            oversight.mode === 'wsf' ||
+            oversight.mode === 'unit-leader',
+          isPastor,
+          isChurchAdmin,
+          canAccessDepartmentTools,
+        },
+        enabledModules,
+      ),
+      moduleGrants.data,
     );
     if (
       !isUnitAdminOnly &&
@@ -375,6 +409,7 @@ function DesktopSidebar({
     isChurchAdmin,
     canAccessDepartmentTools,
     enabledModules,
+    moduleGrants.data,
   ]);
   const homeHref = isPlatformOperator
     ? '/dashboard/platform'
@@ -639,6 +674,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
 function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
   /** Desktop nav starts collapsed; user can expand via the panel icon. */
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
@@ -660,6 +696,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     establishmentLeaderUnitIds,
     workforceLeaderUnitIds,
     otherServiceUnitIds,
+    isProvincialPastor,
     establishmentAccess,
     churchName,
     user,
@@ -667,6 +704,12 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     enabledModules,
     isLoading: accessLoading,
   } = useModuleAccess();
+
+  const moduleGrants = useApiQuery<{ allow: string[]; deny: string[] }>(
+    ['module-grants-mine'],
+    '/access/module-grants/mine',
+    { enabled: Boolean(user) && !isPlatformOperator, retry: false, staleTime: 30_000 },
+  );
 
   const isEstablishmentLeader = isEstablishmentVolunteerManager(
     establishmentAccess,
@@ -701,17 +744,20 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 
   const memberNav = useMemo(
     () =>
-      buildVisibleMemberNav(
-        {
-          canAccessFollowUp,
-          canAccessServiceUnitHub,
-          canAccessDepartmentTools,
-          canAccessMyProfile,
-          canAccessSermonNote,
-          canAccessMinistryCells,
-          accessLoading,
-        },
-        enabledModules,
+      applyModuleGrantNav(
+        buildVisibleMemberNav(
+          {
+            canAccessFollowUp,
+            canAccessServiceUnitHub,
+            canAccessDepartmentTools,
+            canAccessMyProfile,
+            canAccessSermonNote,
+            canAccessMinistryCells,
+            accessLoading,
+          },
+          enabledModules,
+        ),
+        moduleGrants.data,
       ),
     [
       canAccessFollowUp,
@@ -722,6 +768,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       canAccessMinistryCells,
       accessLoading,
       enabledModules,
+      moduleGrants.data,
     ],
   );
   const isChurchLeadership =
@@ -740,29 +787,36 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     oversight.mode === 'unit-leader' ||
     (oversight.mode === 'passthrough' && (isUnitAdminOnly || isEstablishmentLeader));
   const staffNav = useMemo(() => {
+    const finish = (items: DashboardNavItem[]) => applyModuleGrantNav(items, moduleGrants.data);
     if (oversight.mode === 'workforce' || oversight.mode === 'wsf') {
       const items = oversight.leadership ?? [];
-      return enabledModules ? filterNavByTenantModules(items, enabledModules) : items;
+      return finish(enabledModules ? filterNavByTenantModules(items, enabledModules) : items);
     }
     if (oversight.mode === 'establishment' || (isEstablishmentLeader && oversight.mode === 'passthrough')) {
-      return enabledModules
-        ? filterNavByTenantModules(ESTABLISHMENT_UNIT_LEADER_NAV, enabledModules)
-        : ESTABLISHMENT_UNIT_LEADER_NAV;
+      return finish(
+        enabledModules
+          ? filterNavByTenantModules(ESTABLISHMENT_UNIT_LEADER_NAV, enabledModules)
+          : ESTABLISHMENT_UNIT_LEADER_NAV,
+      );
     }
     if (oversight.mode === 'unit-leader' || (isUnitAdminOnly && oversight.mode === 'passthrough')) {
-      return enabledModules
-        ? filterNavByTenantModules(UNIT_ADMIN_LEADERSHIP_NAV, enabledModules)
-        : UNIT_ADMIN_LEADERSHIP_NAV;
+      return finish(
+        enabledModules
+          ? filterNavByTenantModules(UNIT_ADMIN_LEADERSHIP_NAV, enabledModules)
+          : UNIT_ADMIN_LEADERSHIP_NAV,
+      );
     }
-    return filterStaffNav(
-      STAFF_LEADERSHIP_NAV,
-      {
-        canManageStaff,
-        isChurchLeadership,
-        isPastor,
-        isChurchAdmin,
-      },
-      enabledModules,
+    return finish(
+      filterStaffNav(
+        STAFF_LEADERSHIP_NAV,
+        {
+          canManageStaff,
+          isChurchLeadership,
+          isPastor,
+          isChurchAdmin,
+        },
+        enabledModules,
+      ),
     );
   }, [
     oversight,
@@ -773,36 +827,48 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     isPastor,
     isChurchAdmin,
     enabledModules,
+    moduleGrants.data,
   ]);
-  const discipleshipAccess = useApiQuery<{ teacherCodes: string[] }>(
-    ['discipleship-access'],
-    '/discipleship/access',
-    { enabled: Boolean(user) && !isPlatformOperator, retry: false },
+  const discipleshipDenied = (moduleGrants.data?.deny ?? []).some(
+    (key) => key === '/dashboard/discipleship' || key.startsWith('/dashboard/discipleship/'),
   );
-  const discipleshipNav = visibleDiscipleshipNav(
-    isChurchStaff || isEstablishmentLeader || workforceLeaderUnitIds.length > 0,
-    discipleshipAccess.data?.teacherCodes ?? [],
-  );
+  const discipleshipNav = discipleshipDenied
+    ? []
+    : visibleDiscipleshipNav(
+        (moduleGrants.data?.allow ?? []).some(
+          (key) => key === '/dashboard/discipleship' || key.startsWith('/dashboard/discipleship/'),
+        ) ||
+          canSeeDiscipleshipMenu({
+            isChurchStaff,
+            isEstablishmentLeader,
+            workforceLeaderUnitIds,
+            isProvincialPastor,
+          }),
+        [],
+      );
   const staffCommunityNav = useMemo(() => {
     const establishmentCommunity =
       oversight.mode === 'establishment' ||
       (oversight.mode === 'passthrough' && isEstablishmentLeader);
     if (establishmentCommunity) return [];
-    const base = filterStaffNav(
-      STAFF_COMMUNITY_NAV,
-      {
-        canManageStaff,
-        isChurchLeadership:
-          isChurchLeadership ||
-          isUnitAdminOnly ||
-          oversight.mode === 'workforce' ||
-          oversight.mode === 'wsf' ||
-          oversight.mode === 'unit-leader',
-        isPastor,
-        isChurchAdmin,
-        canAccessDepartmentTools,
-      },
-      enabledModules,
+    const base = applyModuleGrantNav(
+      filterStaffNav(
+        STAFF_COMMUNITY_NAV,
+        {
+          canManageStaff,
+          isChurchLeadership:
+            isChurchLeadership ||
+            isUnitAdminOnly ||
+            oversight.mode === 'workforce' ||
+            oversight.mode === 'wsf' ||
+            oversight.mode === 'unit-leader',
+          isPastor,
+          isChurchAdmin,
+          canAccessDepartmentTools,
+        },
+        enabledModules,
+      ),
+      moduleGrants.data,
     );
     if (
       !isUnitAdminOnly &&
@@ -823,6 +889,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     isChurchAdmin,
     canAccessDepartmentTools,
     enabledModules,
+    moduleGrants.data,
   ]);
 
   const displayName = userDisplayName(user, member);
@@ -874,6 +941,14 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       return next;
     });
   };
+  const assignedUnitIds = useMemo(
+    () => [...new Set([...(unitAdminUnitIds ?? []), ...(unitDeputyUnitIds ?? [])])],
+    [unitAdminUnitIds, unitDeputyUnitIds],
+  );
+  const unitChoices = useApiQuery<Array<{ id: string; name: string }>>(['unit-switcher'], '/service-units', {
+    enabled: !isChurchStaff && assignedUnitIds.length > 1,
+  });
+  const switchUnits = (unitChoices.data ?? []).filter((unit) => assignedUnitIds.includes(unit.id));
 
   return (
     <div className="app-root min-h-[100dvh] bg-[hsl(var(--muted))]">
@@ -881,7 +956,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         {/* Desktop sidebar — collapsed by default (icon rail) */}
         <aside
           className={cn(
-            'fixed inset-y-0 left-0 z-40 hidden flex-col bg-sidebar transition-[width] duration-200 xl:flex',
+            'fixed inset-y-0 left-0 z-40 hidden max-w-64 flex-col overflow-hidden bg-sidebar transition-[width] duration-200 xl:flex',
             sidebarExpanded ? 'w-64' : 'w-16',
           )}
         >
@@ -918,6 +993,21 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
                 </>
               )}
               <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+                {switchUnits.length > 1 ? (
+                  <select
+                    className="h-10 max-w-[9rem] rounded-md border bg-background px-2 text-xs sm:max-w-[14rem]"
+                    aria-label="Switch service unit"
+                    value={switchUnits.some((unit) => pathname.includes(unit.id)) ? switchUnits.find((unit) => pathname.includes(unit.id))?.id : ''}
+                    onChange={(event) => {
+                      if (event.target.value) router.push(`/dashboard/service-units/${event.target.value}`);
+                    }}
+                  >
+                    <option value="">Units</option>
+                    {switchUnits.map((unit) => (
+                      <option key={unit.id} value={unit.id}>{unit.name}</option>
+                    ))}
+                  </select>
+                ) : null}
                 {!pathname.startsWith('/dashboard/wsf') ? <WsfReplyModal /> : null}
                 {(isChurchStaff || (unitAdminUnitIds.length > 0 && workforceLeaderUnitIds.length === 0)) &&
                 !pathname.startsWith('/dashboard/workforce') ? (

@@ -104,13 +104,10 @@ export function unitAdminHomePath(
   unitAdminUnitIds: string[] | undefined | null,
   unitDeputyUnitIds?: string[] | undefined | null,
 ): string {
-  const ids = [
-    ...(unitAdminUnitIds ?? []).filter(Boolean),
-    ...(unitDeputyUnitIds ?? []).filter(Boolean),
-  ];
-  const unique = [...new Set(ids)];
-  if (unique.length === 1) return `/dashboard/service-units/${unique[0]}`;
-  if (unique.length > 1) return '/dashboard/service-units';
+  const adminIds = [...new Set((unitAdminUnitIds ?? []).filter(Boolean))];
+  if (adminIds.length >= 1) return `/dashboard/service-units/${adminIds[0]}`;
+  const deputyIds = [...new Set((unitDeputyUnitIds ?? []).filter(Boolean))];
+  if (deputyIds.length === 1) return `/dashboard/service-units/${deputyIds[0]}`;
   return '/dashboard/service-units';
 }
 
@@ -128,7 +125,7 @@ export function memberHomePath(opts?: {
     return '/dashboard/establishment';
   }
   if ((opts?.workforceLeaderUnitIds ?? []).length > 0) {
-    return '/dashboard/workforce/calendar';
+    return '/dashboard/workforce/overview';
   }
   if (opts?.isCellBranchWorkspaceUser) {
     return '/dashboard/wsf';

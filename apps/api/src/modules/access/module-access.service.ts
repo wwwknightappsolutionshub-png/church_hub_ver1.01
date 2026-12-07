@@ -515,6 +515,15 @@ export class ModuleAccessService {
     return !!branchDeputy;
   }
 
+  async isProvincialPastor(ctx: UserMemberContext): Promise<boolean> {
+    if (this.isChurchStaff(ctx)) return false;
+    const province = await this.prisma.cellProvince.findFirst({
+      where: { churchId: ctx.churchId, leaderUserId: ctx.userId },
+      select: { id: true },
+    });
+    return !!province;
+  }
+
   private async userRoleNames(userId: string): Promise<string[]> {
     const user = await this.prisma.user.findFirst({
       where: { id: userId, isActive: true },
@@ -584,6 +593,7 @@ export class ModuleAccessService {
       canAccessSermonNote: false,
       canAccessMinistryCells: false,
       isCellBranchWorkspaceUser: false,
+      isProvincialPastor: false,
       unitMembershipIds: [] as string[],
       unitAdminUnitIds: [] as string[],
       unitDeputyUnitIds: [] as string[],
@@ -625,6 +635,7 @@ export class ModuleAccessService {
         canAccessSermonNote: false,
         canAccessMinistryCells: false,
         isCellBranchWorkspaceUser: false,
+      isProvincialPastor: false,
         unitMembershipIds: [] as string[],
         unitAdminUnitIds: [] as string[],
         unitDeputyUnitIds: [] as string[],
@@ -656,6 +667,7 @@ export class ModuleAccessService {
         canAccessSermonNote: false,
         canAccessMinistryCells: false,
         isCellBranchWorkspaceUser: false,
+      isProvincialPastor: false,
         unitMembershipIds: [] as string[],
         unitAdminUnitIds: [] as string[],
         unitDeputyUnitIds: [] as string[],
@@ -689,6 +701,7 @@ export class ModuleAccessService {
       canAccessSermonNote: await this.canAccessSermonNote(ctx),
       canAccessMinistryCells: await this.canAccessMinistryCells(ctx),
       isCellBranchWorkspaceUser,
+      isProvincialPastor: await this.isProvincialPastor(ctx),
       unitMembershipIds: ctx.unitMembershipIds,
       unitAdminUnitIds: ctx.unitAdminUnitIds,
       unitDeputyUnitIds: ctx.unitDeputyUnitIds,

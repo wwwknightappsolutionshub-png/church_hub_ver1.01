@@ -2361,24 +2361,59 @@ export class MinistryCellsService {
 
   async listLeaderCandidates(user: AuthUser, churchId: string) {
     await this.access.assertLeadership(user, churchId);
-    const users = await this.prisma.user.findMany({
-      where: { churchId, isActive: true },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        email: true,
-        member: { select: { id: true } },
-      },
-      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
-    });
-    return users.map((u) => ({
-      id: u.id,
-      firstName: u.firstName,
-      lastName: u.lastName,
-      email: u.email,
-      memberId: u.member?.id ?? null,
-    }));
+    const personSelect = {
+      id: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+      isActive: true,
+      member: { select: { id: true } },
+    } as const;
+    const [staff, provinces, branches, deputies] = await Promise.all([
+      this.prisma.user.findMany({
+        where: {
+          churchId,
+          isActive: true,
+          roles: { some: { role: { name: { in: ['ADMIN', 'PASTOR'] } } } },
+        },
+        select: personSelect,
+      }),
+      this.prisma.cellProvince.findMany({
+        where: { churchId },
+        select: { leader: { select: personSelect } },
+      }),
+      this.prisma.cellBranch.findMany({
+        where: { churchId, leaderUserId: { not: null } },
+        select: { leader: { select: personSelect } },
+      }),
+      this.prisma.cellLeadershipDeputy.findMany({
+        where: { churchId, scope: 'BRANCH', role: { in: ['ASSISTANT', 'SECRETARY'] } },
+        select: { user: { select: personSelect } },
+      }),
+    ]);
+    const people = new Map<string, { id: string; firstName: string; lastName: string; email: string; memberId: string | null }>();
+    const add = (person: {
+      id: string;
+      firstName: string;
+      lastName: string;
+      email: string;
+      isActive: boolean;
+      member: { id: string } | null;
+    } | null) => {
+      if (!person?.isActive || people.has(person.id)) return;
+      people.set(person.id, {
+        id: person.id,
+        firstName: person.firstName,
+        lastName: person.lastName,
+        email: person.email,
+        memberId: person.member?.id ?? null,
+      });
+    };
+    staff.forEach(add);
+    provinces.forEach((row) => add(row.leader));
+    branches.forEach((row) => add(row.leader));
+    deputies.forEach((row) => add(row.user));
+    return [...people.values()].sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));
   }
 
   async listLeadershipContacts(user: AuthUser, churchId: string, branchId: string) {

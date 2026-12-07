@@ -6,8 +6,8 @@ describe('unit admin login routing', () => {
     expect(unitAdminHomePath(['unit-1'])).toBe('/dashboard/service-units/unit-1');
   });
 
-  it('lands multi-unit admins on the hub list', () => {
-    expect(unitAdminHomePath(['a', 'b'])).toBe('/dashboard/service-units');
+  it('lands multi-unit admins on the first unit they administer', () => {
+    expect(unitAdminHomePath(['a', 'b'])).toBe('/dashboard/service-units/a');
   });
 
   it('postLoginPath prefers unit home for member bucket with unitAdminUnitIds', () => {
@@ -78,7 +78,7 @@ describe('unit admin login routing', () => {
         workforceLeaderUnitIds: ['elders'],
         isCellBranchWorkspaceUser: true,
       }),
-    ).toBe('/dashboard/workforce/calendar');
+    ).toBe('/dashboard/workforce/overview');
   });
 
   it('lands a deputy-only assistant on their unit detail', () => {
@@ -88,13 +88,13 @@ describe('unit admin login routing', () => {
     ).toBe('/dashboard/service-units/unit-media');
   });
 
-  it('merges admin + deputy ids and hubs when multiple', () => {
-    expect(unitAdminHomePath(['a'], ['b'])).toBe('/dashboard/service-units');
+  it('opens the unit-admin unit when the person is also a deputy elsewhere', () => {
+    expect(unitAdminHomePath(['a'], ['b'])).toBe('/dashboard/service-units/a');
     expect(
       postLoginPath('member', {
         unitAdminUnitIds: ['a'],
         unitDeputyUnitIds: ['b'],
       }),
-    ).toBe('/dashboard/service-units');
+    ).toBe('/dashboard/service-units/a');
   });
 });

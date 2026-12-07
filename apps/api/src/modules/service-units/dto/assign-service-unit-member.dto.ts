@@ -8,6 +8,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { IsOptionalFlexiblePhone } from '../../../common/decorators/is-optional-phone.decorator';
+import { ASSIGNABLE_UNIT_ROLES, type AssignableUnitRole } from '../service-unit-leader-roles';
 
 export class AssignServiceUnitMemberDto {
   @IsOptional()
@@ -37,8 +38,8 @@ export class AssignServiceUnitMemberDto {
   phone?: string;
 
   @IsOptional()
-  @IsIn(['MEMBER', 'UNIT_ADMIN'])
-  unitRole?: 'MEMBER' | 'UNIT_ADMIN';
+  @IsIn([...ASSIGNABLE_UNIT_ROLES])
+  unitRole?: AssignableUnitRole;
 
   @IsOptional()
   @IsString()
@@ -70,8 +71,8 @@ export class UpdateServiceUnitMemberDto {
   phone?: string;
 
   @IsOptional()
-  @IsIn(['MEMBER', 'UNIT_ADMIN'])
-  unitRole?: 'MEMBER' | 'UNIT_ADMIN';
+  @IsIn([...ASSIGNABLE_UNIT_ROLES])
+  unitRole?: AssignableUnitRole;
 
   @IsOptional()
   @IsString()

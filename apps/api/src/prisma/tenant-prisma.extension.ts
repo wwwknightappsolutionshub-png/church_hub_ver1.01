@@ -14,6 +14,7 @@ const TENANT_MODELS = new Set([
   'FollowUp',
   'OutreachContact',
   'Family',
+  'ModuleAccessGrant',
 ]);
 
 function mergeWhere(

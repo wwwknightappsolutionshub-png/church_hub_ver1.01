@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { LayoutGrid } from 'lucide-react';
-import { MEMBER_NAV, MOBILE_TAB_HREFS, OPEN_MEMBER_NAV } from '@/lib/member-nav';
+import { MEMBER_NAV, MOBILE_TAB_HREFS, OPEN_MEMBER_NAV, OUTREACH_NAV_ITEM } from '@/lib/member-nav';
 import { cn } from '@/lib/utils';
 
 interface MobileTabBarProps {
@@ -13,7 +13,10 @@ interface MobileTabBarProps {
 export function MobileTabBar({ onMoreOpen }: MobileTabBarProps) {
   const pathname = usePathname();
 
-  const tabItems = OPEN_MEMBER_NAV.filter((item) => MOBILE_TAB_HREFS.has(item.href));
+  const tabItems = [
+    OUTREACH_NAV_ITEM,
+    ...OPEN_MEMBER_NAV.filter((item) => MOBILE_TAB_HREFS.has(item.href)),
+  ];
 
   const moreActive = MEMBER_NAV.some(
     (item) =>

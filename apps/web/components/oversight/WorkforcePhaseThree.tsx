@@ -313,6 +313,9 @@ export function WorkforceReplyModal() {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
+  const unread = useApiQuery<{ count: number }>(['workforce-unread'], '/workforce/unread-count', {
+    refetchInterval: 20000,
+  });
   const threads = useApiQuery<Thread[]>(['workforce-threads'], '/workforce/threads', {
     enabled: open,
     refetchInterval: open ? 15000 : false,
@@ -348,6 +351,7 @@ export function WorkforceReplyModal() {
         onClick={() => setOpen(true)}
       >
         <MessageSquare className="h-5 w-5" strokeWidth={2} />
+        <UnreadCount count={unread.data?.count ?? 0} />
       </button>
       {open
         ? createPortal(
@@ -409,5 +413,14 @@ export function WorkforceReplyModal() {
         )
         : null}
     </>
+  );
+}
+
+function UnreadCount({ count }: { count: number }) {
+  if (!count) return null;
+  return (
+    <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white">
+      {count > 99 ? '99+' : count}
+    </span>
   );
 }

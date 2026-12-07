@@ -106,6 +106,12 @@ export class MinistryCellsController {
     return this.wsfConnect.replyAccess(user, churchId);
   }
 
+  @Get('wsf/connect/unread-count')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  wsfUnreadCount(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.wsfConnect.unreadCount(user, churchId);
+  }
+
   @Get('wsf/connect/recipients')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   wsfRecipients(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {

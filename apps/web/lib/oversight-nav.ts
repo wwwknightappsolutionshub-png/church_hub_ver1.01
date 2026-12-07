@@ -12,6 +12,10 @@ const HUB_ITEM: DashboardNavItem = {
 };
 
 export const WORKFORCE_PAGE_COPY = {
+  overview: {
+    title: 'Overview',
+    description: 'Membership growth, gender, age, calendar, and upcoming events.',
+  },
   calendar: {
     title: 'Calendar',
     description: 'Unit meetings, member birthdays, and special events.',

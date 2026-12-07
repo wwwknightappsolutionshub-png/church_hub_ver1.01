@@ -97,11 +97,30 @@ export class WsfConnectService {
   async replyAccess(user: AuthUser, churchId: string) {
     if (!user.churchId || user.churchId !== churchId) return { show: false, canAssign: false };
     const ctx = await this.access.resolveRole(user, churchId);
-    if (ctx.role === 'admin' || ctx.role === 'pastor' || ctx.role === 'provincialLeader') {
-      return { show: true, canAssign: ctx.role === 'admin' || ctx.role === 'pastor' };
+    if (ctx.role === 'admin' || ctx.role === 'pastor') return { show: true, canAssign: true };
+    if (ctx.role === 'provincialLeader' && !ctx.isDeputy) return { show: true, canAssign: false };
+    if (ctx.role === 'cellLeader' && !ctx.isDeputy) return { show: true, canAssign: false };
+    if (ctx.role === 'cellLeader' && (ctx.deputyRole === 'ASSISTANT' || ctx.deputyRole === 'SECRETARY')) {
+      return { show: true, canAssign: false };
     }
-    const assigned = await this.prisma.cellWorkforceContact.count({ where: { churchId, userId: user.userId } });
-    return { show: assigned > 0, canAssign: false };
+    return { show: false, canAssign: false };
+  }
+
+  async unreadCount(user: AuthUser, churchId: string) {
+    const access = await this.replyAccess(user, churchId);
+    if (!access.show) return { count: 0 };
+    const count = await this.prisma.conversationMessage.count({
+      where: {
+        readAt: null,
+        senderId: { not: user.userId },
+        conversation: {
+          churchId,
+          subject: { startsWith: 'wsf:' },
+          OR: [{ participantAId: user.userId }, { participantBId: user.userId }],
+        },
+      },
+    });
+    return { count };
   }
 
   async recipients(user: AuthUser, churchId: string) {

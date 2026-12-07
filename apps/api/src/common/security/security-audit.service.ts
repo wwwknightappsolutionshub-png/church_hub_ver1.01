@@ -24,7 +24,8 @@ export type SecurityAuditAction =
   | 'MEMBER_FIELD_POLICY_CHANGED'
   | 'MEMBER_PRIVACY_ACCESS_REQUESTED'
   | 'ANALYTICS_DIGEST_UPDATED'
-  | 'ANALYTICS_DIGEST_SENT';
+  | 'ANALYTICS_DIGEST_SENT'
+  | 'MODULE_ACCESS_GRANT_CHANGED';
 
 export type SecurityAuditTargetType =
   | 'PastoralNote'

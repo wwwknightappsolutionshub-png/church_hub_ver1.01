@@ -9,6 +9,8 @@ import {
 } from '@/components/layout/EnterpriseModuleShell';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { memberHomePath } from '@/lib/session-role';
+import { useApiQuery } from '@/lib/hooks/use-api-query';
+import { LeadershipOverview, type LeadershipOverviewData } from '@/components/oversight/LeadershipOverview';
 import { WorkforceReports } from '@/components/oversight/WorkforceReports';
 import { WorkforceCalendar, WorkforceMessages, WorkforceNotifications } from '@/components/oversight/WorkforcePhaseThree';
 import { WsfDashboard } from '@/components/oversight/WsfDashboard';
@@ -84,17 +86,27 @@ export function WorkforceSection({ section }: { section: WorkforceSection }) {
 
   return (
     <EnterpriseShell>
-      <div data-testid={`workforce-${section}`}>
+      <div className="min-w-0" data-testid={`workforce-${section}`}>
         <EnterpriseHero eyebrow="Workforce" title={copy.title} description={copy.description} />
-        {section === 'attendance' || section === 'meeting-reports' || section === 'analytics' || section === 'message-templates' ? (
-          <WorkforceReports section={section} />
-        ) : null}
-        {section === 'calendar' ? <WorkforceCalendar /> : null}
-        {section === 'messages' ? <WorkforceMessages /> : null}
-        {section === 'notifications' ? <WorkforceNotifications /> : null}
+        <div className="min-w-0 px-4 py-4 sm:px-6 md:px-8">
+          {section === 'overview' ? <WorkforceOverviewPanel /> : null}
+          {section === 'attendance' || section === 'meeting-reports' || section === 'analytics' || section === 'message-templates' ? (
+            <WorkforceReports section={section} />
+          ) : null}
+          {section === 'calendar' ? <WorkforceCalendar /> : null}
+          {section === 'messages' ? <WorkforceMessages /> : null}
+          {section === 'notifications' ? <WorkforceNotifications /> : null}
+        </div>
       </div>
     </EnterpriseShell>
   );
+}
+
+function WorkforceOverviewPanel() {
+  const overview = useApiQuery<LeadershipOverviewData>(['workforce-overview'], '/workforce/overview');
+  if (overview.isLoading) return <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />;
+  if (overview.error || !overview.data) return <p className="text-sm text-destructive">The overview could not be loaded.</p>;
+  return <LeadershipOverview data={overview.data} />;
 }
 
 export function WsfSection({ section }: { section: WsfSection }) {

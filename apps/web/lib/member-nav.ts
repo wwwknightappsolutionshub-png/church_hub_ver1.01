@@ -56,12 +56,19 @@ export interface DashboardNavItem {
   requiresDepartmentTools?: boolean;
 }
 
+/** Visible to every signed-in church user (not gated by role or tenant module flag). */
+export const OUTREACH_NAV_ITEM: DashboardNavItem = {
+  href: '/dashboard/outreach',
+  label: 'Outreach',
+  icon: Megaphone,
+};
+
 /**
  * Member work modules — pinned above Community (Outreach → Establishment → unit hub).
  * Not listed under the Community accordion.
  */
 export const MEMBER_WORK_NAV: DashboardNavItem[] = [
-  { href: '/dashboard/outreach', label: 'Outreach', icon: Megaphone },
+  OUTREACH_NAV_ITEM,
   {
     href: '/dashboard/establishment',
     label: 'Establishment',
@@ -109,7 +116,7 @@ export const MEMBER_NAV: DashboardNavItem[] = [...MEMBER_WORK_NAV, ...MEMBER_COM
 /** Admin & pastor — Section 1: Leadership */
 export const STAFF_LEADERSHIP_NAV: DashboardNavItem[] = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, exact: true },
-  { href: '/dashboard/outreach', label: 'Outreach', icon: Megaphone },
+  OUTREACH_NAV_ITEM,
   { href: '/dashboard/establishment', label: 'Establishment', icon: HeartHandshake },
   {
     href: '/dashboard/ministry-cells',
@@ -198,6 +205,7 @@ export const UNIT_ADMIN_LEADERSHIP_NAV: DashboardNavItem[] = [
 /** Follow-up / Harvesters primary unit leader — focused Establishment workspace. */
 /** Workforce unit admin, assistant, and secretary. Profile and Settings stay on this list. */
 export const WORKFORCE_LEADER_NAV: DashboardNavItem[] = [
+  { href: '/dashboard/workforce/overview', label: 'Overview', icon: LayoutDashboard },
   { href: '/dashboard/workforce/calendar', label: 'Calendar', icon: CalendarDays },
   { href: '/dashboard/workforce/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/dashboard/workforce/attendance', label: 'Units Attendance Report', icon: ClipboardList },
@@ -217,10 +225,62 @@ export const DISCIPLESHIP_SECTION_CODE: Record<string, string> = {
   lcc: 'LCC',
 };
 
+export function canSeeDiscipleshipMenu(input: {
+  isChurchStaff?: boolean;
+  isEstablishmentLeader?: boolean;
+  workforceLeaderUnitIds?: string[];
+  isProvincialPastor?: boolean;
+}): boolean {
+  return Boolean(
+    input.isChurchStaff ||
+      input.isEstablishmentLeader ||
+      (input.workforceLeaderUnitIds ?? []).length > 0 ||
+      input.isProvincialPastor,
+  );
+}
+
 export function visibleDiscipleshipNav(showAll: boolean, teacherCodes: string[]) {
   if (showAll) return DISCIPLESHIP_NAV;
   const codes = new Set(teacherCodes);
   return DISCIPLESHIP_NAV.filter((item) => codes.has(DISCIPLESHIP_SECTION_CODE[item.href.split('/').pop() ?? '']));
+}
+
+function grantCovers(keys: string[], href: string) {
+  return keys.some((key) => href === key || href.startsWith(`${key}/`));
+}
+
+export function withOutreachNavItem(items: DashboardNavItem[]): DashboardNavItem[] {
+  if (
+    items.some(
+      (item) => item.href === '/dashboard/outreach' || item.href.startsWith('/dashboard/outreach/'),
+    )
+  ) {
+    return items;
+  }
+  return [OUTREACH_NAV_ITEM, ...items];
+}
+
+export function applyModuleGrantNav(
+  items: DashboardNavItem[],
+  grants?: { allow: string[]; deny: string[] },
+) {
+  const withOutreach = withOutreachNavItem(items);
+  if (!grants) return withOutreach;
+  const visible = withOutreach.filter(
+    (item) =>
+      item.href === '/dashboard/outreach' ||
+      item.href.startsWith('/dashboard/outreach/') ||
+      !grantCovers(grants.deny, item.href),
+  );
+  const present = new Set(visible.map((item) => item.href));
+  const catalog = [...MEMBER_WORK_NAV, ...OPEN_MEMBER_NAV, ...STAFF_LEADERSHIP_NAV];
+  const extras = grants.allow
+    .filter((key) => key !== '/dashboard/discipleship' && !grantCovers(grants.deny, key) && !present.has(key))
+    .flatMap((key) => {
+      const item = catalog.find((entry) => entry.href === key);
+      return item ? [item] : [];
+    });
+  return [...extras, ...visible];
 }
 
 export const DISCIPLESHIP_NAV: DashboardNavItem[] = [

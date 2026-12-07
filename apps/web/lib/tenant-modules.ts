@@ -66,6 +66,7 @@ export function isNavItemEnabled(
   item: DashboardNavItem,
   modules: ChurchTenantModulesMap | undefined,
 ): boolean {
+  if (item.href === '/dashboard/outreach' || item.href.startsWith('/dashboard/outreach/')) return true;
   const moduleId = ROUTE_TENANT_MODULE[item.href];
   return isTenantModuleEnabled(modules, moduleId);
 }
