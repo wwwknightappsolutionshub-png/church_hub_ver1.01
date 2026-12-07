@@ -172,19 +172,21 @@ echo "==> Build shared-types + API"
 export NODE_ENV=production
 # Cap heap below typical VPS free RAM; with swap, 3072 is safer than 4096.
 export NODE_OPTIONS="--max-old-space-size=3072"
-pnpm --filter @church-hub/shared-types build
-pnpm --filter @church-hub/api exec prisma generate
-pnpm --filter @church-hub/api build
+run_build() {
+  if command -v setsid >/dev/null 2>&1; then
+    setsid "$@"
+  else
+    trap '' HUP
+    "$@"
+  fi
+}
+run_build pnpm --filter @church-hub/shared-types build
+run_build pnpm --filter @church-hub/api exec prisma generate
+run_build pnpm --filter @church-hub/api build
 
 echo "==> Build web (NEXT_PUBLIC_* from .env)"
 export NODE_OPTIONS="--max-old-space-size=3072"
-# New session avoids SIGHUP killing pnpm when SSH/console disconnects during long typecheck.
-if command -v setsid >/dev/null 2>&1; then
-  setsid pnpm --filter @church-hub/web build
-else
-  trap '' HUP
-  pnpm --filter @church-hub/web build
-fi
+run_build pnpm --filter @church-hub/web build
 WEB="$ROOT/apps/web"
 STANDALONE="$WEB/.next/standalone"
 if [[ ! -f "$STANDALONE/apps/web/server.js" ]]; then
