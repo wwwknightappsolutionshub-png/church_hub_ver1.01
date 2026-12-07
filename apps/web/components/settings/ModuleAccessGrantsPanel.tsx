@@ -51,6 +51,9 @@ const SUBJECT_TYPES = [
   { value: 'LEADER_ROLE', label: 'Leader role' },
 ] as const;
 
+const SELECT_CLASS =
+  'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
+
 export function ModuleAccessGrantsPanel() {
   const qc = useQueryClient();
   const listKey = ['module-grants-admin'];
@@ -120,15 +123,23 @@ export function ModuleAccessGrantsPanel() {
 
       <div className="space-y-4 rounded-2xl border border-border bg-card p-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <FormSelect
-            label="Applies to"
-            value={subjectType}
-            onChange={(v) => {
-              setSubjectType(v as (typeof SUBJECT_TYPES)[number]['value']);
-              setSubjectKey('');
-            }}
-            options={SUBJECT_TYPES.map((o) => ({ value: o.value, label: o.label }))}
-          />
+          <label className="block text-sm">
+            <span className="mb-1.5 block font-medium">Applies to</span>
+            <FormSelect
+              className={SELECT_CLASS}
+              value={subjectType}
+              onChange={(e) => {
+                setSubjectType(e.target.value as (typeof SUBJECT_TYPES)[number]['value']);
+                setSubjectKey('');
+              }}
+            >
+              {SUBJECT_TYPES.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </FormSelect>
+          </label>
           {subjectType === 'EMAIL' ? (
             <div>
               <label className="mb-1.5 block text-sm font-medium">Email</label>
@@ -140,28 +151,51 @@ export function ModuleAccessGrantsPanel() {
               />
             </div>
           ) : (
-            <FormSelect
-              label={subjectType === 'UNIT' ? 'Unit' : 'Role'}
-              value={subjectKey}
-              onChange={setSubjectKey}
-              options={subjectOptions}
-            />
+            <label className="block text-sm">
+              <span className="mb-1.5 block font-medium">
+                {subjectType === 'UNIT' ? 'Unit' : 'Role'}
+              </span>
+              <FormSelect
+                className={SELECT_CLASS}
+                value={subjectKey}
+                onChange={(e) => setSubjectKey(e.target.value)}
+              >
+                <option value="" disabled>
+                  Select…
+                </option>
+                {subjectOptions.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </FormSelect>
+            </label>
           )}
-          <FormSelect
-            label="Module"
-            value={moduleKey}
-            onChange={setModuleKey}
-            options={MODULE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
-          />
-          <FormSelect
-            label="Effect"
-            value={effect}
-            onChange={(v) => setEffect(v as 'ALLOW' | 'DENY')}
-            options={[
-              { value: 'DENY', label: 'Hide (deny)' },
-              { value: 'ALLOW', label: 'Show (allow)' },
-            ]}
-          />
+          <label className="block text-sm">
+            <span className="mb-1.5 block font-medium">Module</span>
+            <FormSelect
+              className={SELECT_CLASS}
+              value={moduleKey}
+              onChange={(e) => setModuleKey(e.target.value)}
+            >
+              {MODULE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </FormSelect>
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1.5 block font-medium">Effect</span>
+            <FormSelect
+              className={SELECT_CLASS}
+              value={effect}
+              onChange={(e) => setEffect(e.target.value as 'ALLOW' | 'DENY')}
+            >
+              <option value="DENY">Hide (deny)</option>
+              <option value="ALLOW">Show (allow)</option>
+            </FormSelect>
+          </label>
         </div>
         <Button
           type="button"
