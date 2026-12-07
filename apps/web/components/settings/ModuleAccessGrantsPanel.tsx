@@ -92,7 +92,7 @@ export function ModuleAccessGrantsPanel() {
       await qc.invalidateQueries({ queryKey: listKey });
       await qc.invalidateQueries({ queryKey: ['module-grants-mine'] });
     },
-    onError: (err) => toast.error(apiErrorMessage(err)),
+    onError: (err) => toast.error(apiErrorMessage(err, 'Could not save access rule')),
   });
 
   const remove = useMutation({
@@ -104,7 +104,7 @@ export function ModuleAccessGrantsPanel() {
       await qc.invalidateQueries({ queryKey: listKey });
       await qc.invalidateQueries({ queryKey: ['module-grants-mine'] });
     },
-    onError: (err) => toast.error(apiErrorMessage(err)),
+    onError: (err) => toast.error(apiErrorMessage(err, 'Could not remove access rule')),
   });
 
   const moduleLabel = (key: string) =>
