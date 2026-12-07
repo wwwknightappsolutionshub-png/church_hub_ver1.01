@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { WorkforceOversightService } from './workforce-oversight.service';
 
 describe('Workforce oversight unit scope (IDOR)', () => {
@@ -21,6 +21,12 @@ describe('Workforce oversight unit scope (IDOR)', () => {
     { resolveForChurch: jest.fn() } as never,
     reportingAssignments as never,
   );
+
+  it('rejects a non-uuid unitId filter', async () => {
+    await expect(
+      service.resolveReportingScope('church-a', { memberId: 'member-a', unitId: 'not-a-uuid' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
 
   it('rejects a unit outside the leader assignment scope', async () => {
     await expect(

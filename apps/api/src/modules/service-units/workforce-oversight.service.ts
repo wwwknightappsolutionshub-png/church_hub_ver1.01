@@ -1,4 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { validate as isUuid } from 'uuid';
 import { PrismaService } from '../../prisma/prisma.module';
 import { ModuleAccessService, type UserMemberContext } from '../access/module-access.service';
 import { FollowUpService } from '../follow-up/follow-up.service';
@@ -96,6 +97,7 @@ export class WorkforceOversightService {
     else units = [];
     const allowed = new Set(units.map((unit) => unit.id));
     if (opts.unitId) {
+      if (!isUuid(opts.unitId)) throw new BadRequestException('Invalid service unit id');
       if (!allowed.has(opts.unitId)) throw new NotFoundException('Service unit not found in your oversight scope');
       return { units: units.filter((unit) => unit.id === opts.unitId), unitIds: [opts.unitId] };
     }

@@ -1,4 +1,5 @@
 import { Controller, Get, Query } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
 import { ChurchId } from '../auth/current-user.decorator';
@@ -54,6 +55,7 @@ export class AdminController {
 
   @Get('workforce-analytics')
   @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @ApiOperation({ summary: 'Church-wide service unit workforce analytics' })
   getWorkforceAnalytics(
     @ChurchId() churchId: string,
@@ -69,6 +71,7 @@ export class AdminController {
 
   @Get('workforce-attendance')
   @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @ApiOperation({ summary: 'Church-wide service unit Sunday attendance' })
   async getWorkforceAttendance(
     @ChurchId() churchId: string,
@@ -86,6 +89,7 @@ export class AdminController {
 
   @Get('workforce-meeting-reports')
   @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @ApiOperation({ summary: 'Church-wide unit meeting reports' })
   async getWorkforceMeetingReports(
     @ChurchId() churchId: string,

@@ -12,7 +12,6 @@ import { DashboardChurchCalendar } from '@/components/dashboard/DashboardChurchC
 import { QuickActionsMenu } from '@/components/dashboard/QuickActionsMenu';
 import { StatCard } from '@/components/dashboard/StatCard';
 import { LeadershipOverview, type LeadershipOverviewData } from '@/components/oversight/LeadershipOverview';
-import { AdminWorkforceReporting } from '@/components/oversight/AdminWorkforceReporting';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { DashboardModuleShell } from '@/components/layout/DashboardModuleShell';
 import { DashboardPageSkeleton } from '@/components/dashboard/DashboardPageSkeleton';
@@ -140,13 +139,10 @@ export default function DashboardPage() {
       actions={<QuickActionsMenu actions={DASHBOARD_QUICK_ACTIONS} />}
     >
       <div className="space-y-6">
-        {overview.data ? <LeadershipOverview data={overview.data} /> : null}
-        <AdminWorkforceReporting />
         {!metricsLoaded ? (
           <DashboardPageSkeleton cards={4} />
         ) : (
           <>
-            {/* KPI strip — single source (hub or dashboard metrics) */}
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <StatCard
                 className={cn(STAT_TONES[0], 'bg-gradient-to-br from-sky-500/5 to-transparent')}
@@ -200,6 +196,8 @@ export default function DashboardPage() {
             </div>
 
             <DashboardChurchCalendar />
+
+            {overview.data ? <LeadershipOverview data={overview.data} layout="dashboard" /> : null}
 
             {hub ? <UnifiedAdminHub hub={hub} hideCelebrations /> : null}
 

@@ -28,10 +28,17 @@ const chartTick = { fontSize: 11, fontFamily: 'Montserrat', fill: '#64748b' };
 const gridStroke = '#e2e8f0';
 const CHART_COLORS = ['hsl(var(--primary))', 'hsl(var(--gold))', '#94a3b8', '#cbd5e1', '#e2e8f0'];
 
-export function LeadershipOverview({ data }: { data: LeadershipOverviewData }) {
+export function LeadershipOverview({
+  data,
+  layout = 'oversight',
+}: {
+  data: LeadershipOverviewData;
+  layout?: 'oversight' | 'dashboard';
+}) {
+  const dashboard = layout === 'dashboard';
   return (
     <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-      {data.kpis?.length ? (
+      {!dashboard && data.kpis?.length ? (
         <div className="grid gap-3 sm:grid-cols-3 lg:col-span-2">
           {data.kpis.map((item) => (
             <article
@@ -44,24 +51,34 @@ export function LeadershipOverview({ data }: { data: LeadershipOverviewData }) {
           ))}
         </div>
       ) : null}
-      <GrowthCard total={data.totalMembers} points={data.growth} />
+      <GrowthCard showTotal={!dashboard} total={data.totalMembers} points={data.growth} />
       <div className="grid gap-4">
         <SliceChart title="Gender" slices={data.gender} />
         <SliceChart title="Age" slices={data.age} />
       </div>
-      <MonthGrid events={data.events} />
+      {!dashboard ? <MonthGrid events={data.events} /> : null}
     </div>
   );
 }
 
-function GrowthCard({ total, points }: { total: number; points: Array<{ label: string; value: number }> }) {
+function GrowthCard({
+  total,
+  points,
+  showTotal = true,
+}: {
+  total: number;
+  points: Array<{ label: string; value: number }>;
+  showTotal?: boolean;
+}) {
   const chartData = points.map((point) => ({ label: point.label, members: point.value }));
   return (
     <article className="rounded-xl border border-slate-200/80 border-l-[3px] border-l-slate-900 bg-card p-4 shadow-sm dark:border-slate-800 dark:border-l-slate-100">
       <h2 className="font-display text-lg">Member growth · last six months</h2>
-      <p className="mt-2 inline-block rounded-md bg-primary/10 px-2 py-0.5 text-sm font-semibold text-primary tabular-nums">
-        {total.toLocaleString()} total
-      </p>
+      {showTotal ? (
+        <p className="mt-2 inline-block rounded-md bg-primary/10 px-2 py-0.5 text-sm font-semibold text-primary tabular-nums">
+          {total.toLocaleString()} total
+        </p>
+      ) : null}
       <div className="mt-4 h-52 w-full">
         {chartData.length === 0 ? (
           <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No membership data yet.</p>

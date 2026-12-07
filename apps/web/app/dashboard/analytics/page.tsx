@@ -36,6 +36,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { WorkforceServiceUnitAccordion } from '@/components/oversight/WorkforceServiceUnitAccordion';
 
 const ANALYTICS_TABS = [
   { id: 'overview', label: 'Overview' },
@@ -85,6 +86,7 @@ function AnalyticsTabPanel({
 
 export default function MembershipAnalyticsPage() {
   const { userRoles, canManageMembers } = useModuleAccess();
+  const canViewServiceUnitReporting = isPastorRole(userRoles) || isChurchAdminRole(userRoles);
   const canEditTargets = canManageMembers || isPastorRole(userRoles) || isChurchAdminRole(userRoles);
 
   const [draft, setDraft] = useState<AnalyticsUiFilters>(DEFAULT_ANALYTICS_FILTERS);
@@ -181,6 +183,15 @@ export default function MembershipAnalyticsPage() {
             </CardContent>
           </Card>
         )}
+
+        {canViewServiceUnitReporting ? (
+          <Card>
+            <CardContent className="space-y-3 pt-6">
+              <h2 className="font-display text-lg">Service unit reporting</h2>
+              <WorkforceServiceUnitAccordion />
+            </CardContent>
+          </Card>
+        ) : null}
 
         {dash && (
           <>
