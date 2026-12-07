@@ -22,8 +22,9 @@ type UnitRow = { id: string; name: string };
 export function WorkforceReportingAssignmentsPanel() {
   const qc = useQueryClient();
   const leadersKey = ['workforce-reporting-leaders'];
+  const unitsKey = ['workforce-reporting-units'];
   const { data: leaders = [], isLoading } = useApiQuery<LeaderRow[]>(leadersKey, '/access/workforce-reporting-assignments/leaders');
-  const { data: units = [] } = useApiQuery<UnitRow[]>('workforce-reporting-units', '/access/workforce-reporting-assignments/units');
+  const { data: units = [] } = useApiQuery<UnitRow[]>(unitsKey, '/access/workforce-reporting-assignments/units');
   const [draft, setDraft] = useState<Record<string, string[]>>({});
 
   const save = useMutation({
