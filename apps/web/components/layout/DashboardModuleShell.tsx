@@ -25,6 +25,7 @@ export function DashboardModuleShell({
   onTabChange,
   tabAriaLabel,
   tabNav,
+  tabSingleRow,
   children,
   contentClassName,
 }: {
@@ -39,6 +40,7 @@ export function DashboardModuleShell({
   tabAriaLabel?: string;
   /** Custom tab navigation (replaces default EnterpriseTabNav when provided). */
   tabNav?: ReactNode;
+  tabSingleRow?: boolean;
   children: ReactNode;
   contentClassName?: string;
 }) {
@@ -58,6 +60,7 @@ export function DashboardModuleShell({
           active={activeTab}
           onChange={onTabChange}
           ariaLabel={tabAriaLabel}
+          singleRow={tabSingleRow}
         />
       )}
       <div className={cn('space-y-5 p-4 md:p-6', contentClassName)}>{children}</div>

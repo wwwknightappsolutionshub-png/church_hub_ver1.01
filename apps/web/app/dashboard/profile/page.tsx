@@ -250,6 +250,7 @@ function ProfilePageContent() {
         active={tab}
         onChange={(id) => setTab(id as Tab)}
         ariaLabel="Profile sections"
+        singleRow
       />
       <EnterpriseContent className="!border-0 !bg-transparent !p-0 !shadow-none">
         <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-card">

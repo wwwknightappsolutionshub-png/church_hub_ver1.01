@@ -24,6 +24,7 @@ export function hasAnalyticsConsent(): boolean {
 export function CookieConsentBanner() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [needsChoice, setNeedsChoice] = useState(false);
+  const [fabVisible, setFabVisible] = useState(true);
 
   useEffect(() => {
     const syncFromStorage = () => {
@@ -54,6 +55,11 @@ export function CookieConsentBanner() {
     };
     window.addEventListener('churchhub:reopen-cookie-consent', onReopen);
     return () => window.removeEventListener('churchhub:reopen-cookie-consent', onReopen);
+  }, []);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setFabVisible(false), 20_000);
+    return () => window.clearTimeout(t);
   }, []);
 
   const save = async (choice: ConsentChoice) => {
@@ -90,7 +96,7 @@ export function CookieConsentBanner() {
 
   return (
     <div
-      className="fixed bottom-5 right-5 z-[80] flex flex-col items-end gap-3 supports-[padding:max(0px)]:bottom-[max(1.25rem,env(safe-area-inset-bottom))] supports-[padding:max(0px)]:right-[max(1.25rem,env(safe-area-inset-right))]"
+      className="fixed bottom-20 right-3 z-[45] flex flex-col items-end gap-3 max-xl:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] xl:bottom-5 xl:right-5 xl:z-[80]"
     >
       {panelOpen ? (
         <div
@@ -159,9 +165,13 @@ export function CookieConsentBanner() {
         </div>
       ) : null}
 
+      {fabVisible || needsChoice ? (
       <button
         type="button"
-        onClick={() => setPanelOpen((open) => !open)}
+        onClick={() => {
+          setFabVisible(true);
+          setPanelOpen((open) => !open);
+        }}
         className={cn(
           'group relative flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-sidebar text-white shadow-elevated transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
           needsChoice && 'ring-2 ring-gold/60 ring-offset-2 ring-offset-background',
@@ -177,6 +187,7 @@ export function CookieConsentBanner() {
           </span>
         ) : null}
       </button>
+      ) : null}
     </div>
   );
 }

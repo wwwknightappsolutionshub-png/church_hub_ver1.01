@@ -3,6 +3,7 @@ import { PrismaService } from '../../prisma/prisma.module';
 import { ModuleAccessService } from '../access/module-access.service';
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
 import { WorkforceAlertService } from './workforce-alert.service';
+import { WorkforceReportingAssignmentsService } from '../access/workforce-reporting-assignments.service';
 import { buildWorkforceCalendar, canOpenWorkforceThread, shouldEmailFirstUnread } from './workforce-phase3.util';
 
 type Directory = {
@@ -20,7 +21,21 @@ export class WorkforceConnectService {
     private readonly moduleAccess: ModuleAccessService,
     private readonly email: EmailAdapter,
     private readonly alerts: WorkforceAlertService,
+    private readonly reportingAssignments: WorkforceReportingAssignmentsService,
   ) {}
+
+  /** Departmental units this Elders Team leader may act on (reporting assignments). */
+  private async leaderReportingUnits(userId: string, churchId: string) {
+    const ctx = await this.moduleAccess.resolveContext(userId, churchId);
+    if (!ctx?.memberId) {
+      throw new ForbiddenException('Workforce calendar requires a linked member profile');
+    }
+    const oversight = await this.moduleAccess.resolveOversightUnitIds(ctx);
+    if (oversight.workforceLeaderUnitIds.length === 0) {
+      throw new ForbiddenException('The workforce calendar is limited to Elders Team leaders');
+    }
+    return this.reportingAssignments.assignedUnitsForMember(churchId, ctx.memberId);
+  }
 
   private pairIds(a: string, b: string): [string, string] {
     return a < b ? [a, b] : [b, a];
@@ -107,32 +122,39 @@ export class WorkforceConnectService {
   }
 
   async calendar(userId: string, churchId: string, month: string) {
-    const access = await this.access(userId, churchId);
-    if (!access.leader) throw new ForbiddenException('The workforce calendar is limited to Elders Team leaders');
     if (!/^\d{4}-\d{2}$/.test(month)) throw new BadRequestException('Choose a month');
+    const units = await this.leaderReportingUnits(userId, churchId);
+    const unitIds = units.map((unit) => unit.id);
     const [year, monthIndex] = month.split('-').map(Number);
     const from = new Date(Date.UTC(year, monthIndex - 1, 1));
     const to = new Date(Date.UTC(year, monthIndex, 1));
-    const [members, meetings, units] = await Promise.all([
-      this.prisma.member.findMany({
-        where: { churchId, deletedAt: null },
-        select: {
-          firstName: true,
-          lastName: true,
-          dateOfBirth: true,
-          specialOccasion: true,
-          specialOccasionDate: true,
-        },
-      }),
-      this.prisma.serviceUnitMeeting.findMany({
-        where: { churchId, startsAt: { gte: from, lt: to } },
-        select: { title: true, startsAt: true, serviceUnit: { select: { name: true } } },
-      }),
-      this.prisma.serviceUnit.findMany({
-        where: { churchId, isActive: true },
-        select: { id: true, name: true },
-        orderBy: { name: 'asc' },
-      }),
+    const [members, meetings] = await Promise.all([
+      unitIds.length === 0
+        ? Promise.resolve([])
+        : this.prisma.member.findMany({
+            where: {
+              churchId,
+              deletedAt: null,
+              serviceUnitMemberships: { some: { serviceUnitId: { in: unitIds } } },
+            },
+            select: {
+              firstName: true,
+              lastName: true,
+              dateOfBirth: true,
+              specialOccasion: true,
+              specialOccasionDate: true,
+            },
+          }),
+      unitIds.length === 0
+        ? Promise.resolve([])
+        : this.prisma.serviceUnitMeeting.findMany({
+            where: {
+              churchId,
+              serviceUnitId: { in: unitIds },
+              startsAt: { gte: from, lt: to },
+            },
+            select: { title: true, startsAt: true, serviceUnit: { select: { name: true } } },
+          }),
     ]);
     return {
       units,
@@ -153,13 +175,9 @@ export class WorkforceConnectService {
     churchId: string,
     input: { serviceUnitId: string; title: string; startsAt: string; location?: string },
   ) {
-    const access = await this.access(userId, churchId);
-    if (!access.leader) throw new ForbiddenException('Only Elders Team leaders can add a unit meeting');
-    const unit = await this.prisma.serviceUnit.findFirst({
-      where: { id: input.serviceUnitId, churchId, isActive: true },
-      select: { id: true, name: true },
-    });
-    if (!unit) throw new NotFoundException('Service unit not found');
+    const allowedUnits = await this.leaderReportingUnits(userId, churchId);
+    const unit = allowedUnits.find((row) => row.id === input.serviceUnitId);
+    if (!unit) throw new NotFoundException('Service unit not found in your reporting scope');
     const startsAt = new Date(input.startsAt);
     const meeting = await this.prisma.serviceUnitMeeting.create({
       data: {

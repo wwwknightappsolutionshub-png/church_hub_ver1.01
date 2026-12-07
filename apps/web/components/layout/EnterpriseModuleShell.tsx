@@ -115,6 +115,7 @@ export function EnterpriseTabNav({
   onChange,
   ariaLabel,
   actions,
+  singleRow,
 }: {
   tabs: Array<{ id: string; label: string }>;
   active: string;
@@ -122,6 +123,7 @@ export function EnterpriseTabNav({
   ariaLabel?: string;
   /** Right-side controls on the same row as the tabs (e.g. Export). */
   actions?: ReactNode;
+  singleRow?: boolean;
 }) {
   return (
     <nav
@@ -135,7 +137,9 @@ export function EnterpriseTabNav({
           onChange={onChange}
           ariaLabel={ariaLabel ?? 'Module sections'}
           actions={actions}
-          compactSelectBelow="sm"
+          compactSelectBelow={singleRow ? 'never' : 'sm'}
+          singleRow={singleRow}
+          size={singleRow ? 'sm' : 'md'}
         />
       </div>
     </nav>

@@ -1,6 +1,8 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Download, FileText } from 'lucide-react';
 import type { MembershipAnalyticsDashboardDto } from '@church-hub/shared-types';
@@ -85,14 +87,28 @@ function AnalyticsTabPanel({
 }
 
 export default function MembershipAnalyticsPage() {
-  const { userRoles, canManageMembers } = useModuleAccess();
+  const router = useRouter();
+  const { userRoles, canManageMembers, workforceLeaderUnitIds, workforceReportingUnitIds } =
+    useModuleAccess();
+  const canViewMembershipAnalytics =
+    isPastorRole(userRoles) || isChurchAdminRole(userRoles) || userRoles.includes('LEADER');
+  const hasWorkforceAccess =
+    (workforceLeaderUnitIds?.length ?? 0) > 0 || (workforceReportingUnitIds?.length ?? 0) > 0;
+
+  useEffect(() => {
+    if (!canViewMembershipAnalytics && hasWorkforceAccess) {
+      router.replace('/dashboard/workforce/analytics');
+    }
+  }, [canViewMembershipAnalytics, hasWorkforceAccess, router]);
   const canViewServiceUnitReporting = isPastorRole(userRoles) || isChurchAdminRole(userRoles);
   const canEditTargets = canManageMembers || isPastorRole(userRoles) || isChurchAdminRole(userRoles);
 
   const [draft, setDraft] = useState<AnalyticsUiFilters>(DEFAULT_ANALYTICS_FILTERS);
   const [applied, setApplied] = useState<AnalyticsUiFilters>(DEFAULT_ANALYTICS_FILTERS);
   const [activeTab, setActiveTab] = useState<AnalyticsTabId>('overview');
-  const { data, isLoading, isError, isFetching } = useMembershipAnalytics(applied);
+  const { data, isLoading, isError, isFetching } = useMembershipAnalytics(applied, {
+    enabled: canViewMembershipAnalytics,
+  });
   const dash = data as MembershipAnalyticsDashboardDto | undefined;
 
   const periodHint =
@@ -162,6 +178,7 @@ export default function MembershipAnalyticsPage() {
       activeTab={activeTab}
       onTabChange={(id) => setActiveTab(id as AnalyticsTabId)}
       tabAriaLabel="Analytics sections"
+      tabSingleRow
     >
       <div className="membership-hub-root space-y-5">
         <AnalyticsFiltersBar
@@ -179,7 +196,14 @@ export default function MembershipAnalyticsPage() {
         {isError && (
           <Card>
             <CardContent className="py-8 text-center text-sm text-muted-foreground">
-              Could not load analytics. Ensure you are signed in as church leadership.
+              {canViewMembershipAnalytics
+                ? 'Could not load analytics. Try again in a moment or adjust your filters.'
+                : 'Membership analytics is for church leadership.'}{' '}
+              {!canViewMembershipAnalytics && hasWorkforceAccess ? (
+                <Link href="/dashboard/workforce/analytics" className="font-medium text-primary underline-offset-2 hover:underline">
+                  Open workforce analytics
+                </Link>
+              ) : null}
             </CardContent>
           </Card>
         )}

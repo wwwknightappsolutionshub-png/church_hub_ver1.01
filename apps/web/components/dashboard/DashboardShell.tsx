@@ -7,6 +7,8 @@ import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import {
   MEMBER_NAV,
+  OPEN_MEMBER_NAV,
+  OUTREACH_NAV_ITEM,
   STAFF_LEADERSHIP_NAV,
   STAFF_COMMUNITY_NAV,
   UNIT_ADMIN_LEADERSHIP_NAV,
@@ -957,6 +959,17 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
   const pageTitle = getAppRouteTitle(pathname);
   const showMobileApp = !isPlatformOperator;
   const showMobilePageTitle = showMobileApp && pageTitle && !hasModulePageChrome(pathname);
+  const mobilePrimaryNav = useMemo(
+    () => (useStaffStyleNav ? [...staffNav, ...discipleshipNav] : memberNav).slice(0, 4),
+    [useStaffStyleNav, staffNav, discipleshipNav, memberNav],
+  );
+  const mobileOverflowHrefs = useMemo(() => {
+    const primary = new Set(mobilePrimaryNav.map((item) => item.href));
+    const pool = useStaffStyleNav
+      ? [...staffNav, ...discipleshipNav, ...staffCommunityNav, OUTREACH_NAV_ITEM, ...OPEN_MEMBER_NAV]
+      : memberNav;
+    return [...new Set(pool.map((item) => item.href))].filter((href) => !primary.has(href));
+  }, [mobilePrimaryNav, useStaffStyleNav, staffNav, discipleshipNav, staffCommunityNav, memberNav]);
   const homeHref = isPlatformOperator
     ? '/dashboard/platform'
     : isChurchStaff
@@ -1085,7 +1098,11 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
 
         {showMobileApp && (
           <>
-            <MobileTabBar onMoreOpen={() => setMoreOpen(true)} />
+            <MobileTabBar
+              onMoreOpen={() => setMoreOpen(true)}
+              primaryItems={mobilePrimaryNav}
+              overflowHrefs={mobileOverflowHrefs}
+            />
             <MobileMoreMenu
               open={moreOpen}
               onClose={() => setMoreOpen(false)}
@@ -1094,6 +1111,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
               staffNav={[...staffNav, ...discipleshipNav]}
               staffCommunityNav={staffCommunityNav}
               isChurchStaff={useStaffStyleNav}
+              primaryHrefs={mobilePrimaryNav.map((item) => item.href)}
               communityCollapsedByDefault
             />
           </>

@@ -10,6 +10,8 @@ import {
   Download,
   Loader2,
   Plus,
+  ChevronLeft,
+  ChevronRight,
   SlidersHorizontal,
   UserPlus,
 } from 'lucide-react';
@@ -174,6 +176,7 @@ function FollowUpPageContent() {
   const [archiveBusy, setArchiveBusy] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
   const filtersMenuRef = useRef<HTMLDivElement>(null);
+  const stageScrollRef = useRef<HTMLDivElement>(null);
   const filtersActive = Boolean(assigneeFilter || dateFrom || dateTo);
 
   useEffect(() => {
@@ -386,20 +389,20 @@ function FollowUpPageContent() {
           canCreate || canAddEstablishmentMember ? (
             <div className="flex flex-wrap gap-2">
               {canCreate ? (
-                <Button size="sm" onClick={() => setShowNew(true)}>
-                  <Plus className="mr-1.5 h-4 w-4" />
-                  New Contact
+                <Button size="sm" className="h-9 w-9 px-0" title="New Contact" aria-label="New Contact" onClick={() => setShowNew(true)}>
+                  <Plus className="h-4 w-4" />
                 </Button>
               ) : null}
               {canAddEstablishmentMember ? (
                 <Button
                   size="sm"
                   variant="secondary"
-                  className="border-white/30 bg-white/15 text-white hover:bg-white/25"
+                  className="h-9 w-9 border-white/30 bg-white/15 px-0 text-white hover:bg-white/25"
+                  title="Add unit member"
+                  aria-label="Add unit member"
                   onClick={() => setShowAddUnitMember(true)}
                 >
-                  <UserPlus className="mr-1.5 h-4 w-4" />
-                  Add unit member
+                  <UserPlus className="h-4 w-4" />
                 </Button>
               ) : null}
             </div>
@@ -410,9 +413,10 @@ function FollowUpPageContent() {
       {isManager ? (
       <EnterpriseTabNav
         ariaLabel="Establishment views"
+        singleRow
         tabs={[
-          { id: 'pipeline', label: 'Membership Pipeline' },
-          { id: 'table', label: 'Contact Directory' },
+          { id: 'pipeline', label: 'Pipeline' },
+          { id: 'table', label: 'Directory' },
           ...(isVolunteerLeader
             ? []
             : [{ id: 'calendar', label: 'Calendar' }]),
@@ -618,8 +622,18 @@ function FollowUpPageContent() {
         {!isLoading && !isError && isManager ? (
           <>
         {view !== 'calendar' && view !== 'archived' && (
+        <div className="mb-6 flex w-full items-center gap-1 rounded-xl border border-dashed border-border bg-muted/20 p-1.5">
+          <button
+            type="button"
+            className="shrink-0 rounded-md border bg-background p-2"
+            aria-label="Scroll stages back"
+            onClick={() => stageScrollRef.current?.scrollBy({ left: -120, behavior: 'smooth' })}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
         <div
-          className="mb-6 flex w-full flex-wrap gap-1.5 rounded-xl border border-dashed border-border bg-muted/20 p-2.5 sm:flex-nowrap"
+          ref={stageScrollRef}
+          className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto overscroll-x-contain"
           data-testid="pipeline-stage-filters"
           data-pipeline-source={pipeline?.source ?? 'static'}
         >
@@ -633,7 +647,7 @@ function FollowUpPageContent() {
                 type="button"
                 onClick={() => setStageFilter(stage)}
                 className={cn(
-                  'inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-center text-xs font-semibold transition',
+                  'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-2 text-center text-xs font-semibold transition',
                   stageFilterTabClass(pipeline, stage),
                   active && stageFilterTabActiveClass(pipeline, stage),
                 )}
@@ -641,12 +655,21 @@ function FollowUpPageContent() {
                 title={`Show: ${label}`}
                 data-stage={stage}
               >
-                <span className="truncate">
+                <span>
                   {label}: {n}
                 </span>
               </button>
             );
           })}
+        </div>
+          <button
+            type="button"
+            className="shrink-0 rounded-md border bg-background p-2"
+            aria-label="Scroll stages forward"
+            onClick={() => stageScrollRef.current?.scrollBy({ left: 120, behavior: 'smooth' })}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
         </div>
         )}
 

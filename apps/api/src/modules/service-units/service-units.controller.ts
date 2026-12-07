@@ -49,8 +49,13 @@ export class ServiceUnitsController {
 
   @Get('switcher')
   @ApiOperation({ summary: 'Minimal active units for dashboard unit switcher (id and name only)' })
-  listSwitcher(@ChurchId() churchId: string) {
-    return this.serviceUnits.listSwitcherUnits(churchId);
+  async listSwitcher(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    const ctx = await this.moduleAccess.resolveContext(user.userId, churchId);
+    if (!ctx || !this.moduleAccess.canAccessServiceUnitHub(ctx)) {
+      throw new ForbiddenException('Service unit switcher is not available for this account');
+    }
+    const allowedUnitIds = await this.moduleAccess.resolveDashboardSwitcherUnitIds(ctx);
+    return this.serviceUnits.listSwitcherUnits(churchId, { allowedUnitIds });
   }
 
   /** Static segment before :id — avoids GET service-units/departments matching :id. */

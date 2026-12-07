@@ -9,6 +9,8 @@ import {
   MEMBER_COMMUNITY_NAV,
   MEMBER_WORK_NAV,
   MOBILE_TAB_HREFS,
+  OPEN_MEMBER_NAV,
+  OUTREACH_NAV_ITEM,
   withOutreachNavItem,
   type DashboardNavItem,
 } from '@/lib/member-nav';
@@ -22,6 +24,7 @@ interface MobileMoreMenuProps {
   staffNav: DashboardNavItem[];
   staffCommunityNav: DashboardNavItem[];
   isChurchStaff: boolean;
+  primaryHrefs?: string[];
   /** When true, Community starts collapsed. Defaults to true. */
   communityCollapsedByDefault?: boolean;
 }
@@ -70,6 +73,7 @@ export function MobileMoreMenu({
   staffNav,
   staffCommunityNav,
   isChurchStaff,
+  primaryHrefs = [],
   communityCollapsedByDefault = true,
 }: MobileMoreMenuProps) {
   const pathname = usePathname();
@@ -94,6 +98,10 @@ export function MobileMoreMenu({
   );
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  const primary = new Set(primaryHrefs);
+  const legacyBarItems = [OUTREACH_NAV_ITEM, ...OPEN_MEMBER_NAV.filter((i) => MOBILE_TAB_HREFS.has(i.href))].filter(
+    (item) => !primary.has(item.href),
+  );
 
   return (
     <div className="fixed inset-0 z-[60] xl:hidden" role="dialog" aria-modal="true" aria-label="More modules">
@@ -116,6 +124,23 @@ export function MobileMoreMenu({
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 [-webkit-overflow-scrolling:touch] pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          {legacyBarItems.length > 0 ? (
+            <>
+              <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Community bar
+              </p>
+              <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
+                {legacyBarItems.map((item) => (
+                  <ModuleTile
+                    key={item.href}
+                    item={item}
+                    active={isActive(item.href)}
+                    onClose={onClose}
+                  />
+                ))}
+              </div>
+            </>
+          ) : null}
           {isChurchStaff && staffNav.length > 0 && (
             <>
               <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">

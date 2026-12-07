@@ -137,6 +137,7 @@ function FilterBar({
   onUnit,
   onExport,
   showUnit,
+  showActions = true,
 }: {
   from: string;
   to: string;
@@ -147,22 +148,23 @@ function FilterBar({
   onUnit: (value: string) => void;
   onExport: () => void;
   showUnit: boolean;
+  showActions?: boolean;
 }) {
   return (
-    <div className="mb-4 flex flex-wrap items-end gap-3 print:hidden">
-      <label className="text-sm">
-        <span className="mb-1 block text-muted-foreground">From</span>
-        <input className="rounded-md border bg-background px-3 py-2" type="date" value={from} onChange={(e) => onFrom(e.target.value)} />
+    <div className="mb-3 grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap sm:gap-3 print:hidden">
+      <label className="text-xs sm:text-sm">
+        <span className="mb-0.5 block text-muted-foreground">From</span>
+        <input className="w-full rounded-md border bg-background px-2 py-1.5 text-sm" type="date" value={from} onChange={(e) => onFrom(e.target.value)} />
       </label>
-      <label className="text-sm">
-        <span className="mb-1 block text-muted-foreground">To</span>
-        <input className="rounded-md border bg-background px-3 py-2" type="date" value={to} onChange={(e) => onTo(e.target.value)} />
+      <label className="text-xs sm:text-sm">
+        <span className="mb-0.5 block text-muted-foreground">To</span>
+        <input className="w-full rounded-md border bg-background px-2 py-1.5 text-sm" type="date" value={to} onChange={(e) => onTo(e.target.value)} />
       </label>
       {showUnit ? (
-        <label className="text-sm">
-          <span className="mb-1 block text-muted-foreground">Unit</span>
+        <label className="col-span-2 text-xs sm:col-span-1 sm:text-sm">
+          <span className="mb-0.5 block text-muted-foreground">Unit</span>
           <select
-            className="min-w-[10rem] rounded-md border bg-background px-3 py-2"
+            className="w-full min-w-0 rounded-md border bg-background px-2 py-1.5 text-sm sm:min-w-[10rem]"
             value={unitId}
             onChange={(e) => onUnit(e.target.value)}
           >
@@ -175,12 +177,16 @@ function FilterBar({
           </select>
         </label>
       ) : null}
-      <button type="button" className="rounded-md border px-3 py-2 text-sm" onClick={() => window.print()}>
-        Print
-      </button>
-      <button type="button" className="rounded-md border px-3 py-2 text-sm" onClick={onExport}>
-        Export CSV
-      </button>
+      {showActions ? (
+        <>
+          <button type="button" className="hidden rounded-md border px-3 py-2 text-sm sm:inline" onClick={() => window.print()}>
+            Print
+          </button>
+          <button type="button" className="col-span-2 rounded-md border px-2 py-1.5 text-xs sm:col-span-1 sm:px-3 sm:py-2 sm:text-sm" onClick={onExport}>
+            Export CSV
+          </button>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -215,7 +221,16 @@ function InsightsList({ insights }: { insights: WorkforceInsight[] }) {
   );
 }
 
-function DataTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
+function DataTable({
+  headers,
+  rows,
+  mobileStack,
+}: {
+  headers: string[];
+  rows: string[][];
+  /** Wide tables: card list below `sm`, table from `sm` up (print uses cards + table visibility as rendered). */
+  mobileStack?: boolean;
+}) {
   const [scrollTop, setScrollTop] = useState(0);
   const rowHeight = 44;
   const view = 480;
@@ -223,12 +238,90 @@ function DataTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
   const count = Math.ceil(view / rowHeight) + 6;
   const visible = rows.slice(start, start + count);
   const tail = Math.max(0, rows.length - (start + visible.length));
+
+  if (mobileStack) {
+    return (
+      <div className="w-full">
+        <div className="max-h-[32rem] space-y-3 overflow-y-auto sm:hidden">
+          {rows.length === 0 ? (
+            <p className="rounded-xl border px-3 py-6 text-sm text-muted-foreground">Nothing in this range.</p>
+          ) : (
+            rows.map((row, rowIndex) => (
+              <article key={rowIndex} className="rounded-xl border bg-card p-3 text-sm shadow-sm">
+                <p className="mb-2 font-semibold text-foreground">{row[0] || '—'}</p>
+                <dl className="space-y-2">
+                  {headers.map((header, cellIndex) =>
+                    cellIndex === 0 ? null : (
+                      <div key={header}>
+                        <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                          {header}
+                        </dt>
+                        <dd className="mt-0.5 whitespace-pre-wrap break-words text-foreground">{row[cellIndex] || '—'}</dd>
+                      </div>
+                    ),
+                  )}
+                </dl>
+              </article>
+            ))
+          )}
+        </div>
+        <div
+          className="hidden max-h-[32rem] w-full overflow-x-auto overflow-y-auto rounded-xl border sm:block"
+          onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+        >
+          <table className="w-full min-w-full text-left text-sm sm:min-w-[40rem]">
+            <thead className="sticky top-0 z-10 bg-muted/90">
+              <tr>
+                {headers.map((header) => (
+                  <th key={header} className="px-3 py-2 font-medium">
+                    {header}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 ? (
+                <tr>
+                  <td className="px-3 py-6 text-muted-foreground" colSpan={headers.length}>
+                    Nothing in this range.
+                  </td>
+                </tr>
+              ) : (
+                <>
+                  {start > 0 ? (
+                    <tr aria-hidden>
+                      <td colSpan={headers.length} style={{ height: start * rowHeight, padding: 0 }} />
+                    </tr>
+                  ) : null}
+                  {visible.map((row, index) => (
+                    <tr key={start + index} className="border-t">
+                      {row.map((cell, cellIndex) => (
+                        <td key={cellIndex} className="max-w-md truncate px-3 py-2 align-middle">
+                          {cell}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                  {tail > 0 ? (
+                    <tr aria-hidden>
+                      <td colSpan={headers.length} style={{ height: tail * rowHeight, padding: 0 }} />
+                    </tr>
+                  ) : null}
+                </>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
-      className="max-h-[32rem] overflow-auto rounded-xl border"
+      className="max-h-[32rem] w-full overflow-x-auto overflow-y-auto rounded-xl border"
       onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
     >
-      <table className="w-full min-w-[40rem] text-left text-sm">
+      <table className="w-full min-w-full text-left text-sm sm:min-w-[40rem]">
         <thead className="sticky top-0 z-10 bg-muted/90">
           <tr>
             {headers.map((header) => (
@@ -284,15 +377,25 @@ function UnassignedLeaderNotice({ show }: { show: boolean }) {
   );
 }
 
-function Status({ loading, error }: { loading: boolean; error: boolean }) {
+function Status({ loading, error, empty }: { loading: boolean; error: boolean; empty?: boolean }) {
   if (loading) return <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />;
+  if (empty) {
+    return (
+      <div className="rounded-lg border border-border bg-muted/30 px-4 py-4 text-sm" role="status">
+        <p className="font-medium text-foreground">No data for this range</p>
+        <p className="mt-1 text-muted-foreground">
+          Your workforce data may still be empty because no units have submitted the needed entries, or the date range
+          selected has no data. Double-check the range or contact your church admin.
+        </p>
+      </div>
+    );
+  }
   if (error) {
     return (
       <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-4 text-sm" role="alert">
         <p className="font-medium text-foreground">This report could not be loaded.</p>
         <p className="mt-1 text-muted-foreground">
-          Check your connection or sign in as church admin or pastor. Workforce data may still be empty if no units have
-          reports in this date range.
+          Try again shortly. If this keeps happening, contact your church admin.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="secondary" asChild>
@@ -406,8 +509,12 @@ export function WorkforceReports({
           showUnit
           onExport={() => downloadCsv('sunday-attendance.csv', ['Unit', 'Sunday', 'Present', 'Absent'], tableRows)}
         />
-        <Status loading={attendance.isLoading} error={Boolean(attendance.error)} />
-        {!attendance.isLoading && !attendance.error ? (
+        <Status
+          loading={attendance.isLoading}
+          error={Boolean(attendance.error)}
+          empty={!attendance.isLoading && !attendance.error && rows.length === 0}
+        />
+        {!attendance.isLoading && !attendance.error && rows.length > 0 ? (
           <>
             <UnassignedLeaderNotice show={leaderUnassigned} />
             {narrowView === 'detail' ? (
@@ -553,8 +660,12 @@ export function WorkforceReports({
           showUnit
           onExport={() => downloadCsv('meeting-reports.csv', ['Unit', 'Week', 'Sent', 'Report'], rows)}
         />
-        <Status loading={reports.isLoading} error={Boolean(reports.error)} />
-        {!reports.isLoading && !reports.error ? (
+        <Status
+          loading={reports.isLoading}
+          error={Boolean(reports.error)}
+          empty={!reports.isLoading && !reports.error && reportRows.length === 0}
+        />
+        {!reports.isLoading && !reports.error && reportRows.length > 0 ? (
           <>
             <UnassignedLeaderNotice show={leaderUnassigned} />
             <AnalyticsPanel title="Reports by unit" subtitle="Count in selected range" accent="gold">
@@ -575,7 +686,7 @@ export function WorkforceReports({
               </div>
             </AnalyticsPanel>
             <div className="mt-6">
-              <DataTable headers={['Unit', 'Week', 'Sent', 'Report']} rows={rows} />
+              <DataTable mobileStack headers={['Unit', 'Week', 'Sent', 'Report']} rows={rows} />
             </div>
           </>
         ) : null}
@@ -632,7 +743,19 @@ export function WorkforceReports({
             ])
           }
         />
-        <Status loading={analytics.isLoading} error={Boolean(analytics.error)} />
+        <Status
+          loading={analytics.isLoading}
+          error={Boolean(analytics.error)}
+          empty={
+            !analytics.isLoading &&
+            !analytics.error &&
+            Boolean(data) &&
+            sunday.length === 0 &&
+            monthly.length === 0 &&
+            growth.length === 0 &&
+            trendChart.length === 0
+          }
+        />
         {data && narrowView === 'unit-growth' ? (
           <>
             <AnalyticsPanel title="Unit growth (joined)" accent="primary">
@@ -813,21 +936,13 @@ export function WorkforceReports({
   return (
     <div id="workforce-print">
       <style>{printStyle}</style>
-      <div className="mb-4 flex gap-3 print:hidden">
-        <button type="button" className="rounded-md border px-3 py-2 text-sm" onClick={() => window.print()}>
-          Print
-        </button>
-        <button
-          type="button"
-          className="rounded-md border px-3 py-2 text-sm"
-          onClick={() => downloadCsv('message-templates.csv', ['Name', 'Channel', 'Subject', 'Body'], rows)}
-        >
-          Export
-        </button>
-      </div>
-      <Status loading={templates.isLoading} error={Boolean(templates.error)} />
-      {!templates.isLoading && !templates.error ? (
-        <DataTable headers={['Name', 'Channel', 'Subject', 'Body']} rows={rows} />
+      <Status
+        loading={templates.isLoading}
+        error={Boolean(templates.error)}
+        empty={!templates.isLoading && !templates.error && rows.length === 0}
+      />
+      {!templates.isLoading && !templates.error && rows.length > 0 ? (
+        <DataTable mobileStack headers={['Name', 'Channel', 'Subject', 'Body']} rows={rows} />
       ) : null}
     </div>
   );

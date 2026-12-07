@@ -8,11 +8,15 @@ import {
   type AnalyticsUiFilters,
 } from '@/lib/membership-analytics-filters';
 
-export function useMembershipAnalytics(filters: AnalyticsUiFilters) {
+export function useMembershipAnalytics(
+  filters: AnalyticsUiFilters,
+  options?: { enabled?: boolean },
+) {
   const qs = analyticsFiltersToQuery(filters);
   return useApiQuery<MembershipAnalyticsDashboardDto>(
     analyticsFiltersCacheKey(filters),
     `/membership/analytics?${qs}`,
+    { enabled: options?.enabled ?? true },
   );
 }
 

@@ -37,6 +37,8 @@ type SectionTabNavProps = {
   compactSelectBelow?: 'never' | 'sm' | 'md' | 'lg';
   selectId?: string;
   selectTestId?: string;
+  /** Keep tabs on one scrollable row (mobile-friendly). */
+  singleRow?: boolean;
 };
 
 function itemLabel(item: SectionTabItem, compact: boolean) {
@@ -48,7 +50,7 @@ function chipClass(active: boolean, size: 'sm' | 'md', disabled?: boolean) {
   return cn(
     'inline-flex max-w-full items-center justify-center gap-1.5 rounded-md font-medium transition',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-    size === 'sm' ? 'min-h-8 px-2.5 py-1.5 text-xs' : 'min-h-9 px-3 py-2 text-sm',
+    size === 'sm' ? 'min-h-8 px-2 py-1.5 text-[10px] sm:text-xs' : 'min-h-9 px-3 py-2 text-sm',
     disabled && 'pointer-events-none opacity-50',
     active
       ? 'bg-foreground text-background shadow-sm'
@@ -71,9 +73,10 @@ export function SectionTabNav({
   compactSelectBelow = 'sm',
   selectId = 'section-tab-nav-select',
   selectTestId,
+  singleRow = false,
 }: SectionTabNavProps) {
   const router = useRouter();
-  const dense = items.length > 5;
+  const dense = !singleRow && items.length > 5;
   const selectBreakpoint =
     compactSelectBelow !== 'never' && dense ? compactSelectBelow : null;
 
@@ -126,7 +129,10 @@ export function SectionTabNav({
         )}
       >
         <nav
-          className="flex min-w-0 flex-1 flex-wrap gap-1.5"
+          className={cn(
+            'flex min-w-0 flex-1 gap-1.5',
+            singleRow ? 'flex-nowrap overflow-x-auto overscroll-x-contain' : 'flex-wrap',
+          )}
           role="tablist"
           aria-label={ariaLabel}
         >

@@ -68,14 +68,14 @@ export function WorkforceCalendar() {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-end gap-3">
+      <div className="mb-4 grid grid-cols-1 gap-2 max-sm:[&_input]:w-full max-sm:[&_select]:w-full sm:grid-cols-2 sm:items-end lg:flex lg:flex-wrap lg:gap-3">
         <label className="text-sm">
           <span className="mb-1 block text-muted-foreground">Month</span>
-          <input className="rounded-md border bg-background px-3 py-2" type="month" value={month} onChange={(event) => setMonth(event.target.value)} />
+          <input className="w-full rounded-md border bg-background px-3 py-2 text-sm" type="month" value={month} onChange={(event) => setMonth(event.target.value)} />
         </label>
         <label className="text-sm">
           <span className="mb-1 block text-muted-foreground">Unit</span>
-          <select className="rounded-md border bg-background px-3 py-2" value={unitId} onChange={(event) => setUnitId(event.target.value)}>
+          <select className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={unitId} onChange={(event) => setUnitId(event.target.value)}>
             <option value="">Select a unit</option>
             {(calendar.data?.units ?? []).map((unit) => (
               <option key={unit.id} value={unit.id}>
@@ -84,22 +84,22 @@ export function WorkforceCalendar() {
             ))}
           </select>
         </label>
-        <label className="text-sm">
+        <label className="text-sm sm:col-span-2 lg:col-span-1">
           <span className="mb-1 block text-muted-foreground">Meeting</span>
-          <input className="rounded-md border bg-background px-3 py-2" value={title} maxLength={120} onChange={(event) => setTitle(event.target.value)} />
+          <input className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={title} maxLength={120} onChange={(event) => setTitle(event.target.value)} />
         </label>
         <label className="text-sm">
           <span className="mb-1 block text-muted-foreground">Starts</span>
-          <input className="rounded-md border bg-background px-3 py-2" type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
+          <input className="w-full rounded-md border bg-background px-3 py-2 text-sm" type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} />
         </label>
-        <Button type="button" disabled={saving} onClick={addMeeting}>
+        <Button type="button" className="w-full sm:col-span-2 sm:w-auto lg:col-span-1" disabled={saving} onClick={addMeeting}>
           Add meeting
         </Button>
       </div>
       <p className="mb-3 text-sm text-muted-foreground">Birthdays are green. Meetings and special occasions are orange.</p>
       {calendar.isLoading ? <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /> : null}
       {calendar.error ? <p className="text-sm text-destructive">The calendar could not be loaded.</p> : null}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+      <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 sm:gap-2 lg:grid-cols-7">
         {(calendar.data?.days ?? []).map((day) => (
           <button
             key={day.date}

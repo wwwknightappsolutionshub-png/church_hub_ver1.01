@@ -3,26 +3,29 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { LayoutGrid } from 'lucide-react';
-import { MEMBER_NAV, MOBILE_TAB_HREFS, OPEN_MEMBER_NAV, OUTREACH_NAV_ITEM } from '@/lib/member-nav';
+import type { DashboardNavItem } from '@/lib/member-nav';
 import { cn } from '@/lib/utils';
 
 interface MobileTabBarProps {
   onMoreOpen: () => void;
+  primaryItems: DashboardNavItem[];
+  overflowHrefs: string[];
 }
 
-export function MobileTabBar({ onMoreOpen }: MobileTabBarProps) {
+export function MobileTabBar({ onMoreOpen, primaryItems, overflowHrefs }: MobileTabBarProps) {
   const pathname = usePathname();
+  const tabItems = primaryItems.slice(0, 4);
+  const primaryHrefs = new Set(tabItems.map((item) => item.href));
+  const overflowSet = new Set(overflowHrefs);
 
-  const tabItems = [
-    OUTREACH_NAV_ITEM,
-    ...OPEN_MEMBER_NAV.filter((item) => MOBILE_TAB_HREFS.has(item.href)),
-  ];
-
-  const moreActive = MEMBER_NAV.some(
-    (item) =>
-      !MOBILE_TAB_HREFS.has(item.href) &&
-      (pathname === item.href || pathname.startsWith(`${item.href}/`)),
-  );
+  const moreActive =
+    overflowHrefs.some(
+      (href) => pathname === href || pathname.startsWith(`${href}/`),
+    ) ||
+    [...overflowSet].some(
+      (href) =>
+        !primaryHrefs.has(href) && (pathname === href || pathname.startsWith(`${href}/`)),
+    );
 
   return (
     <nav
@@ -35,7 +38,9 @@ export function MobileTabBar({ onMoreOpen }: MobileTabBarProps) {
           const active =
             pathname === item.href || pathname.startsWith(`${item.href}/`);
           const short =
-            item.label === 'Kingdom Konnect' ? 'Konnect' : item.label.split(' ')[0];
+            item.label.length > 10
+              ? item.label.split(' ')[0]
+              : item.label;
           return (
             <Link
               key={item.href}

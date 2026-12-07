@@ -463,6 +463,24 @@ export class ModuleAccessService {
    * Cell Minister / Assistant / Secretary only (not Admin/Pastor).
    * Used for post-login landing on the branch workspace.
    */
+  /**
+   * Units the user may see in the dashboard unit switcher (matches web `volunteerSwitchableUnitIds`).
+   * Church staff: null (= all active tenant units). Volunteers: explicit id list (may be empty).
+   */
+  async resolveDashboardSwitcherUnitIds(ctx: UserMemberContext): Promise<string[] | null> {
+    if (this.isChurchStaff(ctx)) return null;
+    const oversight = await this.resolveOversightUnitIds(ctx);
+    return [
+      ...new Set([
+        ...ctx.unitAdminUnitIds,
+        ...ctx.unitDeputyUnitIds,
+        ...oversight.workforceLeaderUnitIds,
+        ...ctx.establishmentLeaderUnitIds,
+        ...oversight.otherServiceUnitIds,
+      ]),
+    ];
+  }
+
   async resolveOversightUnitIds(ctx: Pick<UserMemberContext, 'churchId' | 'memberId'>): Promise<{
     workforceLeaderUnitIds: string[];
     otherServiceUnitIds: string[];

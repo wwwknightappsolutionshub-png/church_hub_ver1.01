@@ -145,12 +145,21 @@ export class ServiceUnitsService {
   }
 
   /** Id + name only — for unit switcher UI (no leader roster or counts). */
-  async listSwitcherUnits(churchId: string) {
+  async listSwitcherUnits(
+    churchId: string,
+    scope?: { allowedUnitIds: string[] | null },
+  ) {
     await this.renameWorkforceUnit(churchId);
     await this.hideRetiredHubUnits(churchId);
     await this.ensureCatalogUnits(churchId);
+    const allowed = scope?.allowedUnitIds;
+    if (allowed && allowed.length === 0) return [];
     return this.prisma.serviceUnit.findMany({
-      where: { churchId, isActive: true },
+      where: {
+        churchId,
+        isActive: true,
+        ...(allowed ? { id: { in: allowed } } : {}),
+      },
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     });
