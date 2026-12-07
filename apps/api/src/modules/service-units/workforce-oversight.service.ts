@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.module';
-import { ModuleAccessService } from '../access/module-access.service';
+import { ModuleAccessService, type UserMemberContext } from '../access/module-access.service';
 import { FollowUpService } from '../follow-up/follow-up.service';
 import { PipelineResolveService } from '../follow-up/pipeline-resolve.service';
 import {
@@ -26,17 +26,21 @@ export class WorkforceOversightService {
     private readonly reportingAssignments: WorkforceReportingAssignmentsService,
   ) {}
 
-  async assertLeader(userId: string, churchId: string) {
+  async assertLeader(
+    userId: string,
+    churchId: string,
+  ): Promise<UserMemberContext & { memberId: string }> {
     const ctx = await this.moduleAccess.resolveContext(userId, churchId);
     if (!ctx) throw new ForbiddenException('Workforce oversight is limited to Elders Team leaders');
     const oversight = await this.moduleAccess.resolveOversightUnitIds(ctx);
     if (oversight.workforceLeaderUnitIds.length === 0) {
       throw new ForbiddenException('Workforce oversight is limited to Elders Team leaders');
     }
-    if (!ctx.memberId) {
+    const memberId = ctx.memberId;
+    if (!memberId) {
       throw new BadRequestException('Workforce oversight requires a linked member profile');
     }
-    return ctx;
+    return { ...ctx, memberId };
   }
 
   private async membersForOverview(

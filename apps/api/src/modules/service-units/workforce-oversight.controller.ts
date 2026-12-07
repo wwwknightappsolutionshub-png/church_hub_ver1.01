@@ -60,7 +60,7 @@ export class WorkforceOversightController {
   @Get('overview')
   async overview(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
     const ctx = await this.oversight.assertLeader(user.userId, churchId);
-    return this.oversight.overview(churchId, ctx.memberId ?? undefined);
+    return this.oversight.overview(churchId, ctx.memberId);
   }
 
   @Get('reporting-scope')
