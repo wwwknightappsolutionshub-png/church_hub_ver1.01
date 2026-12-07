@@ -27,7 +27,8 @@ model Church {
   updatedAt DateTime @updatedAt
 
   users              User[]
-  moduleAccessGrants ModuleAccessGrant[]
+  moduleAccessGrants              ModuleAccessGrant[]
+  workforceReportingAssignments   WorkforceReportingAssignment[]
   members            Member[]
   families           Family[]
   followUps          FollowUp[]
@@ -495,6 +496,7 @@ model User {
   backupRequestsRequested        BackupRequest[]          @relation("BackupRequestRequester")
   backupRequestsReviewed         BackupRequest[]          @relation("BackupRequestReviewer")
   backupSchedulesUpdated         BackupSchedule[]         @relation("BackupScheduleUpdater")
+  workforceReportingAssignments  WorkforceReportingAssignment[]
 
   @@unique([churchId, email])
   @@map("users")
@@ -1221,6 +1223,7 @@ model Member {
   wisdom365KidsLicenseAssignments Wisdom365LicenseAssignment[] @relation("Wisdom365KidsChildMember")
   cellBranchMembership           CellBranchMember?
   cellPrayerRequests             CellPrayerRequest[]
+  workforceReportingAssignments  WorkforceReportingAssignment[]
 
   @@index([churchId, status])
   @@index([churchId, lastName, firstName])
@@ -2487,6 +2490,7 @@ model ServiceUnit {
   deptFollowUpLogs    DeptFollowUpLog[]
   deptUnitFeedbacks   DeptUnitFeedback[]
   rtpRequests         RtpRequest[]
+  workforceReportingAssignments WorkforceReportingAssignment[]
 
   @@index([churchId, isActive])
   @@index([churchId, departmentCode])
@@ -6692,4 +6696,23 @@ model ModuleAccessGrant {
   @@unique([churchId, subjectType, subjectKey, moduleKey])
   @@index([churchId])
   @@map("module_access_grants")
+}
+
+model WorkforceReportingAssignment {
+  id               String   @id @default(uuid())
+  churchId         String
+  memberId         String
+  serviceUnitId    String
+  assignedByUserId String
+  assignedAt       DateTime @default(now())
+
+  church      Church      @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  member      Member      @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  serviceUnit ServiceUnit @relation(fields: [serviceUnitId], references: [id], onDelete: Cascade)
+  assignedBy  User        @relation(fields: [assignedByUserId], references: [id], onDelete: Cascade)
+
+  @@unique([churchId, memberId, serviceUnitId])
+  @@index([churchId])
+  @@index([churchId, memberId])
+  @@map("workforce_reporting_assignments")
 }

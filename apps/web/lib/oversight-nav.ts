@@ -14,7 +14,7 @@ const HUB_ITEM: DashboardNavItem = {
 export const WORKFORCE_PAGE_COPY = {
   overview: {
     title: 'Overview',
-    description: 'Membership growth, gender, age, calendar, and upcoming events.',
+    description: 'Membership growth, gender, age bands, and the monthly meeting calendar.',
   },
   calendar: {
     title: 'Calendar',
@@ -23,15 +23,15 @@ export const WORKFORCE_PAGE_COPY = {
   analytics: {
     title: 'Analytics',
     description:
-      'Sunday attendance by unit, monthly meeting reports, unit growth, and church growth by membership stage.',
+      'Charts, filters, and insights for assigned units: Sunday attendance, meeting reports, unit growth, and pipeline stages.',
   },
   attendance: {
     title: 'Units Attendance Report',
-    description: 'Sunday attendance submitted from every service unit roll call.',
+    description: 'Charts and filters for Sunday roll call on your assigned units, with CSV export.',
   },
   'meeting-reports': {
     title: 'Unit Meeting Reports',
-    description: 'Reports submitted by service unit leaders from the Service Unit Hub.',
+    description: 'Weekly unit reports with trends, filters, and export for your assigned units.',
   },
   'message-templates': {
     title: 'Message Templates',

@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { WorkforceOversightService } from './workforce-oversight.service';
 
 describe('WorkforceOversightService tenant gate', () => {
@@ -10,12 +10,20 @@ describe('WorkforceOversightService tenant gate', () => {
     resolveContext: jest.fn(),
     resolveOversightUnitIds: jest.fn(),
   };
+  const reportingAssignments = { assignedUnitsForMember: jest.fn().mockResolvedValue([]) };
   const service = new WorkforceOversightService(
     prisma as never,
     moduleAccess as never,
     { listTemplates: jest.fn() } as never,
     { resolveForChurch: jest.fn() } as never,
+    reportingAssignments as never,
   );
+
+  it('rejects workforce leaders without a linked member profile', async () => {
+    moduleAccess.resolveContext.mockResolvedValue({ churchId: 'church-a', memberId: null });
+    moduleAccess.resolveOversightUnitIds.mockResolvedValue({ workforceLeaderUnitIds: ['elders'] });
+    await expect(service.assertLeader('user-a', 'church-a')).rejects.toBeInstanceOf(BadRequestException);
+  });
 
   it('rejects a member who does not lead Elders Team', async () => {
     moduleAccess.resolveContext.mockResolvedValue({ churchId: 'church-a', memberId: 'member-a' });
@@ -25,6 +33,7 @@ describe('WorkforceOversightService tenant gate', () => {
   });
 
   it('reads attendance only for the caller church', async () => {
+    prisma.serviceUnit.findMany.mockResolvedValue([{ id: 'music', name: 'Music Ministry' }]);
     moduleAccess.resolveContext.mockResolvedValue({ churchId: 'church-a', memberId: 'member-a' });
     moduleAccess.resolveOversightUnitIds.mockResolvedValue({ workforceLeaderUnitIds: ['elders'] });
     await service.assertLeader('user-a', 'church-a');

@@ -103,10 +103,22 @@ export function WorkforceSection({ section }: { section: WorkforceSection }) {
 }
 
 function WorkforceOverviewPanel() {
+  const { workforceReportingUnitIds, workforceLeaderUnitIds } = useModuleAccess();
   const overview = useApiQuery<LeadershipOverviewData>(['workforce-overview'], '/workforce/overview');
   if (overview.isLoading) return <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />;
   if (overview.error || !overview.data) return <p className="text-sm text-destructive">The overview could not be loaded.</p>;
-  return <LeadershipOverview data={overview.data} />;
+  const unassigned = workforceLeaderUnitIds.length > 0 && workforceReportingUnitIds.length === 0;
+  return (
+    <div className="space-y-4">
+      {unassigned ? (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
+          No service units are assigned for your reporting access yet. Ask your church admin or pastor to assign units under
+          Settings → Workforce reporting. The calendar shows meetings only for assigned units.
+        </p>
+      ) : null}
+      <LeadershipOverview data={overview.data} />
+    </div>
+  );
 }
 
 export function WsfSection({ section }: { section: WsfSection }) {

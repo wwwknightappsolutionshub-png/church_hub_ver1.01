@@ -7,7 +7,8 @@ describe('ModuleAccessService extensions', () => {
     youthGroupMember: { findFirst: jest.fn() },
     parentGuardianLink: { findFirst: jest.fn() },
   };
-  const service = new ModuleAccessService(prisma as never);
+  const workforceReportingAssignments = { reportingUnitIds: jest.fn().mockResolvedValue([]) };
+  const service = new ModuleAccessService(prisma as never, workforceReportingAssignments as never);
 
   const staffCtx: UserMemberContext = {
     userId: 'u1',

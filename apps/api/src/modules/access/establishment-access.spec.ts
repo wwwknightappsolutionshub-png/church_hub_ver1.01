@@ -30,7 +30,8 @@ describe('Establishment access matrix (Phase 2)', () => {
     cellLeadershipDeputy: { findMany: cellDeputyFindMany },
   };
 
-  const service = new ModuleAccessService(prisma as never);
+  const workforceReportingAssignments = { reportingUnitIds: jest.fn().mockResolvedValue([]) };
+  const service = new ModuleAccessService(prisma as never, workforceReportingAssignments as never);
 
   beforeEach(() => {
     jest.clearAllMocks();

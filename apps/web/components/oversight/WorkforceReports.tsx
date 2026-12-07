@@ -1,8 +1,22 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { AlertTriangle, Info, Loader2 } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
+import { useModuleAccess } from '@/lib/hooks/use-module-access';
+import { AnalyticsPanel } from '@/components/membership/AnalyticsPanel';
 
 type AttendanceRow = {
   serviceUnitId: string;
@@ -12,6 +26,12 @@ type AttendanceRow = {
   absent: number;
 };
 
+type AttendancePayload = {
+  units: Array<{ id: string; name: string }>;
+  rows: AttendanceRow[];
+  insights: WorkforceInsight[];
+};
+
 type ReportRow = {
   id: string;
   unitName: string;
@@ -19,6 +39,13 @@ type ReportRow = {
   body: string;
   emailedAt: string | null;
   createdAt: string;
+};
+
+type WorkforceInsight = {
+  id: string;
+  severity: 'info' | 'warning' | 'critical';
+  title: string;
+  detail: string;
 };
 
 type Analytics = {
@@ -35,6 +62,9 @@ type Analytics = {
     firstTimers: number;
     stages: Array<{ stage: string; label: string; count: number }>;
   };
+  units: Array<{ id: string; name: string }>;
+  attendanceTrend: Array<{ date: string; present: number; absent: number }>;
+  insights: WorkforceInsight[];
 };
 
 type TemplateRow = {
@@ -44,6 +74,11 @@ type TemplateRow = {
   subject: string | null;
   body: string;
 };
+
+const chartTick = { fontSize: 11, fontFamily: 'Montserrat', fill: '#64748b' };
+const gridStroke = '#e2e8f0';
+const presentFill = 'hsl(var(--primary))';
+const absentFill = 'hsl(var(--gold))';
 
 function isoDate(value: Date) {
   return value.toISOString().slice(0, 10);
@@ -71,18 +106,44 @@ function downloadCsv(filename: string, headers: string[], rows: Array<Array<stri
   URL.revokeObjectURL(url);
 }
 
-function RangeBar({
+function formatSundayLabel(dateKey: string) {
+  const d = new Date(`${dateKey}T12:00:00.000Z`);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function attendanceTrendFromRows(rows: AttendanceRow[]) {
+  const byDate = new Map<string, { present: number; absent: number }>();
+  for (const row of rows) {
+    const current = byDate.get(row.serviceDate) ?? { present: 0, absent: 0 };
+    current.present += row.present;
+    current.absent += row.absent;
+    byDate.set(row.serviceDate, current);
+  }
+  return [...byDate.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, totals]) => ({ date, label: formatSundayLabel(date), ...totals }));
+}
+
+function FilterBar({
   from,
   to,
+  unitId,
+  units,
   onFrom,
   onTo,
+  onUnit,
   onExport,
+  showUnit,
 }: {
   from: string;
   to: string;
+  unitId: string;
+  units: Array<{ id: string; name: string }>;
   onFrom: (value: string) => void;
   onTo: (value: string) => void;
+  onUnit: (value: string) => void;
   onExport: () => void;
+  showUnit: boolean;
 }) {
   return (
     <div className="mb-4 flex flex-wrap items-end gap-3 print:hidden">
@@ -94,12 +155,59 @@ function RangeBar({
         <span className="mb-1 block text-muted-foreground">To</span>
         <input className="rounded-md border bg-background px-3 py-2" type="date" value={to} onChange={(e) => onTo(e.target.value)} />
       </label>
+      {showUnit ? (
+        <label className="text-sm">
+          <span className="mb-1 block text-muted-foreground">Unit</span>
+          <select
+            className="min-w-[10rem] rounded-md border bg-background px-3 py-2"
+            value={unitId}
+            onChange={(e) => onUnit(e.target.value)}
+          >
+            <option value="">All units</option>
+            {units.map((unit) => (
+              <option key={unit.id} value={unit.id}>
+                {unit.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <button type="button" className="rounded-md border px-3 py-2 text-sm" onClick={() => window.print()}>
         Print
       </button>
       <button type="button" className="rounded-md border px-3 py-2 text-sm" onClick={onExport}>
-        Export
+        Export CSV
       </button>
+    </div>
+  );
+}
+
+function InsightsList({ insights }: { insights: WorkforceInsight[] }) {
+  if (insights.length === 0) return null;
+  return (
+    <div className="mb-6 space-y-2 print:hidden">
+      {insights.map((insight) => (
+        <div
+          key={insight.id}
+          className={`flex gap-3 rounded-lg border px-4 py-3 text-sm ${
+            insight.severity === 'critical'
+              ? 'border-red-200 bg-red-50 text-red-950 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-100'
+              : insight.severity === 'warning'
+                ? 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100'
+                : 'border-slate-200 bg-slate-50 text-slate-900 dark:border-slate-800 dark:bg-slate-900/40'
+          }`}
+        >
+          {insight.severity === 'info' ? (
+            <Info className="mt-0.5 h-4 w-4 shrink-0 opacity-70" />
+          ) : (
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 opacity-80" />
+          )}
+          <div>
+            <p className="font-medium">{insight.title}</p>
+            <p className="mt-0.5 text-muted-foreground">{insight.detail}</p>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -163,31 +271,68 @@ function DataTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
   );
 }
 
+function UnassignedLeaderNotice({ show }: { show: boolean }) {
+  if (!show) return null;
+  return (
+    <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
+      No service units are assigned for your reporting access yet. Ask your church admin or pastor to assign units under
+      Settings → Workforce reporting.
+    </div>
+  );
+}
+
 function Status({ loading, error }: { loading: boolean; error: boolean }) {
   if (loading) return <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />;
   if (error) return <p className="text-sm text-destructive">This report could not be loaded.</p>;
   return null;
 }
 
-export function WorkforceReports({ section }: { section: 'attendance' | 'meeting-reports' | 'analytics' | 'message-templates' }) {
+function KpiStrip({ items }: { items: Array<{ label: string; value: string }> }) {
+  return (
+    <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      {items.map((item) => (
+        <div key={item.label} className="rounded-lg border bg-card px-3 py-2 text-center shadow-sm">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{item.label}</p>
+          <p className="text-lg font-semibold tabular-nums">{item.value}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function WorkforceReports({
+  section,
+  apiPrefix = 'workforce',
+}: {
+  section: 'attendance' | 'meeting-reports' | 'analytics' | 'message-templates';
+  apiPrefix?: 'workforce' | 'admin';
+}) {
+  const apiBase = apiPrefix === 'admin' ? '/admin' : '/workforce';
+  const { workforceReportingUnitIds, workforceLeaderUnitIds } = useModuleAccess();
+  const leaderUnassigned =
+    apiPrefix === 'workforce' &&
+    workforceLeaderUnitIds.length > 0 &&
+    workforceReportingUnitIds.length === 0;
   const initial = useMemo(defaultRange, []);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
-  const query = `from=${from}&to=${to}`;
+  const [unitId, setUnitId] = useState('');
+  const unitQuery = unitId ? `&unitId=${encodeURIComponent(unitId)}` : '';
+  const query = `from=${from}&to=${to}${unitQuery}`;
 
-  const attendance = useApiQuery<AttendanceRow[]>(
-    ['workforce-attendance', from, to],
-    `/workforce/attendance?${query}`,
+  const attendance = useApiQuery<AttendancePayload>(
+    ['workforce-attendance', apiPrefix, from, to, unitId],
+    `${apiBase}/workforce-attendance?${query}`,
     { enabled: section === 'attendance' },
   );
-  const reports = useApiQuery<ReportRow[]>(
-    ['workforce-reports', from, to],
-    `/workforce/meeting-reports?${query}`,
+  const reports = useApiQuery<{ units: Array<{ id: string; name: string }>; rows: ReportRow[] }>(
+    ['workforce-reports', apiPrefix, from, to, unitId],
+    `${apiBase}/workforce-meeting-reports?${query}`,
     { enabled: section === 'meeting-reports' },
   );
   const analytics = useApiQuery<Analytics>(
-    ['workforce-analytics', from, to],
-    `/workforce/analytics?${query}`,
+    ['workforce-analytics', apiPrefix, from, to, unitId],
+    `${apiBase}/workforce-analytics?${query}`,
     { enabled: section === 'analytics' },
   );
   const templates = useApiQuery<TemplateRow[]>(
@@ -204,43 +349,133 @@ export function WorkforceReports({ section }: { section: 'attendance' | 'meeting
     }
   `;
 
+  const filterUnits = useMemo(() => {
+    if (section === 'attendance') return attendance.data?.units ?? [];
+    if (section === 'analytics') return analytics.data?.units ?? [];
+    if (section === 'meeting-reports') return reports.data?.units ?? [];
+    return [];
+  }, [section, attendance.data?.units, analytics.data?.units, reports.data?.units]);
+
   if (section === 'attendance') {
-    const rows = (attendance.data ?? []).map((row) => [row.unitName, row.serviceDate, String(row.present), String(row.absent)]);
+    const rows = attendance.data?.rows ?? [];
+    const tableRows = rows.map((row) => [row.unitName, row.serviceDate, String(row.present), String(row.absent)]);
+    const trend = attendanceTrendFromRows(rows);
+    const totalPresent = rows.reduce((sum, row) => sum + row.present, 0);
+    const totalAbsent = rows.reduce((sum, row) => sum + row.absent, 0);
+    const denom = totalPresent + totalAbsent;
+    const showInsights = attendance.data?.insights ?? [];
+
     return (
       <div id="workforce-print">
         <style>{printStyle}</style>
-        <RangeBar
+        <FilterBar
           from={from}
           to={to}
+          unitId={unitId}
+          units={filterUnits}
           onFrom={setFrom}
           onTo={setTo}
-          onExport={() => downloadCsv('sunday-attendance.csv', ['Unit', 'Sunday', 'Present', 'Absent'], rows)}
+          onUnit={setUnitId}
+          showUnit
+          onExport={() => downloadCsv('sunday-attendance.csv', ['Unit', 'Sunday', 'Present', 'Absent'], tableRows)}
         />
         <Status loading={attendance.isLoading} error={Boolean(attendance.error)} />
-        {!attendance.isLoading && !attendance.error ? <DataTable headers={['Unit', 'Sunday', 'Present', 'Absent']} rows={rows} /> : null}
+        {!attendance.isLoading && !attendance.error ? (
+          <>
+            <UnassignedLeaderNotice show={leaderUnassigned} />
+            <KpiStrip
+              items={[
+                { label: 'Present', value: totalPresent.toLocaleString() },
+                { label: 'Absent', value: totalAbsent.toLocaleString() },
+                { label: 'Attendance rate', value: denom ? `${Math.round((totalPresent / denom) * 100)}%` : '—' },
+              ]}
+            />
+            {Array.isArray(showInsights) && showInsights.length > 0 ? <InsightsList insights={showInsights} /> : null}
+            <AnalyticsPanel title="Sunday roll call trend" subtitle="Present vs absent by service date" accent="primary">
+              <div className="h-64 w-full">
+                {trend.length === 0 ? (
+                  <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No attendance in range.</p>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={trend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                      <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="label" tick={chartTick} axisLine={false} tickLine={false} />
+                      <YAxis tick={chartTick} axisLine={false} tickLine={false} width={32} />
+                      <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                      <Legend />
+                      <Line type="monotone" dataKey="present" name="Present" stroke={presentFill} strokeWidth={2} dot={{ r: 2 }} />
+                      <Line type="monotone" dataKey="absent" name="Absent" stroke={absentFill} strokeWidth={2} dot={{ r: 2 }} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+            </AnalyticsPanel>
+            <div className="mt-6">
+              <h2 className="mb-2 font-display text-lg">Detail</h2>
+              <DataTable headers={['Unit', 'Sunday', 'Present', 'Absent']} rows={tableRows} />
+            </div>
+          </>
+        ) : null}
       </div>
     );
   }
 
   if (section === 'meeting-reports') {
-    const rows = (reports.data ?? []).map((row) => [
+    const reportRows = reports.data?.rows ?? [];
+    const rows = reportRows.map((row) => [
       row.unitName,
       row.weekStart,
       row.emailedAt ? new Date(row.emailedAt).toLocaleString() : 'Saved',
       row.body,
     ]);
+    const byUnit = reportRows.reduce<Record<string, number>>((acc, row) => {
+      acc[row.unitName] = (acc[row.unitName] ?? 0) + 1;
+      return acc;
+    }, {});
+    const chart = Object.entries(byUnit).map(([name, count]) => ({
+      name: name.length > 12 ? `${name.slice(0, 10)}…` : name,
+      count,
+    }));
     return (
       <div id="workforce-print">
         <style>{printStyle}</style>
-        <RangeBar
+        <FilterBar
           from={from}
           to={to}
+          unitId={unitId}
+          units={filterUnits}
           onFrom={setFrom}
           onTo={setTo}
+          onUnit={setUnitId}
+          showUnit
           onExport={() => downloadCsv('meeting-reports.csv', ['Unit', 'Week', 'Sent', 'Report'], rows)}
         />
         <Status loading={reports.isLoading} error={Boolean(reports.error)} />
-        {!reports.isLoading && !reports.error ? <DataTable headers={['Unit', 'Week', 'Sent', 'Report']} rows={rows} /> : null}
+        {!reports.isLoading && !reports.error ? (
+          <>
+            <UnassignedLeaderNotice show={leaderUnassigned} />
+            <AnalyticsPanel title="Reports by unit" subtitle="Count in selected range" accent="gold">
+              <div className="h-48 w-full">
+                {chart.length === 0 ? (
+                  <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No reports in range.</p>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={chart}>
+                      <CartesianGrid stroke={gridStroke} vertical={false} />
+                      <XAxis dataKey="name" tick={chartTick} />
+                      <YAxis tick={chartTick} width={28} />
+                      <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                      <Bar dataKey="count" fill={presentFill} radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+            </AnalyticsPanel>
+            <div className="mt-6">
+              <DataTable headers={['Unit', 'Week', 'Sent', 'Report']} rows={rows} />
+            </div>
+          </>
+        ) : null}
       </div>
     );
   }
@@ -259,14 +494,32 @@ export function WorkforceReports({ section }: { section: 'attendance' | 'meeting
       ['First timers', String(data?.churchGrowth.firstTimers ?? 0)],
       ...(data?.churchGrowth.stages ?? []).map((row) => [row.label, String(row.count)]),
     ];
+    const trendChart = (data?.attendanceTrend ?? []).map((row) => ({
+      ...row,
+      label: formatSundayLabel(row.date),
+    }));
+    const unitBar = (data?.sundayAttendance ?? []).map((row) => ({
+      name: row.unitName.length > 12 ? `${row.unitName.slice(0, 10)}…` : row.unitName,
+      present: row.present,
+      absent: row.absent,
+    }));
+    const stageBar = (data?.churchGrowth.stages ?? []).map((row) => ({
+      name: row.label.length > 14 ? `${row.label.slice(0, 12)}…` : row.label,
+      count: row.count,
+    }));
+
     return (
       <div id="workforce-print" className="space-y-6">
         <style>{printStyle}</style>
-        <RangeBar
+        <FilterBar
           from={from}
           to={to}
+          unitId={unitId}
+          units={filterUnits}
           onFrom={setFrom}
           onTo={setTo}
+          onUnit={setUnitId}
+          showUnit
           onExport={() =>
             downloadCsv('workforce-analytics.csv', ['Section', 'Name', 'A', 'B', 'C'], [
               ...sunday.map((row) => ['Sunday attendance', ...row, '']),
@@ -279,6 +532,102 @@ export function WorkforceReports({ section }: { section: 'attendance' | 'meeting
         <Status loading={analytics.isLoading} error={Boolean(analytics.error)} />
         {data ? (
           <>
+            <UnassignedLeaderNotice show={leaderUnassigned} />
+            <InsightsList insights={data.insights ?? []} />
+            <div className="grid gap-4 lg:grid-cols-2">
+              <AnalyticsPanel title="Attendance over time" subtitle="Church Hub workforce reporting" accent="primary">
+                <div className="h-56 w-full">
+                  {trendChart.length === 0 ? (
+                    <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No Sundays in range.</p>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={trendChart} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+                        <CartesianGrid stroke={gridStroke} vertical={false} />
+                        <XAxis dataKey="label" tick={chartTick} axisLine={false} tickLine={false} />
+                        <YAxis tick={chartTick} axisLine={false} tickLine={false} width={28} />
+                        <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                        <Legend />
+                        <Bar dataKey="present" name="Present" fill={presentFill} radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="absent" name="Absent" fill={absentFill} radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
+              </AnalyticsPanel>
+              <AnalyticsPanel title="By unit (range total)" subtitle="Sunday roll call" accent="gold">
+                <div className="h-56 w-full">
+                  {unitBar.length === 0 ? (
+                    <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No unit data.</p>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={unitBar} layout="vertical" margin={{ top: 4, right: 12, left: 4, bottom: 0 }}>
+                        <CartesianGrid stroke={gridStroke} horizontal={false} />
+                        <XAxis type="number" tick={chartTick} axisLine={false} tickLine={false} />
+                        <YAxis type="category" dataKey="name" tick={chartTick} width={72} axisLine={false} tickLine={false} />
+                        <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                        <Bar dataKey="present" name="Present" fill={presentFill} radius={[0, 4, 4, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
+              </AnalyticsPanel>
+            </div>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <AnalyticsPanel title="Monthly meeting reports" accent="gold">
+                <div className="h-48 w-full">
+                  {(data?.monthlyReports ?? []).length === 0 ? (
+                    <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No monthly data.</p>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={(data?.monthlyReports ?? []).slice(0, 12).map((row) => ({
+                          label: `${row.month} · ${row.unitName.slice(0, 8)}`,
+                          sent: row.sent,
+                        }))}
+                      >
+                        <CartesianGrid stroke={gridStroke} vertical={false} />
+                        <XAxis dataKey="label" tick={chartTick} hide={((data?.monthlyReports ?? []).length ?? 0) > 6} />
+                        <YAxis tick={chartTick} width={28} />
+                        <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                        <Bar dataKey="sent" fill={absentFill} radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
+              </AnalyticsPanel>
+              <AnalyticsPanel title="Unit growth (joined)" accent="primary">
+                <div className="h-48 w-full">
+                  {(data?.unitGrowth ?? []).length === 0 ? (
+                    <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No growth data.</p>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={(data?.unitGrowth ?? []).map((row) => ({ name: row.unitName.slice(0, 10), joined: row.joined }))}>
+                        <CartesianGrid stroke={gridStroke} vertical={false} />
+                        <XAxis dataKey="name" tick={chartTick} />
+                        <YAxis tick={chartTick} width={28} />
+                        <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                        <Bar dataKey="joined" fill={presentFill} radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
+              </AnalyticsPanel>
+            </div>
+            {stageBar.length > 0 ? (
+              <AnalyticsPanel title="Follow-up pipeline (range)" accent="slate">
+                <div className="h-48 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={stageBar} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+                      <CartesianGrid stroke={gridStroke} vertical={false} />
+                      <XAxis dataKey="name" tick={chartTick} axisLine={false} tickLine={false} />
+                      <YAxis tick={chartTick} axisLine={false} tickLine={false} width={28} />
+                      <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                      <Bar dataKey="count" name="Count" fill={presentFill} radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </AnalyticsPanel>
+            ) : null}
             <section>
               <h2 className="mb-2 font-display text-lg">Sunday attendance</h2>
               <DataTable headers={['Unit', 'Present', 'Absent']} rows={sunday} />

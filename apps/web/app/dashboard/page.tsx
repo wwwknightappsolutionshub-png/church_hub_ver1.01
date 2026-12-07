@@ -12,6 +12,7 @@ import { DashboardChurchCalendar } from '@/components/dashboard/DashboardChurchC
 import { QuickActionsMenu } from '@/components/dashboard/QuickActionsMenu';
 import { StatCard } from '@/components/dashboard/StatCard';
 import { LeadershipOverview, type LeadershipOverviewData } from '@/components/oversight/LeadershipOverview';
+import { AdminWorkforceReporting } from '@/components/oversight/AdminWorkforceReporting';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { DashboardModuleShell } from '@/components/layout/DashboardModuleShell';
 import { DashboardPageSkeleton } from '@/components/dashboard/DashboardPageSkeleton';
@@ -140,6 +141,7 @@ export default function DashboardPage() {
     >
       <div className="space-y-6">
         {overview.data ? <LeadershipOverview data={overview.data} /> : null}
+        <AdminWorkforceReporting />
         {!metricsLoaded ? (
           <DashboardPageSkeleton cards={4} />
         ) : (

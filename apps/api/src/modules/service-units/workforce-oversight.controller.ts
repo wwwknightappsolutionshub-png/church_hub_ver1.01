@@ -32,10 +32,14 @@ export class WorkforceOversightController {
     @CurrentUser() user: AuthUser,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('unitId') unitId?: string,
   ) {
-    await this.oversight.assertLeader(user.userId, churchId);
+    const ctx = await this.oversight.assertLeader(user.userId, churchId);
     const dates = range(from, to);
-    return this.oversight.attendance(churchId, dates.from, dates.to);
+    const scope = await this.oversight.resolveReportingScope(churchId, { memberId: ctx.memberId, unitId });
+    const rows = await this.oversight.attendance(churchId, dates.from, dates.to, scope.unitIds);
+    const insights = await this.oversight.attendanceInsights(churchId, dates.from, dates.to, scope.unitIds);
+    return { units: scope.units, rows, insights };
   }
 
   @Get('meeting-reports')
@@ -44,16 +48,25 @@ export class WorkforceOversightController {
     @CurrentUser() user: AuthUser,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('unitId') unitId?: string,
   ) {
-    await this.oversight.assertLeader(user.userId, churchId);
+    const ctx = await this.oversight.assertLeader(user.userId, churchId);
     const dates = range(from, to);
-    return this.oversight.meetingReports(churchId, dates.from, dates.to);
+    const scope = await this.oversight.resolveReportingScope(churchId, { memberId: ctx.memberId, unitId });
+    const rows = await this.oversight.meetingReports(churchId, dates.from, dates.to, scope.unitIds);
+    return { units: scope.units, rows };
   }
 
   @Get('overview')
   async overview(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
-    await this.oversight.assertLeader(user.userId, churchId);
-    return this.oversight.overview(churchId);
+    const ctx = await this.oversight.assertLeader(user.userId, churchId);
+    return this.oversight.overview(churchId, ctx.memberId ?? undefined);
+  }
+
+  @Get('reporting-scope')
+  async reportingScope(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    const ctx = await this.oversight.assertLeader(user.userId, churchId);
+    return this.oversight.reportingScopeForLeader(churchId, ctx.memberId);
   }
 
   @Get('analytics')
@@ -62,10 +75,12 @@ export class WorkforceOversightController {
     @CurrentUser() user: AuthUser,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('unitId') unitId?: string,
   ) {
-    await this.oversight.assertLeader(user.userId, churchId);
+    const ctx = await this.oversight.assertLeader(user.userId, churchId);
     const dates = range(from, to);
-    return this.oversight.analytics(churchId, dates.from, dates.to);
+    const scope = await this.oversight.resolveReportingScope(churchId, { memberId: ctx.memberId, unitId });
+    return this.oversight.analytics(churchId, dates.from, dates.to, scope.unitIds);
   }
 
   @Get('message-templates')

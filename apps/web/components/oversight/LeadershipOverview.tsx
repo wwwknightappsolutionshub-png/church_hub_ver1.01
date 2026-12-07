@@ -1,5 +1,18 @@
 'use client';
 
+import {
+  CartesianGrid,
+  Cell,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+
 export type OverviewSlice = { label: string; pct: number };
 export type OverviewEvent = { title: string; when: string; place: string };
 export type LeadershipOverviewData = {
@@ -11,7 +24,9 @@ export type LeadershipOverviewData = {
   kpis?: Array<{ label: string; value: string }>;
 };
 
-const COLORS = ['#d6b08a', '#c4b7ae', '#b9a28a', '#8d847c', '#e7d3c3'];
+const chartTick = { fontSize: 11, fontFamily: 'Montserrat', fill: '#64748b' };
+const gridStroke = '#e2e8f0';
+const CHART_COLORS = ['hsl(var(--primary))', 'hsl(var(--gold))', '#94a3b8', '#cbd5e1', '#e2e8f0'];
 
 export function LeadershipOverview({ data }: { data: LeadershipOverviewData }) {
   return (
@@ -19,68 +34,98 @@ export function LeadershipOverview({ data }: { data: LeadershipOverviewData }) {
       {data.kpis?.length ? (
         <div className="grid gap-3 sm:grid-cols-3 lg:col-span-2">
           {data.kpis.map((item) => (
-            <article key={item.label} className="rounded-2xl border bg-card p-4">
+            <article
+              key={item.label}
+              className="rounded-xl border border-slate-200/80 bg-card p-4 shadow-sm dark:border-slate-800"
+            >
               <p className="text-sm text-muted-foreground">{item.label}</p>
-              <p className="mt-1 font-display text-2xl">{item.value}</p>
+              <p className="mt-1 font-display text-2xl tabular-nums text-foreground">{item.value}</p>
             </article>
           ))}
         </div>
       ) : null}
       <GrowthCard total={data.totalMembers} points={data.growth} />
       <div className="grid gap-4">
-        <Donut title="Gender" slices={data.gender} />
-        <Donut title="Age" slices={data.age} />
+        <SliceChart title="Gender" slices={data.gender} />
+        <SliceChart title="Age" slices={data.age} />
       </div>
       <MonthGrid events={data.events} />
-      <EventList events={data.events} />
     </div>
   );
 }
 
 function GrowthCard({ total, points }: { total: number; points: Array<{ label: string; value: number }> }) {
-  const max = Math.max(1, ...points.map((point) => point.value));
-  const coords = points.map((point, index) => {
-    const x = points.length <= 1 ? 0 : (index / (points.length - 1)) * 100;
-    const y = 100 - (point.value / max) * 100;
-    return `${x},${y}`;
-  });
+  const chartData = points.map((point) => ({ label: point.label, members: point.value }));
   return (
-    <article className="rounded-2xl border bg-card p-4">
-      <h2 className="font-display text-lg">Member growth past six months</h2>
-      <p className="mt-2 inline-block rounded-md bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-900">{total.toLocaleString()}</p>
-      <svg viewBox="0 0 100 100" className="mt-4 h-48 w-full" role="img" aria-label="Member growth">
-        <polyline fill="none" stroke="#c4a574" strokeWidth="2" points={coords.join(' ')} vectorEffect="non-scaling-stroke" />
-      </svg>
-      <div className="mt-2 flex justify-between text-xs text-muted-foreground">
-        {points.map((point) => (
-          <span key={point.label}>{point.label}</span>
-        ))}
+    <article className="rounded-xl border border-slate-200/80 border-l-[3px] border-l-slate-900 bg-card p-4 shadow-sm dark:border-slate-800 dark:border-l-slate-100">
+      <h2 className="font-display text-lg">Member growth · last six months</h2>
+      <p className="mt-2 inline-block rounded-md bg-primary/10 px-2 py-0.5 text-sm font-semibold text-primary tabular-nums">
+        {total.toLocaleString()} total
+      </p>
+      <div className="mt-4 h-52 w-full">
+        {chartData.length === 0 ? (
+          <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No membership data yet.</p>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={chartData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="label" tick={chartTick} axisLine={false} tickLine={false} />
+              <YAxis tick={chartTick} axisLine={false} tickLine={false} width={36} />
+              <Tooltip
+                contentStyle={{ fontFamily: 'Montserrat', fontSize: 12, borderRadius: 8 }}
+                formatter={(value: number) => [value.toLocaleString(), 'Members']}
+              />
+              <Line
+                type="monotone"
+                dataKey="members"
+                stroke="hsl(var(--primary))"
+                strokeWidth={2}
+                dot={{ r: 3, fill: 'hsl(var(--gold))' }}
+                activeDot={{ r: 5 }}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        )}
       </div>
     </article>
   );
 }
 
-function Donut({ title, slices }: { title: string; slices: OverviewSlice[] }) {
-  const gradient = slices.length
-    ? `conic-gradient(${slices
-        .map((slice, index) => {
-          const start = slices.slice(0, index).reduce((sum, item) => sum + item.pct, 0);
-          return `${COLORS[index % COLORS.length]} ${start}% ${start + slice.pct}%`;
-        })
-        .join(',')})`
-    : 'conic-gradient(#e5e7eb 0 100%)';
+function SliceChart({ title, slices }: { title: string; slices: OverviewSlice[] }) {
+  const chartData = slices.map((slice) => ({ name: slice.label, value: slice.pct }));
   return (
-    <article className="flex items-center gap-4 rounded-2xl border bg-card p-4">
-      <div className="relative h-24 w-24 shrink-0 rounded-full" style={{ background: gradient }}>
-        <div className="absolute inset-4 rounded-full bg-card" />
-      </div>
-      <div className="min-w-0">
-        <h2 className="font-display text-lg">{title}</h2>
-        <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
+    <article className="rounded-xl border border-slate-200/80 border-l-[3px] border-l-amber-500 bg-card p-4 shadow-sm dark:border-slate-800">
+      <h2 className="font-display text-lg">{title}</h2>
+      <div className="mt-3 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+        <div className="h-28 w-28 shrink-0">
+          {chartData.length === 0 ? (
+            <div className="flex h-full items-center justify-center rounded-full bg-muted text-xs text-muted-foreground">—</div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={chartData} dataKey="value" nameKey="name" innerRadius="55%" outerRadius="90%" paddingAngle={2}>
+                  {chartData.map((_, index) => (
+                    <Cell key={index} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip
+                  contentStyle={{ fontFamily: 'Montserrat', fontSize: 12, borderRadius: 8 }}
+                  formatter={(value: number, _name, item) => [`${value}%`, item.payload.name]}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+        <ul className="min-w-0 flex-1 space-y-1 text-sm text-muted-foreground">
           {slices.map((slice, index) => (
-            <li key={slice.label}>
-              <span className="mr-2 inline-block h-2 w-2 rounded-full" style={{ background: COLORS[index % COLORS.length] }} />
-              {slice.label} ({slice.pct}%)
+            <li key={slice.label} className="flex items-center gap-2">
+              <span
+                className="inline-block h-2 w-2 shrink-0 rounded-full"
+                style={{ background: CHART_COLORS[index % CHART_COLORS.length] }}
+              />
+              <span className="truncate">
+                {slice.label} ({slice.pct}%)
+              </span>
             </li>
           ))}
         </ul>
@@ -95,43 +140,47 @@ function MonthGrid({ events }: { events: OverviewEvent[] }) {
   const month = now.getMonth();
   const first = new Date(year, month, 1).getDay();
   const days = new Date(year, month + 1, 0).getDate();
-  const marked = new Set(events.filter((event) => {
+  const byDay = new Map<number, number>();
+  for (const event of events) {
     const when = new Date(event.when);
-    return when.getFullYear() === year && when.getMonth() === month;
-  }).map((event) => new Date(event.when).getDate()));
+    if (when.getFullYear() === year && when.getMonth() === month) {
+      const day = when.getDate();
+      byDay.set(day, (byDay.get(day) ?? 0) + 1);
+    }
+  }
   const cells = [...Array(first).fill(null), ...Array.from({ length: days }, (_, index) => index + 1)];
   return (
-    <article className="rounded-2xl border bg-card p-4">
-      <h2 className="mb-3 font-display text-lg">{now.toLocaleString('en', { month: 'long', year: 'numeric' })}</h2>
-      <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground">
-        {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, index) => (
-          <span key={`${day}-${index}`}>{day}</span>
-        ))}
-        {cells.map((day, index) => (
-          <span key={index} className={`rounded-md py-1 ${day && marked.has(day) ? 'bg-amber-100 text-amber-950' : ''}`}>
-            {day ?? ''}
+    <article className="rounded-xl border border-slate-200/80 border-l-[3px] border-l-primary bg-card p-4 shadow-sm dark:border-slate-800 lg:col-span-2">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+        <h2 className="font-display text-lg">{now.toLocaleString('en', { month: 'long', year: 'numeric' })}</h2>
+        <p className="text-xs text-muted-foreground">Days with scheduled unit meetings are highlighted.</p>
+      </div>
+      <div className="grid grid-cols-7 gap-1.5 text-center text-sm">
+        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+          <span key={day} className="py-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            {day}
           </span>
         ))}
+        {cells.map((day, index) => {
+          const count = day ? byDay.get(day) : undefined;
+          const today = day === now.getDate();
+          return (
+            <span
+              key={index}
+              className={`flex min-h-[2.75rem] flex-col items-center justify-center rounded-lg py-1 tabular-nums ${
+                day && count
+                  ? 'bg-primary/15 font-semibold text-primary'
+                  : today
+                    ? 'ring-1 ring-primary/40'
+                    : ''
+              } ${!day ? 'opacity-0' : 'text-foreground'}`}
+            >
+              {day ?? ''}
+              {count && count > 1 ? <span className="text-[10px] font-normal text-muted-foreground">{count}</span> : null}
+            </span>
+          );
+        })}
       </div>
-    </article>
-  );
-}
-
-function EventList({ events }: { events: OverviewEvent[] }) {
-  return (
-    <article className="rounded-2xl border bg-card p-4">
-      <h2 className="mb-3 font-display text-lg">Latest events</h2>
-      {events.length === 0 ? <p className="text-sm text-muted-foreground">No upcoming events.</p> : null}
-      <ul className="space-y-3">
-        {events.map((event) => (
-          <li key={`${event.title}-${event.when}`} className="rounded-xl border px-3 py-2">
-            <p className="font-medium">{event.title}</p>
-            <p className="text-sm text-muted-foreground">
-              {new Date(event.when).toLocaleString()} · {event.place}
-            </p>
-          </li>
-        ))}
-      </ul>
     </article>
   );
 }

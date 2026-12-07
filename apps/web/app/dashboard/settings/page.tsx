@@ -259,6 +259,7 @@ export default function SettingsPage() {
           { id: 'settings-privacy', label: 'Privacy' },
           { id: 'settings-field-access', label: 'Field access' },
           { id: 'settings-module-access', label: 'Module access' },
+          { id: 'settings-workforce-reporting', label: 'Workforce reporting' },
         ]
       : []),
     ...(isChurchStaff ? [{ id: 'settings-backup', label: 'Backup' }] : []),
@@ -516,6 +517,20 @@ export default function SettingsPage() {
               >
                 <Button variant="outline" asChild>
                   <Link href="/dashboard/settings/module-access">Manage module access</Link>
+                </Button>
+              </SettingsSection>
+            ) : null}
+
+            {activeId === 'settings-workforce-reporting' && showLeadershipPrivacySession ? (
+              <SettingsSection
+                id="settings-workforce-reporting"
+                index={sectionIndex['settings-workforce-reporting']}
+                title="Workforce reporting"
+                description="Assign which service units each Workforce leader can view in attendance and analytics."
+                icon={<Shield className="h-4 w-4" aria-hidden />}
+              >
+                <Button variant="outline" asChild>
+                  <Link href="/dashboard/settings/workforce-reporting">Manage assignments</Link>
                 </Button>
               </SettingsSection>
             ) : null}

@@ -23,6 +23,7 @@ import {
 } from '../platform/platform-permissions.catalog';
 import { isUnitDeputyRole } from '../service-units/service-unit-leader-roles';
 import { splitOversightUnits } from './oversight-units';
+import { WorkforceReportingAssignmentsService } from './workforce-reporting-assignments.service';
 import {
   ESTABLISHMENT_ACCESS_NONE,
   establishmentAccessFromMode,
@@ -47,7 +48,10 @@ export interface UserMemberContext {
 
 @Injectable()
 export class ModuleAccessService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly workforceReportingAssignments: WorkforceReportingAssignmentsService,
+  ) {}
 
   async resolveContext(userId: string, churchId: string): Promise<UserMemberContext | null> {
     const user = await this.prisma.user.findFirst({
@@ -601,6 +605,7 @@ export class ModuleAccessService {
       establishmentLeaderUnitIds: [] as string[],
       workforceLeaderUnitIds: [] as string[],
       otherServiceUnitIds: [] as string[],
+      workforceReportingUnitIds: [] as string[],
     };
   }
 
@@ -643,6 +648,7 @@ export class ModuleAccessService {
         establishmentLeaderUnitIds: [] as string[],
         workforceLeaderUnitIds: [] as string[],
         otherServiceUnitIds: [] as string[],
+        workforceReportingUnitIds: [] as string[],
       };
     }
 
@@ -675,12 +681,17 @@ export class ModuleAccessService {
         establishmentLeaderUnitIds: [] as string[],
         workforceLeaderUnitIds: [] as string[],
         otherServiceUnitIds: [] as string[],
+        workforceReportingUnitIds: [] as string[],
       };
     }
 
   const establishmentAccess = await this.resolveEstablishmentAccess(ctx);
     const isCellBranchWorkspaceUser = await this.isCellBranchWorkspaceUser(ctx);
     const oversightUnits = await this.resolveOversightUnitIds(ctx);
+    const workforceReportingUnitIds =
+      ctx.memberId && oversightUnits.workforceLeaderUnitIds.length > 0
+        ? await this.workforceReportingAssignments.reportingUnitIds(ctx.churchId, ctx.memberId)
+        : [];
 
     return {
       isPlatformAdmin: false,
@@ -709,6 +720,7 @@ export class ModuleAccessService {
       establishmentLeaderUnitIds: ctx.establishmentLeaderUnitIds,
       workforceLeaderUnitIds: oversightUnits.workforceLeaderUnitIds,
       otherServiceUnitIds: oversightUnits.otherServiceUnitIds,
+      workforceReportingUnitIds,
     };
   }
 

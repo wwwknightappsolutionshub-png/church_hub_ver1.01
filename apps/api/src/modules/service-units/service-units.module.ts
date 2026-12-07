@@ -37,6 +37,6 @@ import { WorkforceAlertService } from './workforce-alert.service';
     ServiceUnitsDepartmentScheduler,
     ServiceUnitsAttendanceScheduler,
   ],
-  exports: [ServiceUnitsService, ServiceUnitsDepartmentService],
+  exports: [ServiceUnitsService, ServiceUnitsDepartmentService, WorkforceOversightService],
 })
 export class ServiceUnitsModule {}
