@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -151,6 +152,14 @@ function FollowUpPageContent() {
   }, [searchParams]);
   const [showNew, setShowNew] = useState(false);
   const [showAddUnitMember, setShowAddUnitMember] = useState(false);
+  useEffect(() => {
+    if (!showAddUnitMember) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowAddUnitMember(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showAddUnitMember]);
   const [addUnitId, setAddUnitId] = useState('');
 
   useEffect(() => {
@@ -754,7 +763,8 @@ function FollowUpPageContent() {
         />
       ) : null}
 
-      {showAddUnitMember && canAddEstablishmentMember && addUnitId ? (
+      {showAddUnitMember && canAddEstablishmentMember && addUnitId
+        ? createPortal(
         <div
           className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
           onClick={() => setShowAddUnitMember(false)}
@@ -795,8 +805,10 @@ function FollowUpPageContent() {
               allowAssignUnitAdmin={isChurchLeadershipRole(userRoles)}
             />
           </div>
-        </div>
-      ) : null}
+        </div>,
+        document.body,
+        )
+        : null}
 
       {selectedId && selectedDetail && (
         <FollowUpDetailPanel

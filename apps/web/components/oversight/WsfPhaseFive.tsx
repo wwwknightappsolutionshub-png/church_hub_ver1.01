@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
@@ -186,6 +187,14 @@ export function WsfReplyModal() {
   const [userId, setUserId] = useState('');
   const branches = useApiQuery<Array<{ id: string; name: string }>>(['wsf-assign-branches'], '/ministry-cells/branches', { enabled: open && Boolean(access.data?.canAssign) });
   const people = useApiQuery<Array<{ id: string; firstName: string; lastName: string }>>(['wsf-assign-people'], '/ministry-cells/leader-candidates', { enabled: open && Boolean(access.data?.canAssign) });
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
   if (!access.data?.show) return null;
   return (
     <>
@@ -198,9 +207,10 @@ export function WsfReplyModal() {
       >
         <MessageCircle className="h-5 w-5" strokeWidth={2} />
       </button>
-      {open ? (
+      {open
+        ? createPortal(
         <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 sm:items-center sm:p-4" onClick={() => setOpen(false)}>
-          <div className="max-h-[85vh] w-full max-w-2xl overflow-auto rounded-t-2xl border-4 border-orange-500 bg-background p-4 sm:rounded-2xl" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
+          <div className="max-h-[85vh] w-full max-w-2xl overflow-auto rounded-t-2xl bg-background p-4 sm:rounded-2xl" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="font-display text-lg">WSF messages</h2>
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Close</Button>
@@ -227,8 +237,10 @@ export function WsfReplyModal() {
             ) : null}
             <WsfConnect replyOnly />
           </div>
-        </div>
-      ) : null}
+        </div>,
+        document.body,
+        )
+        : null}
     </>
   );
 }

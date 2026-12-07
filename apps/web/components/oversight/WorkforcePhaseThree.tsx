@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2, MessageSquare } from 'lucide-react';
 import { toast } from 'sonner';
@@ -304,6 +305,14 @@ export function WorkforceReplyModal() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
   const threads = useApiQuery<Thread[]>(['workforce-threads'], '/workforce/threads', {
     enabled: open,
     refetchInterval: open ? 15000 : false,
@@ -340,7 +349,8 @@ export function WorkforceReplyModal() {
       >
         <MessageSquare className="h-5 w-5" strokeWidth={2} />
       </button>
-      {open ? (
+      {open
+        ? createPortal(
         <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4" onClick={() => setOpen(false)}>
           <div
             className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border-4 border-primary bg-background shadow-2xl sm:rounded-2xl"
@@ -394,8 +404,10 @@ export function WorkforceReplyModal() {
               </div>
             </div>
           </div>
-        </div>
-      ) : null}
+        </div>,
+        document.body,
+        )
+        : null}
     </>
   );
 }
