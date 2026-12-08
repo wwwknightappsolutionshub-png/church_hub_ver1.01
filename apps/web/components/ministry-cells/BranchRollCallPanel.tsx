@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { CalendarDays, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
+import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 
 type RosterMember = { memberId: string; name: string; attendanceRatePercent: number | null };
@@ -92,12 +93,18 @@ export function BranchRollCallPanel({ branchId }: { branchId: string }) {
   return (
     <div className="space-y-4" data-testid="cell-roll-call-panel">
       <div className="max-w-xs">
-        <DateField
-          label="Saturday meeting"
-          value={meetingDate}
-          onChange={setMeetingDate}
-          isDateDisabled={(day) => day.getDay() !== 6}
-        />
+        <Label htmlFor="roll-call-meeting-date" className="text-xs">
+          Saturday meeting
+        </Label>
+        <div className="mt-1">
+          <DateField
+            id="roll-call-meeting-date"
+            aria-label="Saturday meeting"
+            value={meetingDate}
+            onChange={setMeetingDate}
+            isDateDisabled={(day) => day.getDay() !== 6}
+          />
+        </div>
       </div>
       <ul className="divide-y rounded-xl border">
         {roster.map((m) => {
