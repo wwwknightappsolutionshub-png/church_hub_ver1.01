@@ -23,7 +23,7 @@ export function AnalyticsChopAttendanceTable({
   limit?: number;
 }) {
   const { data, isLoading, isError } = useApiQuery<ChopAttendanceTableRow[]>(
-    ['chop-attendance-list', limit],
+    ['chop-attendance-list', String(limit)],
     `/membership/chop-attendance?limit=${limit}`,
     { enabled, staleTime: 60_000, retry: false },
   );
