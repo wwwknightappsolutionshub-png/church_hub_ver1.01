@@ -410,7 +410,6 @@ function DesktopSidebar({
             oversight.mode === 'workforce' ||
             oversight.mode === 'wsf' ||
             oversight.mode === 'cell-minister' ||
-    oversight.mode === 'cell-minister' ||
             oversight.mode === 'unit-leader',
           isPastor,
           isChurchAdmin,
@@ -926,7 +925,6 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
             oversight.mode === 'workforce' ||
             oversight.mode === 'wsf' ||
             oversight.mode === 'cell-minister' ||
-    oversight.mode === 'cell-minister' ||
             oversight.mode === 'unit-leader',
           isPastor,
           isChurchAdmin,
