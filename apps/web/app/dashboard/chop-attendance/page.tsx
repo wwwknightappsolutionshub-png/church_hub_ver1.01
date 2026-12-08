@@ -81,7 +81,7 @@ export default function ChopAttendancePage() {
   );
 
   const { data: history = [], isLoading: historyLoading } = useApiQuery<ChopRecord[]>(
-    ['chop-attendance-list', 30],
+    ['chop-attendance-list', '30'],
     '/membership/chop-attendance?limit=30',
     { enabled: !isPlatformOperator && canViewRegister, retry: false },
   );
