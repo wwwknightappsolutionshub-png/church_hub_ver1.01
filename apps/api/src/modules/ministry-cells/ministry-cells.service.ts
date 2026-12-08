@@ -369,7 +369,7 @@ export class MinistryCellsService {
         location: true,
         postcode: true,
         createdAt: true,
-        leader: { select: { id: true, firstName: true, lastName: true, email: true } },
+        leader: { select: { id: true, firstName: true, lastName: true } },
       },
       orderBy: { name: 'asc' },
     });
@@ -384,7 +384,6 @@ export class MinistryCellsService {
       .map((b) => ({
         id: b.id,
         ministerName: `${b.leader!.firstName} ${b.leader!.lastName}`.trim(),
-        ministerEmail: b.leader!.email,
         cellName: b.name,
         createdAt: b.createdAt,
         postcode: b.postcode,
@@ -480,10 +479,12 @@ export class MinistryCellsService {
   ) {
     await this.access.assertLeadership(user, churchId);
     if (!body.name?.trim()) throw new BadRequestException('Branch name is required');
-    const postcode = requireCellPostcode(body.postcode);
     if (body.leaderUserId) {
-      await this.assertLeaderAvailable(churchId, body.leaderUserId);
+      throw new BadRequestException(
+        'Create the cell shell first, then assign a minister with PATCH .../assign-minister.',
+      );
     }
+    const postcode = requireCellPostcode(body.postcode);
     const provinceId = await this.resolveProvinceIdForPostcode(churchId, postcode);
     const branch = await this.prisma.cellBranch.create({
       data: {
@@ -496,11 +497,6 @@ export class MinistryCellsService {
       },
       include: branchInclude,
     });
-    if (body.leaderUserId) {
-      return this.assignBranchMinister(user, churchId, branch.id, {
-        leaderUserId: body.leaderUserId,
-      });
-    }
     return branch;
   }
 
@@ -608,11 +604,16 @@ export class MinistryCellsService {
       data.postcode = postcode;
       data.provinceId = await this.resolveProvinceIdForPostcode(churchId, postcode);
     }
-    const updated = await this.prisma.cellBranch.update({
-      where: { id: branchId },
+    const wrote = await this.prisma.cellBranch.updateMany({
+      where: { id: branchId, churchId },
       data,
+    });
+    if (wrote.count !== 1) throw new NotFoundException('Branch not found');
+    const updated = await this.prisma.cellBranch.findFirst({
+      where: { id: branchId, churchId },
       include: branchInclude,
     });
+    if (!updated) throw new NotFoundException('Branch not found');
     if (body.leaderUserId !== undefined) {
       const oldId = prevLeader?.leaderUserId ?? null;
       const newId = body.leaderUserId ?? null;

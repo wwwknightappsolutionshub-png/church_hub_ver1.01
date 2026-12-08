@@ -207,6 +207,7 @@ export class MinistryCellsController {
 
   @Patch('branches/:id/assign-minister')
   @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   assignBranchMinister(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
@@ -227,6 +228,7 @@ export class MinistryCellsController {
 
   @Post('branches')
   @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   createBranch(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,

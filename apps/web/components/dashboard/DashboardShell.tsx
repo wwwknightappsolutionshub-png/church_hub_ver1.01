@@ -1040,8 +1040,16 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
           )}
         >
           {/* Mobile / tablet app header */}
-          <header className="app-top-bar sticky top-0 z-40 flex h-[calc(3rem+env(safe-area-inset-top))] shrink-0 items-end border-b border-border/80 bg-card/90 px-4 pb-2 backdrop-blur-xl xl:h-16 xl:items-center xl:px-6">
-            <div className="flex w-full items-center gap-2 pt-[env(safe-area-inset-top)] xl:pt-0">
+          <header className="app-top-bar sticky top-0 z-40 flex min-h-[calc(3.25rem+env(safe-area-inset-top))] shrink-0 items-center border-b border-border/80 bg-card/90 px-3 py-2 backdrop-blur-xl sm:px-4 xl:h-16 xl:px-6">
+            <div className="flex w-full items-center gap-2.5 pt-[env(safe-area-inset-top)] xl:pt-0">
+              <Link
+                href={homeHref}
+                className="shrink-0 xl:hidden"
+                aria-label="Church Hub home"
+                title="Church Hub"
+              >
+                <BrandIcon variant="dark" className="h-8 w-8" />
+              </Link>
               {showMobileApp ? (
                 <div className="min-w-0 flex-1 xl:max-w-none">
                   <p
@@ -1055,14 +1063,9 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
                   ) : null}
                 </div>
               ) : (
-                <>
-                  <Link href={homeHref} className="xl:hidden">
-                    <BrandMark variant="dark" />
-                  </Link>
-                  <div className="min-w-0 flex-1" />
-                </>
+                <div className="min-w-0 flex-1 xl:hidden" />
               )}
-              <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-2.5">
                 <ServiceUnitSwitcher
                   isChurchStaff={isChurchStaff}
                   unitAdminUnitIds={unitAdminUnitIds}

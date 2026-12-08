@@ -31,6 +31,7 @@ import {
 } from '@/components/layout/EnterpriseModuleShell';
 import { cn } from '@/lib/utils';
 import { BranchLeaderSelect } from '@/components/ministry-cells/BranchLeaderSelect';
+import { CreateCellBranchModal } from '@/components/ministry-cells/CreateCellBranchModal';
 import { CreateCellMinisterModal } from '@/components/ministry-cells/CreateCellMinisterModal';
 import {
   CellBranchDetailPanel,
@@ -76,7 +77,8 @@ export function MinistryCellsApp() {
   const [branchSearch, setBranchSearch] = useState('');
   const [directoryScope, setDirectoryScope] = useState<'all' | 'mapped' | 'unmapped'>('all');
   const searchParams = useSearchParams();
-  const [showCreateBranch, setShowCreateBranch] = useState(false);
+  const [showCreateCellBranch, setShowCreateCellBranch] = useState(false);
+  const [showAssignCellMinister, setShowAssignCellMinister] = useState(false);
   const [showCreateProvince, setShowCreateProvince] = useState(false);
   const [editBranchOpen, setEditBranchOpen] = useState(false);
   const [editName, setEditName] = useState('');
@@ -509,6 +511,16 @@ export function MinistryCellsApp() {
                       size="sm"
                       variant="outline"
                       className="h-9"
+                      data-testid="new-cell-btn"
+                      onClick={() => setShowCreateCellBranch(true)}
+                    >
+                      <Plus className="mr-1.5 h-4 w-4 shrink-0" />
+                      New Cell
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-9"
                       data-testid="new-provincial-min-btn"
                       onClick={() => setShowCreateProvince(true)}
                     >
@@ -519,7 +531,7 @@ export function MinistryCellsApp() {
                       size="sm"
                       className="h-9"
                       data-testid="new-cell-min-btn"
-                      onClick={() => setShowCreateBranch(true)}
+                      onClick={() => setShowAssignCellMinister(true)}
                     >
                       <Plus className="mr-1.5 h-4 w-4 shrink-0" />
                       New Cell Min
@@ -531,12 +543,19 @@ export function MinistryCellsApp() {
           )}
 
           {ctx.canManage ? (
-            <CreateCellMinisterModal
-              open={showCreateBranch}
-              onClose={() => setShowCreateBranch(false)}
-              onCreated={invalidate}
-              leaderSelectEnabled={ctx.canManage}
-            />
+            <>
+              <CreateCellBranchModal
+                open={showCreateCellBranch}
+                onClose={() => setShowCreateCellBranch(false)}
+                onCreated={invalidate}
+              />
+              <CreateCellMinisterModal
+                open={showAssignCellMinister}
+                onClose={() => setShowAssignCellMinister(false)}
+                onCreated={invalidate}
+                leaderSelectEnabled={ctx.canManage}
+              />
+            </>
           ) : null}
 
           {showBranchGrid && !showWorkspace && !ctx.canManage && (
@@ -672,7 +691,8 @@ export function MinistryCellsApp() {
                           directoryScope !== 'all' ||
                           Boolean(branchSearch.trim())
                         }
-                        onAddCell={() => setShowCreateBranch(true)}
+                        onAddCell={() => setShowCreateCellBranch(true)}
+                        onAssignMinister={() => setShowAssignCellMinister(true)}
                         onCreateProvince={() => setShowCreateProvince(true)}
                       />
                     }

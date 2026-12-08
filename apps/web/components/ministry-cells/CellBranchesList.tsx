@@ -247,10 +247,12 @@ export function CollapsibleCellCardsSection({
 
 export function BranchesSetupEmpty({
   onAddCell,
+  onAssignMinister,
   onCreateProvince,
   filtered,
 }: {
   onAddCell: () => void;
+  onAssignMinister?: () => void;
   onCreateProvince: () => void;
   filtered?: boolean;
 }) {
@@ -279,8 +281,13 @@ export function BranchesSetupEmpty({
         {!filtered ? (
           <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
             <Button type="button" className="h-10 px-4" onClick={onAddCell}>
-              New Cell Min
+              New Cell
             </Button>
+            {onAssignMinister ? (
+              <Button type="button" variant="secondary" className="h-10 px-4" onClick={onAssignMinister}>
+                New Cell Min
+              </Button>
+            ) : null}
             <Button type="button" variant="outline" className="h-10 px-4" onClick={onCreateProvince}>
               New Provincial Min
             </Button>

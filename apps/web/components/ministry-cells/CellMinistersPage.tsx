@@ -10,6 +10,7 @@ import {
   EnterpriseHero,
   EnterpriseShell,
 } from '@/components/layout/EnterpriseModuleShell';
+import { CreateCellBranchModal } from '@/components/ministry-cells/CreateCellBranchModal';
 import { CreateCellMinisterModal } from '@/components/ministry-cells/CreateCellMinisterModal';
 import { CreateProvinceModal } from '@/components/ministry-cells/CreateProvinceModal';
 import type { MinistryCellsContext } from '@/components/ministry-cells/types';
@@ -19,7 +20,6 @@ import { Card, CardContent } from '@/components/ui/card';
 type CellMinisterApiRow = {
   id: string;
   ministerName: string;
-  ministerEmail?: string;
   cellName: string;
   createdAt: string;
   postcode: string | null;
@@ -47,6 +47,7 @@ function formatAttendance(row: CellMinisterApiRow) {
 export function CellMinistersPage() {
   const queryClient = useQueryClient();
   const [showProvinceModal, setShowProvinceModal] = useState(false);
+  const [showCellBranchModal, setShowCellBranchModal] = useState(false);
   const [showCellModal, setShowCellModal] = useState(false);
 
   const refreshMinistry = () => {
@@ -95,6 +96,17 @@ export function CellMinistersPage() {
               <Button
                 type="button"
                 size="sm"
+                variant="outline"
+                className="h-9 border-white/30 bg-white/10 text-white hover:bg-white/20"
+                data-testid="new-cell-btn"
+                onClick={() => setShowCellBranchModal(true)}
+              >
+                <Plus className="mr-1.5 h-4 w-4 shrink-0" />
+                New Cell
+              </Button>
+              <Button
+                type="button"
+                size="sm"
                 variant="secondary"
                 className="h-9 border-0 bg-white text-slate-900 hover:bg-white/90"
                 data-testid="new-provincial-min-btn"
@@ -120,6 +132,11 @@ export function CellMinistersPage() {
 
       {ctx?.canManage ? (
         <>
+          <CreateCellBranchModal
+            open={showCellBranchModal}
+            onClose={() => setShowCellBranchModal(false)}
+            onCreated={refreshMinistry}
+          />
           <CreateProvinceModal
             open={showProvinceModal}
             onClose={() => setShowProvinceModal(false)}
@@ -163,7 +180,49 @@ export function CellMinistersPage() {
         ) : (
           <Card className="overflow-hidden shadow-sm" data-testid="cell-ministers-page">
             <CardContent className="p-0">
-              <div className="overflow-x-auto">
+              <ul className="divide-y lg:hidden">
+                {ministers.length === 0 ? (
+                  <li className="px-4 py-10 text-center text-sm text-muted-foreground" data-testid="cell-ministers-empty">
+                    No cell ministers assigned yet. Use New Cell Min to assign a leader to an unassigned cell.
+                  </li>
+                ) : null}
+                {ministers.map((row, index) => (
+                  <li key={row.id} className="space-y-2 p-4" data-testid="cell-minister-row">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-medium">{row.ministerName}</p>
+                        <p className="text-sm text-muted-foreground">{row.cellName}</p>
+                      </div>
+                      <span className="text-xs tabular-nums text-muted-foreground">#{index + 1}</span>
+                    </div>
+                    <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+                      <div>
+                        <dt className="text-muted-foreground">Created</dt>
+                        <dd>{formatDate(row.createdAt)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Postcode</dt>
+                        <dd>{row.postcode || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Area</dt>
+                        <dd>{row.location || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Last attendance</dt>
+                        <dd>{formatAttendance(row)}</dd>
+                      </div>
+                    </dl>
+                    <Button asChild size="sm" variant="outline" className="h-9 w-full">
+                      <Link href={`/dashboard/ministry-cells?branch=${encodeURIComponent(row.id)}`}>
+                        <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                        Lookup cell
+                      </Link>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              <div className="hidden overflow-x-auto lg:block">
                 <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
                   <thead className="bg-muted/50 text-[11px] uppercase tracking-wide text-muted-foreground">
                     <tr>
