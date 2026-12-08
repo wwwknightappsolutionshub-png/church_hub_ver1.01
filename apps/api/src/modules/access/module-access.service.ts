@@ -525,6 +525,19 @@ export class ModuleAccessService {
 
   async isCellBranchWorkspaceUser(ctx: UserMemberContext): Promise<boolean> {
     if (this.isChurchStaff(ctx)) return false;
+    const roles = await this.userRoleNames(ctx.userId);
+    if (roles.includes('CELL_MINISTER')) {
+      const branchLeader = await this.prisma.cellBranch.findFirst({
+        where: { churchId: ctx.churchId, leaderUserId: ctx.userId },
+        select: { id: true },
+      });
+      if (branchLeader) return true;
+      const branchDeputy = await this.prisma.cellLeadershipDeputy.findFirst({
+        where: { churchId: ctx.churchId, userId: ctx.userId, scope: 'BRANCH' },
+        select: { id: true },
+      });
+      if (branchDeputy) return true;
+    }
     const branchLeader = await this.prisma.cellBranch.findFirst({
       where: { churchId: ctx.churchId, leaderUserId: ctx.userId },
       select: { id: true },

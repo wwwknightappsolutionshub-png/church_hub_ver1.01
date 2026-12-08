@@ -16,7 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   StaffAccountWizard,
   formatRoleLabel,
-  ROLE_DISPLAY,
+  staffRoleMeta,
   type ServiceUnitOption,
   type StaffWizardInitial,
 } from '@/components/staff/StaffAccountWizard';
@@ -182,7 +182,83 @@ export default function ChurchStaffPage() {
               <Loader2 className="h-6 w-6 animate-spin" />
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <ul className="space-y-3 lg:hidden">
+              {staff?.map((u) => {
+                const units = u.ledServiceUnits ?? [];
+                return (
+                  <li
+                    key={u.id}
+                    className="rounded-xl border border-border bg-card p-3 shadow-sm"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium leading-snug">
+                          {u.firstName} {u.lastName}
+                          {!u.isActive ? (
+                            <Badge variant="secondary" className="ml-2 text-[10px]">
+                              inactive
+                            </Badge>
+                          ) : null}
+                        </p>
+                        <p className="mt-0.5 break-all font-mono text-xs text-muted-foreground">
+                          {u.email}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 gap-1">
+                        <Button size="sm" variant="outline" onClick={() => openEdit(u)}>
+                          Edit
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-destructive"
+                          onClick={() => deactivate(u.id)}
+                          title="Permanently delete"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="mt-3 space-y-2 border-t border-border/60 pt-3">
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          Access
+                        </p>
+                        <div className="mt-1 flex flex-col gap-1.5">
+                          {u.roles.map((r) => {
+                            const meta = staffRoleMeta(r.name);
+                            return (
+                              <div key={r.name}>
+                                <Badge variant="outline" className="text-[10px]">
+                                  {formatRoleLabel(r.name)}
+                                </Badge>
+                                {meta?.description ? (
+                                  <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+                                    {meta.description}
+                                  </p>
+                                ) : null}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          Unit led
+                        </p>
+                        {units.length ? (
+                          <p className="mt-0.5 text-sm font-medium">{units[0].name}</p>
+                        ) : (
+                          <p className="mt-0.5 text-xs text-muted-foreground">—</p>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="hidden overflow-x-auto lg:block">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-left text-muted-foreground">
@@ -210,7 +286,7 @@ export default function ChurchStaffPage() {
                         <td className="py-3 pr-4">
                           <div className="flex flex-col gap-1.5">
                             {u.roles.map((r) => {
-                              const meta = ROLE_DISPLAY[r.name];
+                              const meta = staffRoleMeta(r.name);
                               return (
                                 <div key={r.name} className="min-w-0">
                                   <Badge variant="outline" className="text-[10px]">
@@ -263,6 +339,10 @@ export default function ChurchStaffPage() {
                 <p className="py-6 text-center text-muted-foreground">No staff accounts yet.</p>
               )}
             </div>
+            {!staff?.length ? (
+              <p className="py-6 text-center text-muted-foreground lg:hidden">No staff accounts yet.</p>
+            ) : null}
+            </>
           )}
         </CardContent>
       </Card>

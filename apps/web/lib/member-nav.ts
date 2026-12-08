@@ -291,15 +291,25 @@ export const DISCIPLESHIP_NAV: DashboardNavItem[] = [
   { href: '/dashboard/discipleship/lcc', label: 'LCC', icon: BookOpen },
 ];
 
-/** WSF cell minister, assistant, and secretary. */
-export const WSF_LEADER_NAV: DashboardNavItem[] = [
-  { href: '/dashboard/wsf', label: 'Dashboard', icon: LayoutDashboard, exact: true },
-  { href: '/dashboard/wsf/connect', label: 'Connect', icon: MessageSquare },
-  { href: '/dashboard/wsf/calendar', label: 'Calendar', icon: CalendarDays },
-  { href: '/dashboard/wsf/invite', label: 'Invite', icon: Mail },
+/** Cell minister workspace (primary minister, assistant, secretary). */
+export const CELL_MINISTER_NAV: DashboardNavItem[] = [
+  { href: '/dashboard/cell-minister', label: 'Overview', icon: LayoutDashboard, exact: true },
+  { href: '/dashboard/cell-minister/roll-call', label: 'Roll Call', icon: ClipboardList },
+  { href: '/dashboard/cell-minister/incidents', label: 'Incidents', icon: Megaphone },
+  { href: '/dashboard/cell-minister/attendance', label: 'Submit Attendance', icon: BarChart3 },
+  { href: '/dashboard/cell-minister/performance', label: 'Performance', icon: Sparkles },
+  { href: '/dashboard/cell-minister/connect', label: 'Connect', icon: MessageSquare },
+  { href: '/dashboard/cell-minister/members', label: 'Members', icon: Users },
+  { href: '/dashboard/cell-minister/calendar', label: 'Calendar', icon: CalendarDays },
+  { href: '/dashboard/cell-minister/teaching', label: 'Teaching', icon: BookOpen },
+  { href: '/dashboard/cell-minister/reminders', label: 'Reminders', icon: Bell },
+  { href: '/dashboard/cell-minister/invite', label: 'Invite', icon: Mail },
   { href: '/dashboard/profile', label: 'Profile', icon: UserCircle },
   { href: '/dashboard/settings', label: 'Settings', icon: Settings },
 ];
+
+/** @deprecated Use CELL_MINISTER_NAV; `/dashboard/wsf` redirects to cell-minister. */
+export const WSF_LEADER_NAV: DashboardNavItem[] = CELL_MINISTER_NAV;
 
 export const ESTABLISHMENT_UNIT_LEADER_NAV: DashboardNavItem[] = [
   { href: '/dashboard/establishment', label: 'Membership Pipeline', icon: HeartHandshake, exact: true },

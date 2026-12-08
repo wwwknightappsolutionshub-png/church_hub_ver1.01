@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   UploadedFile,
   UseInterceptors,
@@ -51,6 +52,20 @@ import {
   type RecordCellAttendanceInput,
   type UpdateCellAttendanceInput,
 } from './dto/cell-attendance.dto';
+import {
+  UpsertCellRollCallSchema,
+  type UpsertCellRollCallInput,
+} from './dto/cell-roll-call.dto';
+import {
+  AssignCellMinisterSchema,
+  PokeCellMemberSchema,
+  type AssignCellMinisterInput,
+  type PokeCellMemberInput,
+} from './dto/assign-cell-minister.dto';
+import {
+  DeputyRemovalRequestSchema,
+  type DeputyRemovalRequestInput,
+} from './dto/deputy-removal-request.dto';
 
 @ApiTags('ministry-cells')
 @ApiBearerAuth()
@@ -182,6 +197,23 @@ export class MinistryCellsController {
   @Get('branches')
   listBranches(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
     return this.service.listBranches(user, churchId);
+  }
+
+  @Get('branches/unassigned')
+  @Roles('ADMIN', 'PASTOR', 'PROVINCIAL_LEADER')
+  listUnassignedBranches(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.service.listUnassignedBranches(user, churchId);
+  }
+
+  @Patch('branches/:id/assign-minister')
+  @Roles('ADMIN', 'PASTOR')
+  assignBranchMinister(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @ZodBody(AssignCellMinisterSchema) body: AssignCellMinisterInput,
+  ) {
+    return this.service.assignBranchMinister(user, churchId, id, body);
   }
 
   @Get('ministers')
@@ -354,6 +386,20 @@ export class MinistryCellsController {
     @Body() body: AssignCellDeputyDto,
   ) {
     return this.service.assignBranchDeputy(user, churchId, id, body);
+  }
+
+  @Post('branches/:id/deputies/:deputyId/removal-request')
+  @ApiOperation({
+    summary: 'Primary cell minister requests admin/pastor remove a branch deputy',
+  })
+  requestBranchDeputyRemoval(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('deputyId') deputyId: string,
+    @ZodBody(DeputyRemovalRequestSchema) body: DeputyRemovalRequestInput,
+  ) {
+    return this.service.requestBranchDeputyRemoval(user, churchId, id, deputyId, body);
   }
 
   @Delete('branches/:id/deputies/:deputyId')
@@ -557,6 +603,68 @@ export class MinistryCellsController {
     @ZodBody(UpdateCellAttendanceSchema) body: UpdateCellAttendanceInput,
   ) {
     return this.service.updateAttendance(user, churchId, id, attendanceId, body);
+  }
+
+  @Get('branches/:id/roll-call/sessions')
+  listRollCallSessions(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.service.listRollCallSessions(user, churchId, id, from, to);
+  }
+
+  @Get('branches/:id/roll-call/sessions/:sessionId')
+  getRollCallSession(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('sessionId') sessionId: string,
+  ) {
+    return this.service.getRollCallSession(user, churchId, id, sessionId);
+  }
+
+  @Put('branches/:id/roll-call/sessions')
+  upsertRollCallSession(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @ZodBody(UpsertCellRollCallSchema) body: UpsertCellRollCallInput,
+  ) {
+    return this.service.upsertRollCallSession(user, churchId, id, body);
+  }
+
+  @Get('branches/:id/reminders')
+  listBranchReminders(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.service.listBranchReminders(user, churchId, id);
+  }
+
+  @Post('branches/:id/reminders/poke')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  pokeCellMember(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @ZodBody(PokeCellMemberSchema) body: PokeCellMemberInput,
+  ) {
+    return this.service.pokeCellMember(user, churchId, id, body);
+  }
+
+  @Get('branches/:id/roll-call/member-stats')
+  rollCallMemberStats(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('sessions') sessions?: string,
+  ) {
+    const limit = sessions ? Number.parseInt(sessions, 10) : 12;
+    return this.service.rollCallMemberStats(user, churchId, id, Number.isFinite(limit) ? limit : 12);
   }
 
   @Get('branches/:id/analytics')

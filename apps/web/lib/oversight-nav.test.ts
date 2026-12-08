@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { resolveOversightMenu, WORKFORCE_PAGE_COPY, WSF_PAGE_COPY } from './oversight-nav';
+import {
+  resolveOversightMenu,
+  WORKFORCE_PAGE_COPY,
+  WSF_PAGE_COPY,
+  CELL_MINISTER_PAGE_COPY,
+} from './oversight-nav';
 import { WORKFORCE_LEADER_NAV, WSF_LEADER_NAV } from './member-nav';
 
 const base = {
@@ -125,12 +130,12 @@ describe('resolveOversightMenu', () => {
       pathname: '/dashboard/lounge',
       isCellBranchWorkspaceUser: true,
     });
-    expect(wsf.mode).toBe('wsf');
+    expect(wsf.mode).toBe('cell-minister');
     expect(wsf.leadership?.map((item) => item.label).slice(0, 4)).toEqual([
-      'Dashboard',
-      'Connect',
-      'Calendar',
-      'Invite',
+      'Overview',
+      'Roll Call',
+      'Incidents',
+      'Submit Attendance',
     ]);
 
     const choir = resolveOversightMenu({
@@ -158,11 +163,11 @@ describe('resolveOversightMenu', () => {
       const section = item.href.split('/').pop() as keyof typeof WORKFORCE_PAGE_COPY;
       expect(WORKFORCE_PAGE_COPY[section]?.title).toBe(item.label);
     }
-    expect(WSF_PAGE_COPY.dashboard.title).toBe('Dashboard');
+    expect(WSF_PAGE_COPY.dashboard.title).toBe('Overview');
     for (const item of WSF_LEADER_NAV) {
-      if (!item.href.startsWith('/dashboard/wsf/')) continue;
-      const section = item.href.split('/').pop() as keyof typeof WSF_PAGE_COPY;
-      expect(WSF_PAGE_COPY[section]?.title).toBe(item.label);
+      if (!item.href.startsWith('/dashboard/cell-minister/')) continue;
+      const section = item.href.split('/').pop() as keyof typeof CELL_MINISTER_PAGE_COPY;
+      expect(CELL_MINISTER_PAGE_COPY[section]?.title).toBe(item.label);
     }
   });
 });

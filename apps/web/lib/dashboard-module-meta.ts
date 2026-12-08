@@ -40,6 +40,7 @@ const MODULE_PAGE_CHROME_PREFIXES = [
   '/dashboard/workforce',
   '/dashboard/discipleship',
   '/dashboard/wsf',
+  '/dashboard/cell-minister',
   '/dashboard/platform/marketing',
 ];
 

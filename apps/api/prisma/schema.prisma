@@ -172,6 +172,8 @@ model Church {
   cellReports               CellReport[]
   cellMeetings              CellMeeting[]
   cellAttendance            CellAttendance[]
+  cellRollCallSessions      CellRollCallSession[]
+  cellRollCallEntries       CellRollCallEntry[]
   cellIncidents             CellIncident[]
   cellTeachingResources     CellTeachingResource[]
   cellWorkforceContacts     CellWorkforceContact[]
@@ -475,6 +477,7 @@ model User {
   cellWorkforceContactsAssigned CellWorkforceContact[] @relation("CellWorkforceContactAssigner")
   cellReportsSubmitted      CellReport[]       @relation("CellReportSubmitter")
   cellAttendanceRecorded    CellAttendance[]   @relation("CellAttendanceRecorder")
+  cellRollCallRecorded      CellRollCallSession[] @relation("CellRollCallRecorder")
   serviceUnitAttendanceRecorded ServiceUnitAttendance[] @relation("ServiceUnitAttendanceRecorder")
   cellIncidentsReported     CellIncident[]     @relation("CellIncidentReporter")
   cellMessagesSent          CellMessage[]      @relation("CellMessageFrom")
@@ -1222,6 +1225,7 @@ model Member {
   wisdom365KidsGrantsChild       Wisdom365KidsGrant[] @relation("Wisdom365KidsChild")
   wisdom365KidsLicenseAssignments Wisdom365LicenseAssignment[] @relation("Wisdom365KidsChildMember")
   cellBranchMembership           CellBranchMember?
+  cellRollCallEntries            CellRollCallEntry[]
   cellPrayerRequests             CellPrayerRequest[]
   workforceReportingAssignments  WorkforceReportingAssignment[]
 
@@ -6117,6 +6121,12 @@ enum CellPrayerStatus {
   CLOSED
 }
 
+enum CellRollCallStatus {
+  PRESENT
+  ABSENT
+  EXCUSED
+}
+
 model CellProvince {
   id           String   @id @default(uuid())
   churchId     String
@@ -6171,6 +6181,7 @@ model CellBranch {
   reports    CellReport[]
   meetings   CellMeeting[]
   attendance CellAttendance[]
+  rollCallSessions CellRollCallSession[]
   incidents  CellIncident[]
   messages   CellMessage[]
   prayers    CellPrayerRequest[]
@@ -6308,6 +6319,41 @@ model CellAttendance {
 
   @@index([churchId, branchId, weekStart])
   @@map("cell_attendance")
+}
+
+model CellRollCallSession {
+  id               String   @id @default(uuid())
+  churchId         String
+  branchId         String
+  meetingDate      DateTime
+  recordedByUserId String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  church     Church              @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  branch     CellBranch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  recordedBy User                @relation("CellRollCallRecorder", fields: [recordedByUserId], references: [id], onDelete: Cascade)
+  entries    CellRollCallEntry[]
+
+  @@unique([churchId, branchId, meetingDate])
+  @@index([churchId, branchId])
+  @@map("cell_roll_call_sessions")
+}
+
+model CellRollCallEntry {
+  id        String             @id @default(uuid())
+  churchId  String
+  sessionId String
+  memberId  String
+  status    CellRollCallStatus
+
+  church  Church              @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  session CellRollCallSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  member  Member              @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, memberId])
+  @@index([churchId, memberId])
+  @@map("cell_roll_call_entries")
 }
 
 model CellIncident {

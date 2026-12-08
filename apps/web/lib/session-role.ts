@@ -128,7 +128,7 @@ export function memberHomePath(opts?: {
     return '/dashboard/workforce/overview';
   }
   if (opts?.isCellBranchWorkspaceUser) {
-    return '/dashboard/wsf';
+    return '/dashboard/cell-minister';
   }
   if (
     (opts?.unitAdminUnitIds ?? []).length > 0 ||

@@ -31,6 +31,8 @@ export interface MinistryCellsContext {
   deputyProvinceIds?: string[];
   canManage: boolean;
   canAssignDeputies?: boolean;
+  canRemoveDeputies?: boolean;
+  canRequestDeputyRemoval?: boolean;
   canViewAnalytics: boolean;
 }
 

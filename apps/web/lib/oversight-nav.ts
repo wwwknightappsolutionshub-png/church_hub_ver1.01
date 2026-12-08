@@ -1,7 +1,7 @@
 import { Layers } from 'lucide-react';
 import {
   WORKFORCE_LEADER_NAV,
-  WSF_LEADER_NAV,
+  CELL_MINISTER_NAV,
   type DashboardNavItem,
 } from '@/lib/member-nav';
 import { isWorkforceOversightUnitName, menuModeForUnitName } from '@/lib/unit-menu-profile';
@@ -48,33 +48,71 @@ export const WORKFORCE_PAGE_COPY = {
   },
 } as const;
 
-export const WSF_PAGE_COPY = {
-  dashboard: {
-    title: 'Dashboard',
+export const CELL_MINISTER_PAGE_COPY = {
+  overview: {
+    title: 'Overview',
     description:
       'Last attendance, pending Saturday report, members, attendance, incidence, teaching, and new members.',
+  },
+  'roll-call': {
+    title: 'Roll Call',
+    description: 'Per-member Saturday check-in and attendance rate.',
+  },
+  incidents: {
+    title: 'Incidents',
+    description: 'Report incidences affecting your cell.',
+  },
+  attendance: {
+    title: 'Submit Attendance',
+    description: 'Saturday headcount report for your cell.',
+  },
+  performance: {
+    title: 'Performance',
+    description: 'Roll-call attendance rates for each member.',
   },
   connect: {
     title: 'Connect',
     description:
       'A private thread with a church admin, pastor, provincial leader, or assigned workforce leader.',
   },
+  members: {
+    title: 'Members',
+    description: 'Add existing congregants or register new members in your cell.',
+  },
   calendar: {
     title: 'Calendar',
-    description: 'Church-wide events and birthdays of members in this WSF cell.',
+    description: 'Church-wide events and birthdays of members in this cell.',
+  },
+  teaching: {
+    title: 'Teaching',
+    description: 'Upload and view teaching outlines for your cell.',
+  },
+  reminders: {
+    title: 'Reminders',
+    description: 'Absence flags and poke members who missed consecutive Saturdays.',
   },
   invite: {
     title: 'Invite',
-    description: 'One saved reminder sent to every member of this WSF cell.',
+    description: 'One saved reminder sent to every member of this cell.',
   },
 } as const;
 
+/** @deprecated */
+export const WSF_PAGE_COPY = {
+  dashboard: CELL_MINISTER_PAGE_COPY.overview,
+  connect: CELL_MINISTER_PAGE_COPY.connect,
+  calendar: CELL_MINISTER_PAGE_COPY.calendar,
+  invite: CELL_MINISTER_PAGE_COPY.invite,
+} as const;
+
 export type WorkforceSection = keyof typeof WORKFORCE_PAGE_COPY;
-export type WsfSection = keyof typeof WSF_PAGE_COPY;
+export type CellMinisterSection = keyof typeof CELL_MINISTER_PAGE_COPY;
+export type WsfSection = 'dashboard' | 'connect' | 'calendar' | 'invite';
 
 export type OversightMenuMode =
   | 'workforce'
   | 'wsf'
+  | 'cell-minister'
   | 'establishment'
   | 'unit-leader'
   | 'member-unit'
@@ -157,11 +195,14 @@ export function resolveOversightMenu(input: {
 
   const onWsf =
     input.pathname === '/dashboard/wsf' || input.pathname.startsWith('/dashboard/wsf/');
+  const onCellMinister =
+    input.pathname === '/dashboard/cell-minister' ||
+    input.pathname.startsWith('/dashboard/cell-minister/');
   const onCells = input.pathname.startsWith('/dashboard/ministry-cells');
   const onWorkforce = input.pathname.startsWith('/dashboard/workforce');
 
-  if ((onWsf || onCells) && input.isCellBranchWorkspaceUser) {
-    return { mode: 'wsf', leadership: withHub(WSF_LEADER_NAV, showHub) };
+  if ((onCellMinister || onWsf || onCells) && input.isCellBranchWorkspaceUser) {
+    return { mode: 'cell-minister', leadership: withHub(CELL_MINISTER_NAV, showHub) };
   }
   if (onWorkforce && input.workforceLeaderUnitIds.length > 0) {
     return { mode: 'workforce', leadership: withHub(WORKFORCE_LEADER_NAV, showHub) };
@@ -170,19 +211,20 @@ export function resolveOversightMenu(input: {
     focusUnitId &&
     (workforceIds.has(focusUnitId) ||
       (input.activeUnitName && isWorkforceOversightUnitName(input.activeUnitName)));
-  if (focusIsWorkforce && !onWsf && !onCells) {
+  if (focusIsWorkforce && !onWsf && !onCellMinister && !onCells) {
     return { mode: 'workforce', leadership: withHub(WORKFORCE_LEADER_NAV, showHub) };
   }
   if (
     input.workforceLeaderUnitIds.length > 0 &&
     !focusUnitId &&
     !onWsf &&
+    !onCellMinister &&
     !onCells
   ) {
     return { mode: 'workforce', leadership: withHub(WORKFORCE_LEADER_NAV, showHub) };
   }
   if (input.isCellBranchWorkspaceUser) {
-    return { mode: 'wsf', leadership: withHub(WSF_LEADER_NAV, showHub) };
+    return { mode: 'cell-minister', leadership: withHub(CELL_MINISTER_NAV, showHub) };
   }
   return { mode: 'passthrough', leadership: null };
 }

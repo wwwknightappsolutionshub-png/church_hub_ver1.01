@@ -461,11 +461,22 @@ function FollowUpPageContent() {
                   ) : null}
                 </Button>
                 {filtersOpen ? (
-                  <div
-                    role="dialog"
-                    aria-label="Assignee and date filters"
-                    className="absolute right-0 z-30 mt-1 w-[min(100vw-2rem,18rem)] rounded-lg border border-border bg-card p-3 shadow-lg"
-                  >
+                  <>
+                    <button
+                      type="button"
+                      className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+                      aria-label="Close filters"
+                      onClick={() => setFiltersOpen(false)}
+                    />
+                    <div
+                      role="dialog"
+                      aria-label="Assignee and date filters"
+                      className={cn(
+                        'z-50 rounded-lg border border-border bg-card p-3 shadow-lg',
+                        'max-lg:fixed max-lg:inset-x-4 max-lg:top-[max(4.5rem,env(safe-area-inset-top))] max-lg:max-h-[min(70vh,calc(100dvh-6rem))] max-lg:overflow-y-auto',
+                        'lg:absolute lg:right-0 lg:mt-1 lg:w-[min(100vw-2rem,18rem)]',
+                      )}
+                    >
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                         Filters
@@ -525,6 +536,7 @@ function FollowUpPageContent() {
                       </div>
                     </div>
                   </div>
+                  </>
                 ) : null}
               </div>
             ) : null}
@@ -534,23 +546,35 @@ function FollowUpPageContent() {
                   size="sm"
                   variant="outline"
                   type="button"
-                  className="h-9 whitespace-nowrap"
+                  className="h-9 shrink-0 px-2 lg:px-3"
                   aria-expanded={exportOpen}
                   aria-haspopup="menu"
+                  aria-label="Export PDF"
                   onClick={() => {
                     setFiltersOpen(false);
                     setExportOpen((o) => !o);
                   }}
                   disabled={filteredItems.length === 0}
                 >
-                  <Download className="mr-1.5 h-4 w-4 shrink-0" />
-                  Export PDF
+                  <Download className="h-4 w-4 shrink-0 lg:mr-1.5" />
+                  <span className="hidden lg:inline">Export PDF</span>
                 </Button>
                 {exportOpen ? (
-                  <div
-                    role="menu"
-                    className="absolute right-0 z-30 mt-1 w-64 rounded-lg border border-border bg-card p-1 shadow-lg"
-                  >
+                  <>
+                    <button
+                      type="button"
+                      className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+                      aria-label="Close export menu"
+                      onClick={() => setExportOpen(false)}
+                    />
+                    <div
+                      role="menu"
+                      className={cn(
+                        'z-50 rounded-lg border border-border bg-card p-1 shadow-lg',
+                        'max-lg:fixed max-lg:inset-x-4 max-lg:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]',
+                        'lg:absolute lg:right-0 lg:mt-1 lg:w-64',
+                      )}
+                    >
                     {exportOptions.map((opt) => (
                       <button
                         key={opt.label}
@@ -563,6 +587,7 @@ function FollowUpPageContent() {
                       </button>
                     ))}
                   </div>
+                  </>
                 ) : null}
               </div>
             ) : null}

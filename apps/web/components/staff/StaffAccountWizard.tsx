@@ -18,7 +18,7 @@ export type AccessTypeId =
   | 'unit_leader'
   | 'pastor'
   | 'provincial_wsf'
-  | 'wsf_leader'
+  | 'church_member'
   | 'bus_coordinator'
   | 'leader';
 
@@ -59,14 +59,32 @@ export const ROLE_DISPLAY: Record<
     description: 'Oversees WSF / cell provinces and branch leaders.',
   },
   MEMBER: {
-    label: 'WSF Leader',
-    description: 'Fellowship / cell leadership without church-wide admin.',
+    label: 'Church member',
+    description: 'Login for a congregant. Cell ministers are assigned in Ministry/Cells, not here.',
+  },
+  CELL_MINISTER: {
+    label: 'Cell minister',
+    description: 'Assigned via Ministry/Cells → Cell Ministers (not created from this wizard).',
   },
   DRIVER: {
     label: 'Bus Coordinator',
     description: 'Coordinates bus ministry routes and related tools.',
   },
+  /** Legacy role rows before CELL_MINISTER migration */
+  WSF_LEADER: {
+    label: 'Cell minister',
+    description: 'Assigned via Ministry/Cells. Use Cell Ministers to assign or change.',
+  },
 };
+
+const LEGACY_ROLE_ALIASES: Record<string, keyof typeof ROLE_DISPLAY> = {
+  WSF_LEADER: 'WSF_LEADER',
+};
+
+export function staffRoleMeta(roleName: string) {
+  const key = LEGACY_ROLE_ALIASES[roleName] ?? roleName;
+  return ROLE_DISPLAY[key as keyof typeof ROLE_DISPLAY];
+}
 
 export const ACCESS_TYPES: Array<{
   id: AccessTypeId;
@@ -113,12 +131,12 @@ export const ACCESS_TYPES: Array<{
     icon: MapPinned,
   },
   {
-    id: 'wsf_leader',
-    label: 'WSF Leader',
+    id: 'church_member',
+    label: 'Church member',
     role: 'MEMBER',
     needsUnit: false,
     description:
-      'Leads a local WSF / fellowship cell. Access is focused on discipleship and cell participation, not church-wide administration.',
+      'Creates a congregant login only. To assign a Cell Minister, use Ministry/Cells → assign an unassigned cell shell.',
     icon: Crown,
   },
   {
@@ -147,12 +165,18 @@ export function accessTypeFromRoles(roles: string[]): AccessTypeId {
   if (roles.includes('PROVINCIAL_LEADER')) return 'provincial_wsf';
   if (roles.includes('DRIVER')) return 'bus_coordinator';
   if (roles.includes('LEADER')) return 'unit_leader';
-  if (roles.includes('MEMBER')) return 'wsf_leader';
+  if (roles.includes('CELL_MINISTER')) return 'church_member';
+  if (roles.includes('MEMBER')) return 'church_member';
   return 'admin';
 }
 
 export function formatRoleLabel(roleName: string) {
-  return ROLE_DISPLAY[roleName]?.label ?? roleName.replaceAll('_', ' ');
+  const key = LEGACY_ROLE_ALIASES[roleName] ?? roleName;
+  const meta = ROLE_DISPLAY[key as keyof typeof ROLE_DISPLAY];
+  if (meta) return meta.label;
+  const normalized = roleName.replaceAll('_', ' ');
+  if (/wsf\s*leader/i.test(normalized)) return ROLE_DISPLAY.CELL_MINISTER.label;
+  return normalized;
 }
 
 interface Props {

@@ -47,7 +47,20 @@ import {
   requireCellPostcode,
 } from './cell-province.util';
 import type { AssignCellDeputyDto } from './dto/cell-deputy.dto';
+import {
+  assertCellMeetingSaturday,
+  normalizeCellMeetingDateUtc,
+} from './cell-meeting-date.util';
+import type { UpsertCellRollCallInput } from './dto/cell-roll-call.dto';
+import type { PokeCellMemberInput } from './dto/assign-cell-minister.dto';
+import type { DeputyRemovalRequestInput } from './dto/deputy-removal-request.dto';
 import { MemberPrivacyService } from '../member-privacy/member-privacy.service';
+import { SecurityAuditService } from '../../common/security/security-audit.service';
+import {
+  grantCellMinisterRole,
+  revokeRefreshTokensForUser,
+  syncCellMinisterRoleForUser,
+} from './cell-minister-role.util';
 
 const branchInclude = {
   leader: { select: { id: true, firstName: true, lastName: true, email: true } },
@@ -97,6 +110,7 @@ export class MinistryCellsService {
     private readonly sms: SmsAdapter,
     private readonly memberPrivacy: MemberPrivacyService,
     private readonly uploads: UploadsService,
+    private readonly securityAudit: SecurityAuditService,
   ) {}
 
   async getContext(user: AuthUser, churchId: string) {
@@ -113,6 +127,8 @@ export class MinistryCellsService {
         deputyProvinceIds: [] as string[],
         canManage: false,
         canAssignDeputies: false,
+        canRemoveDeputies: false,
+        canRequestDeputyRemoval: false,
         canViewAnalytics: false,
       };
     }
@@ -131,10 +147,16 @@ export class MinistryCellsService {
       /** Branch cell roles (minister / assistant / secretary) and hub staff/province primary. */
       canAssignDeputies:
         canManage ||
-        ctx.role === 'cellLeader' ||
+        (ctx.role === 'cellLeader' && !ctx.isDeputy && !!ctx.leaderBranchId) ||
         (!ctx.isDeputy && ctx.role === 'provincialLeader'),
+      canRequestDeputyRemoval:
+        ctx.role === 'cellLeader' &&
+        !ctx.isDeputy &&
+        !!ctx.leaderBranchId &&
+        !canManage,
       /** Hub analytics only — cell workspace users stay on their branch. */
       canViewAnalytics: isHubLeader,
+      canRemoveDeputies: canManage,
     };
   }
 
@@ -463,17 +485,92 @@ export class MinistryCellsService {
       await this.assertLeaderAvailable(churchId, body.leaderUserId);
     }
     const provinceId = await this.resolveProvinceIdForPostcode(churchId, postcode);
-    return this.prisma.cellBranch.create({
+    const branch = await this.prisma.cellBranch.create({
       data: {
         churchId,
         name: body.name.trim(),
         location: body.location?.trim() || null,
         postcode,
         provinceId,
-        leaderUserId: body.leaderUserId || null,
+        leaderUserId: null,
       },
       include: branchInclude,
     });
+    if (body.leaderUserId) {
+      return this.assignBranchMinister(user, churchId, branch.id, {
+        leaderUserId: body.leaderUserId,
+      });
+    }
+    return branch;
+  }
+
+  async listUnassignedBranches(user: AuthUser, churchId: string) {
+    const ctx = await this.access.assertCanAccess(user, churchId);
+    if (ctx.role !== 'admin' && ctx.role !== 'pastor' && ctx.role !== 'provincialLeader') {
+      throw new ForbiddenException('Not allowed to list unassigned cells');
+    }
+    const branchWhere: Prisma.CellBranchWhereInput = { churchId, leaderUserId: null };
+    if (ctx.role === 'provincialLeader' && ctx.leaderProvinceId) {
+      branchWhere.provinceId = ctx.leaderProvinceId;
+    }
+    const rows = await this.prisma.cellBranch.findMany({
+      where: branchWhere,
+      select: {
+        id: true,
+        name: true,
+        location: true,
+        postcode: true,
+        province: { select: { name: true } },
+      },
+      orderBy: { name: 'asc' },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      location: r.location,
+      postcode: r.postcode,
+      provinceName: r.province?.name ?? null,
+    }));
+  }
+
+  async assignBranchMinister(
+    user: AuthUser,
+    churchId: string,
+    branchId: string,
+    body: { leaderUserId: string },
+  ) {
+    await this.access.assertLeadership(user, churchId);
+    const branch = await this.getBranchOrThrow(churchId, branchId);
+    if (branch.leaderUserId) {
+      throw new BadRequestException(
+        'This cell already has a minister. Remove the current minister before reassigning.',
+      );
+    }
+    await this.assertLeaderAvailable(churchId, body.leaderUserId);
+    const wrote = await this.prisma.cellBranch.updateMany({
+      where: { id: branchId, churchId },
+      data: { leaderUserId: body.leaderUserId },
+    });
+    if (wrote.count !== 1) throw new NotFoundException('Branch not found');
+    const updated = await this.prisma.cellBranch.findFirst({
+      where: { id: branchId, churchId },
+      include: branchInclude,
+    });
+    if (!updated) throw new NotFoundException('Branch not found');
+
+    await grantCellMinisterRole(this.prisma, body.leaderUserId);
+    await this.sendCellMinisterWelcome(churchId, body.leaderUserId, updated.name);
+
+    await this.securityAudit.append({
+      churchId,
+      actorId: user.userId,
+      action: 'CELL_MINISTER_ASSIGNED',
+      targetType: 'User',
+      targetId: body.leaderUserId,
+      metadata: { branchId, branchName: updated.name },
+    });
+
+    return updated;
   }
 
   async updateBranch(
@@ -496,7 +593,14 @@ export class MinistryCellsService {
     const data: Prisma.CellBranchUncheckedUpdateInput = {};
     if (body.name !== undefined) data.name = body.name.trim();
     if (body.location !== undefined) data.location = body.location?.trim() || null;
+    const prevLeader = await this.prisma.cellBranch.findFirst({
+      where: { id: branchId, churchId },
+      select: { leaderUserId: true },
+    });
     if (body.leaderUserId !== undefined) {
+      if (body.leaderUserId) {
+        await this.assertLeaderAvailable(churchId, body.leaderUserId, branchId);
+      }
       data.leaderUserId = body.leaderUserId;
     }
     if (body.postcode !== undefined) {
@@ -504,11 +608,32 @@ export class MinistryCellsService {
       data.postcode = postcode;
       data.provinceId = await this.resolveProvinceIdForPostcode(churchId, postcode);
     }
-    return this.prisma.cellBranch.update({
+    const updated = await this.prisma.cellBranch.update({
       where: { id: branchId },
       data,
       include: branchInclude,
     });
+    if (body.leaderUserId !== undefined) {
+      const oldId = prevLeader?.leaderUserId ?? null;
+      const newId = body.leaderUserId ?? null;
+      if (newId) {
+        await grantCellMinisterRole(this.prisma, newId);
+        await this.sendCellMinisterWelcome(churchId, newId, updated.name);
+        await this.securityAudit.append({
+          churchId,
+          actorId: user.userId,
+          action: 'CELL_MINISTER_ASSIGNED',
+          targetType: 'User',
+          targetId: newId,
+          metadata: { branchId, branchName: updated.name },
+        });
+      }
+      if (oldId && oldId !== newId) {
+        await syncCellMinisterRoleForUser(this.prisma, churchId, oldId);
+        await revokeRefreshTokensForUser(this.prisma, oldId);
+      }
+    }
+    return updated;
   }
 
   async deleteBranch(user: AuthUser, churchId: string, branchId: string) {
@@ -701,14 +826,93 @@ export class MinistryCellsService {
     });
   }
 
+  async requestBranchDeputyRemoval(
+    user: AuthUser,
+    churchId: string,
+    branchId: string,
+    deputyId: string,
+    body: DeputyRemovalRequestInput,
+  ) {
+    const ctx = await this.access.resolveRole(user, churchId);
+    if (ctx.role === 'admin' || ctx.role === 'pastor') {
+      throw new BadRequestException(
+        'Church staff can remove deputies directly; use Remove instead of requesting.',
+      );
+    }
+    await this.access.assertBranchMinisterWrite(user, churchId, branchId);
+    if (ctx.isDeputy) {
+      throw new ForbiddenException('Only the primary cell minister can request deputy removal');
+    }
+    const row = await this.prisma.cellLeadershipDeputy.findFirst({
+      where: { id: deputyId, churchId, branchId },
+      include: {
+        user: { select: { firstName: true, lastName: true, email: true } },
+      },
+    });
+    if (!row) throw new NotFoundException('Deputy assignment not found');
+    const branch = await this.prisma.cellBranch.findFirst({
+      where: { id: branchId, churchId },
+      select: { name: true },
+    });
+    const deputyName = `${row.user.firstName} ${row.user.lastName}`.trim();
+    const roleLabel = row.role === 'ASSISTANT' ? 'Assistant' : 'Secretary';
+    const title = `Deputy removal requested: ${deputyName}`;
+    const text = [
+      `${user.firstName} ${user.lastName}`.trim(),
+      `requested removal of ${roleLabel} ${deputyName} from cell “${branch?.name ?? 'branch'}”.`,
+      body.reason?.trim() ? `Reason: ${body.reason.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const recipients = await findOneAdminAndOnePastor(this.prisma, churchId);
+    for (const recipient of recipients) {
+      await this.prisma.notification.create({
+        data: {
+          churchId,
+          userId: recipient.id,
+          title,
+          body: text.slice(0, 2000),
+          type: 'GENERAL',
+          data: {
+            kind: 'CELL_DEPUTY_REMOVAL_REQUEST',
+            branchId,
+            deputyId,
+            requestedByUserId: user.userId,
+          },
+        },
+      });
+    }
+
+    await this.securityAudit.append({
+      churchId,
+      actorId: user.userId,
+      action: 'CELL_DEPUTY_REMOVAL_REQUESTED',
+      targetType: 'User',
+      targetId: row.userId,
+      metadata: { branchId, deputyId, role: row.role },
+    });
+
+    return { ok: true };
+  }
+
   async removeBranchDeputy(
     user: AuthUser,
     churchId: string,
     branchId: string,
     deputyId: string,
   ) {
-    await this.access.assertCanAssignDeputies(user, churchId, { branchId });
-    return this.removeDeputy(churchId, deputyId, { branchId });
+    await this.access.assertCanRemoveBranchDeputies(user, churchId, branchId);
+    const existing = await this.prisma.cellLeadershipDeputy.findFirst({
+      where: { id: deputyId, churchId, branchId },
+      select: { userId: true },
+    });
+    const removed = await this.removeDeputy(churchId, deputyId, { branchId });
+    if (existing) {
+      await syncCellMinisterRoleForUser(this.prisma, churchId, existing.userId);
+      await revokeRefreshTokensForUser(this.prisma, existing.userId);
+    }
+    return removed;
   }
 
   async removeProvinceDeputy(
@@ -828,6 +1032,10 @@ export class MinistryCellsService {
             },
           },
         });
+
+    if (args.scope === 'BRANCH') {
+      await grantCellMinisterRole(this.prisma, userId);
+    }
 
     return {
       id: row.id,
@@ -1233,14 +1441,11 @@ export class MinistryCellsService {
         ? this.nonNegInt(body.presentCount, 'presentCount')
         : demographicTotal;
 
-    const meetingDate = body.meetingDate
-      ? new Date(body.meetingDate)
-      : body.weekStart
-        ? new Date(body.weekStart)
-        : new Date();
-    if (Number.isNaN(meetingDate.getTime())) {
-      throw new BadRequestException('Invalid meeting date');
+    const meetingDateRaw = body.meetingDate ?? body.weekStart;
+    if (!meetingDateRaw) {
+      throw new BadRequestException('Meeting date is required (Saturday only)');
     }
+    const meetingDate = assertCellMeetingSaturday(meetingDateRaw);
     const weekStart = body.weekStart ? new Date(body.weekStart) : this.startOfWeek(meetingDate);
     if (Number.isNaN(weekStart.getTime())) {
       throw new BadRequestException('Invalid week start');
@@ -1323,12 +1528,10 @@ export class MinistryCellsService {
           ? demographicTotal
           : existing.presentCount;
 
-    const meetingDate = body.meetingDate
-      ? new Date(body.meetingDate)
-      : existing.meetingDate ?? existing.weekStart;
-    if (Number.isNaN(meetingDate.getTime())) {
-      throw new BadRequestException('Invalid meeting date');
-    }
+    const meetingDateRaw = body.meetingDate
+      ? body.meetingDate
+      : (existing.meetingDate ?? existing.weekStart).toISOString().slice(0, 10);
+    const meetingDate = assertCellMeetingSaturday(meetingDateRaw);
     const weekStart = body.weekStart
       ? new Date(body.weekStart)
       : this.startOfWeek(meetingDate);
@@ -1355,6 +1558,381 @@ export class MinistryCellsService {
 
     await this.notifyLeadershipOfAttendance(churchId, branchId, row, 'updated');
     return row;
+  }
+
+  async listRollCallSessions(
+    user: AuthUser,
+    churchId: string,
+    branchId: string,
+    from?: string,
+    to?: string,
+  ) {
+    await this.access.assertBranchAccess(user, churchId, branchId);
+    const where: Prisma.CellRollCallSessionWhereInput = { churchId, branchId };
+    if (from || to) {
+      where.meetingDate = {};
+      if (from) where.meetingDate.gte = normalizeCellMeetingDateUtc(from);
+      if (to) where.meetingDate.lte = normalizeCellMeetingDateUtc(to);
+    }
+    const sessions = await this.prisma.cellRollCallSession.findMany({
+      where,
+      orderBy: { meetingDate: 'desc' },
+      take: 52,
+      include: {
+        _count: { select: { entries: true } },
+        entries: { where: { status: 'PRESENT' }, select: { id: true } },
+      },
+    });
+    return sessions.map((s) => ({
+      id: s.id,
+      meetingDate: s.meetingDate.toISOString(),
+      presentCount: s.entries.length,
+      entryCount: s._count.entries,
+      recordedAt: s.updatedAt.toISOString(),
+    }));
+  }
+
+  async getRollCallSession(
+    user: AuthUser,
+    churchId: string,
+    branchId: string,
+    sessionId: string,
+  ) {
+    await this.access.assertBranchAccess(user, churchId, branchId);
+    const session = await this.prisma.cellRollCallSession.findFirst({
+      where: { id: sessionId, churchId, branchId },
+      include: {
+        entries: {
+          include: {
+            member: {
+              select: { id: true, firstName: true, lastName: true },
+            },
+          },
+        },
+      },
+    });
+    if (!session) throw new NotFoundException('Roll call session not found');
+    return {
+      id: session.id,
+      meetingDate: session.meetingDate.toISOString(),
+      entries: session.entries.map((e) => ({
+        memberId: e.memberId,
+        status: e.status,
+        name: `${e.member.firstName} ${e.member.lastName}`.trim(),
+      })),
+    };
+  }
+
+  async upsertRollCallSession(
+    user: AuthUser,
+    churchId: string,
+    branchId: string,
+    body: UpsertCellRollCallInput,
+  ) {
+    await this.access.assertBranchMinisterWrite(user, churchId, branchId);
+    const meetingDate = normalizeCellMeetingDateUtc(body.meetingDate);
+    const memberIds = [...new Set(body.entries.map((e) => e.memberId))];
+    const roster = await this.prisma.cellBranchMember.findMany({
+      where: { churchId, branchId, memberId: { in: memberIds } },
+      select: { memberId: true },
+    });
+    if (roster.length !== memberIds.length) {
+      throw new BadRequestException('Every roll-call entry must be a member of this cell');
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const session = await tx.cellRollCallSession.upsert({
+        where: {
+          churchId_branchId_meetingDate: { churchId, branchId, meetingDate },
+        },
+        create: {
+          churchId,
+          branchId,
+          meetingDate,
+          recordedByUserId: user.userId,
+        },
+        update: { recordedByUserId: user.userId },
+      });
+      await tx.cellRollCallEntry.deleteMany({ where: { sessionId: session.id } });
+      await tx.cellRollCallEntry.createMany({
+        data: body.entries.map((e) => ({
+          churchId,
+          sessionId: session.id,
+          memberId: e.memberId,
+          status: e.status,
+        })),
+      });
+      return session.id;
+    });
+    await this.securityAudit.append({
+      churchId,
+      actorId: user.userId,
+      action: 'CELL_ROLL_CALL_RECORDED',
+      targetType: 'CellBranch',
+      targetId: branchId,
+      metadata: { meetingDate: meetingDate.toISOString(), sessionId: result },
+    });
+    await this.evaluateRollCallAbsenceAlerts(user, churchId, branchId);
+    return this.getRollCallSession(user, churchId, branchId, result);
+  }
+
+  async listBranchReminders(user: AuthUser, churchId: string, branchId: string) {
+    await this.access.assertBranchAccess(user, churchId, branchId);
+    return this.buildBranchReminderRows(churchId, branchId);
+  }
+
+  async pokeCellMember(
+    user: AuthUser,
+    churchId: string,
+    branchId: string,
+    body: PokeCellMemberInput,
+  ) {
+    await this.access.assertBranchMinisterWrite(user, churchId, branchId);
+    const link = await this.prisma.cellBranchMember.findFirst({
+      where: { churchId, branchId, memberId: body.memberId },
+      include: {
+        member: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            phone: true,
+            userId: true,
+          },
+        },
+      },
+    });
+    if (!link?.member) throw new NotFoundException('Member not in this cell');
+    const member = link.member;
+    const name = `${member.firstName} ${member.lastName}`.trim();
+    const channels = {
+      email: body.channels?.email !== false,
+      whatsapp: body.channels?.whatsapp !== false,
+      inApp: body.channels?.inApp !== false,
+    };
+    const subject = 'We Miss You';
+    const text = `Hello ${member.firstName},\n\nYour cell family misses you! We would love to see you at the next Saturday meeting.\n`;
+    if (channels.email && member.email) {
+      await this.email.send({
+        to: member.email,
+        subject,
+        body: text,
+        html: `<p>${escapeHtml(text).replace(/\n/g, '<br/>')}</p>`,
+        churchId,
+        purpose: 'transactional',
+      });
+    }
+    if (channels.whatsapp && member.phone) {
+      await trySendWhatsApp(this.sms, this.logger, {
+        to: member.phone,
+        body: `${subject}\n\n${text}`,
+        churchId,
+        label: 'Cell poke',
+      });
+    }
+    if (channels.inApp && member.userId) {
+      await this.prisma.notification.create({
+        data: {
+          churchId,
+          userId: member.userId,
+          title: subject,
+          body: text.slice(0, 2000),
+          type: 'GENERAL',
+          data: { kind: 'CELL_WE_MISS_YOU', branchId },
+        },
+      });
+    }
+    await this.securityAudit.append({
+      churchId,
+      actorId: user.userId,
+      action: 'CELL_MEMBER_POKE',
+      targetType: 'Member',
+      targetId: member.id,
+      metadata: { branchId },
+    });
+    return { ok: true };
+  }
+
+  private async buildBranchReminderRows(churchId: string, branchId: string) {
+    const sessions = await this.prisma.cellRollCallSession.findMany({
+      where: { churchId, branchId },
+      orderBy: { meetingDate: 'desc' },
+      take: 8,
+      select: {
+        id: true,
+        meetingDate: true,
+        entries: { select: { memberId: true, status: true } },
+      },
+    });
+    const roster = await this.prisma.cellBranchMember.findMany({
+      where: { churchId, branchId },
+      include: {
+        member: { select: { id: true, firstName: true, lastName: true } },
+      },
+    });
+    const sorted = [...sessions].sort(
+      (a, b) => b.meetingDate.getTime() - a.meetingDate.getTime(),
+    );
+    return roster.map((link) => {
+      const memberId = link.memberId;
+      let consecutiveAbsent = 0;
+      for (const s of sorted) {
+        const entry = s.entries.find((e) => e.memberId === memberId);
+        if (entry?.status === 'PRESENT') break;
+        if (entry?.status === 'EXCUSED') break;
+        consecutiveAbsent += 1;
+      }
+      const redFlag = consecutiveAbsent >= 2;
+      const critical = consecutiveAbsent >= 4;
+      return {
+        memberId,
+        name: `${link.member.firstName} ${link.member.lastName}`.trim(),
+        consecutiveSaturdayAbsences: consecutiveAbsent,
+        redFlag,
+        critical,
+      };
+    });
+  }
+
+  private async evaluateRollCallAbsenceAlerts(
+    user: AuthUser,
+    churchId: string,
+    branchId: string,
+  ) {
+    const branch = await this.prisma.cellBranch.findFirst({
+      where: { id: branchId, churchId },
+      select: { name: true, leaderUserId: true },
+    });
+    if (!branch?.leaderUserId) return;
+    const rows = await this.buildBranchReminderRows(churchId, branchId);
+    const minister = await this.prisma.user.findFirst({
+      where: { id: branch.leaderUserId, churchId },
+      select: { id: true, email: true, firstName: true },
+    });
+    if (!minister) return;
+
+    for (const row of rows) {
+      if (row.redFlag) {
+        const dedupeKey = `CELL_ABSENCE_FLAG:${branchId}:${row.memberId}:${row.consecutiveSaturdayAbsences}`;
+        const existing = await this.prisma.notification.findFirst({
+          where: {
+            churchId,
+            userId: minister.id,
+            title: { contains: row.name },
+            body: { contains: 'consecutive Saturday' },
+            createdAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+          },
+        });
+        if (!existing && row.consecutiveSaturdayAbsences === 2) {
+          await this.prisma.notification.create({
+            data: {
+              churchId,
+              userId: minister.id,
+              title: `Attendance flag: ${row.name}`,
+              body: `${row.name} has missed 2 consecutive Saturday roll calls. Consider reaching out.`,
+              type: 'GENERAL',
+              data: { kind: 'CELL_ABSENCE_FLAG', branchId, memberId: row.memberId, dedupeKey },
+            },
+          });
+        }
+      }
+      if (row.critical) {
+        const subject = `Check Up On Your Member "${row.name}" Now`;
+        const already = await this.prisma.notification.findFirst({
+          where: {
+            churchId,
+            userId: minister.id,
+            data: {
+              path: ['kind'],
+              equals: 'CELL_ABSENCE_4WEEK',
+            },
+          },
+        });
+        void already;
+        const recent = await this.prisma.notification.findFirst({
+          where: {
+            churchId,
+            userId: minister.id,
+            createdAt: { gte: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000) },
+            body: { contains: row.name },
+            title: subject,
+          },
+        });
+        if (!recent) {
+          const body = `${row.name} has missed 4 consecutive Saturday roll calls. Please check up on them now.`;
+          await this.prisma.notification.create({
+            data: {
+              churchId,
+              userId: minister.id,
+              title: subject,
+              body,
+              type: 'GENERAL',
+              data: { kind: 'CELL_ABSENCE_4WEEK', branchId, memberId: row.memberId },
+            },
+          });
+          if (minister.email) {
+            await this.email.send({
+              to: minister.email,
+              subject,
+              body,
+              html: `<p>${escapeHtml(body)}</p>`,
+              churchId,
+              purpose: 'transactional',
+            });
+          }
+        }
+      }
+    }
+    void user;
+  }
+
+  async rollCallMemberStats(
+    user: AuthUser,
+    churchId: string,
+    branchId: string,
+    sessionsLimit = 12,
+  ) {
+    await this.access.assertBranchAccess(user, churchId, branchId);
+    const sessions = await this.prisma.cellRollCallSession.findMany({
+      where: { churchId, branchId },
+      orderBy: { meetingDate: 'desc' },
+      take: Math.min(Math.max(sessionsLimit, 1), 52),
+      select: {
+        id: true,
+        meetingDate: true,
+        entries: { select: { memberId: true, status: true } },
+      },
+    });
+    const roster = await this.prisma.cellBranchMember.findMany({
+      where: { churchId, branchId },
+      include: {
+        member: { select: { id: true, firstName: true, lastName: true } },
+      },
+    });
+    const sessionCount = sessions.length;
+    const entryBySessionMember = new Map<string, string>();
+    for (const s of sessions) {
+      for (const e of s.entries) {
+        entryBySessionMember.set(`${s.id}:${e.memberId}`, e.status);
+      }
+    }
+
+    return roster.map((link) => {
+      let present = 0;
+      for (const s of sessions) {
+        const status = entryBySessionMember.get(`${s.id}:${link.memberId}`) ?? 'ABSENT';
+        if (status === 'PRESENT') present += 1;
+      }
+      const rate = sessionCount > 0 ? Math.round((present / sessionCount) * 100) : null;
+      return {
+        memberId: link.memberId,
+        name: `${link.member.firstName} ${link.member.lastName}`.trim(),
+        presentCount: present,
+        sessionsInWindow: sessionCount,
+        attendanceRatePercent: rate,
+      };
+    });
   }
 
   private async notifyLeadershipOfAttendance(
@@ -2450,7 +3028,51 @@ export class MinistryCellsService {
       where: { id: leaderUserId, churchId, isActive: true },
     });
     if (!user) throw new BadRequestException('Leader user not found in this church');
-    void excludeBranchId;
+    const taken = await this.prisma.cellBranch.findFirst({
+      where: {
+        churchId,
+        leaderUserId,
+        ...(excludeBranchId ? { id: { not: excludeBranchId } } : {}),
+      },
+      select: { id: true, name: true },
+    });
+    if (taken) {
+      throw new BadRequestException(
+        `This person already leads cell “${taken.name}”. Each minister may lead only one cell.`,
+      );
+    }
+  }
+
+  private async sendCellMinisterWelcome(churchId: string, userId: string, cellName: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, churchId },
+      select: { email: true, firstName: true, lastName: true, phone: true },
+    });
+    const church = await this.prisma.church.findUnique({
+      where: { id: churchId },
+      select: { name: true },
+    });
+    if (!user?.email) return;
+    const subject = `You are now Cell Minister for ${cellName}`;
+    const body = `Hello ${user.firstName},\n\nYou have been assigned as Cell Minister for ${cellName} at ${church?.name ?? 'your church'}.\n\nSign in to Church Hub to use your Cell Minister workspace: roll call, attendance, members, and reminders.\n`;
+    await this.email.send({
+      to: user.email,
+      subject,
+      body,
+      html: `<p>${escapeHtml(body).replace(/\n/g, '<br/>')}</p>`,
+      churchId,
+      purpose: 'transactional',
+    });
+    await this.prisma.notification.create({
+      data: {
+        churchId,
+        userId,
+        title: subject,
+        body: body.slice(0, 2000),
+        type: 'GENERAL',
+        data: { kind: 'CELL_MINISTER_WELCOME', cellName },
+      },
+    });
   }
 
   private async resolveProvinceIdForPostcode(

@@ -28,6 +28,7 @@ type DateFieldProps = {
   min?: string;
   max?: string;
   disabled?: boolean;
+  isDateDisabled?: (day: Date) => boolean;
 };
 
 function parseValue(value: string): Date | null {
@@ -49,6 +50,7 @@ export function DateField({
   min,
   max,
   disabled = false,
+  isDateDisabled: isDateDisabledProp,
   'aria-label': ariaLabel,
   panelExtra,
   closeOnSelect = true,
@@ -97,6 +99,7 @@ export function DateField({
     if (maxDate && day > new Date(maxDate.getFullYear(), maxDate.getMonth(), maxDate.getDate())) {
       return true;
     }
+    if (isDateDisabledProp?.(day)) return true;
     return false;
   };
 

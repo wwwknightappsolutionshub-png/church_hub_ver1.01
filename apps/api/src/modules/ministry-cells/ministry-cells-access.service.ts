@@ -175,6 +175,22 @@ export class MinistryCellsAccessService {
     return ctx;
   }
 
+  /** Roll call, poke, and similar actions for a single cell — not province-wide oversight. */
+  async assertBranchMinisterWrite(user: AuthUser, churchId: string, branchId: string) {
+    const ctx = await this.assertCanAccess(user, churchId);
+    if (ctx.role === 'admin' || ctx.role === 'pastor') return ctx;
+    if (ctx.deputyBranchIds.includes(branchId)) return ctx;
+    const branch = await this.prisma.cellBranch.findFirst({
+      where: { id: branchId, churchId },
+      select: { leaderUserId: true },
+    });
+    if (!branch) throw new NotFoundException('Branch not found');
+    if (branch.leaderUserId === user.userId) return ctx;
+    throw new ForbiddenException(
+      'Only the cell minister or their Assistant/Secretary can perform this action',
+    );
+  }
+
   async assertLeadership(user: AuthUser, churchId: string) {
     const ctx = await this.assertCanAccess(user, churchId);
     if (ctx.role !== 'admin' && ctx.role !== 'pastor') {
@@ -232,5 +248,16 @@ export class MinistryCellsAccessService {
       );
     }
     throw new ForbiddenException('Branch or province is required');
+  }
+
+  /** Branch deputy removal: church admin or pastor only (ministers request via support). */
+  async assertCanRemoveBranchDeputies(user: AuthUser, churchId: string, branchId: string) {
+    await this.assertModuleEnabled(churchId);
+    const ctx = await this.resolveRole(user, churchId);
+    if (ctx.role === 'admin' || ctx.role === 'pastor') return ctx;
+    void branchId;
+    throw new ForbiddenException(
+      'Only church admin or pastor can remove a cell Assistant or Secretary. Ask your pastor to remove this deputy.',
+    );
   }
 }

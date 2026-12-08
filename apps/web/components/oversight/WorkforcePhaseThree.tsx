@@ -96,6 +96,15 @@ export function WorkforceCalendar() {
           Add meeting
         </Button>
       </div>
+      {!calendar.isLoading && (calendar.data?.units ?? []).length === 0 ? (
+        <p
+          className="mb-3 rounded-lg border border-amber-500/40 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+          data-testid="workforce-calendar-unassigned-banner"
+        >
+          No service units are assigned to you for workforce reporting. Ask church admin to assign units under
+          Settings → Workforce reporting before adding meetings here.
+        </p>
+      ) : null}
       <p className="mb-3 text-sm text-muted-foreground">Birthdays are green. Meetings and special occasions are orange.</p>
       {calendar.isLoading ? <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /> : null}
       {calendar.error ? <p className="text-sm text-destructive">The calendar could not be loaded.</p> : null}
@@ -115,7 +124,7 @@ export function WorkforceCalendar() {
       {selectedDay ? (
         <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onClick={() => setSelected(null)}>
           <div
-            className="max-h-[80vh] w-full max-w-lg overflow-auto rounded-t-2xl bg-background p-4 shadow-xl sm:rounded-2xl"
+            className="max-h-[min(80vh,calc(100dvh-5rem))] w-full max-w-lg overflow-auto rounded-t-2xl bg-background p-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:pb-4"
             role="dialog"
             aria-modal="true"
             aria-labelledby="workforce-day-title"
@@ -129,7 +138,22 @@ export function WorkforceCalendar() {
                 Close
               </Button>
             </div>
-            <table className="w-full text-left text-sm">
+            <ul className="space-y-2 md:hidden">
+              {selectedDay.items.length === 0 ? (
+                <li className="py-4 text-sm text-muted-foreground">Nothing is scheduled on this day.</li>
+              ) : (
+                selectedDay.items.map((item, index) => (
+                  <li
+                    key={`${item.name}-${item.event}-${index}`}
+                    className="rounded-lg border border-border px-3 py-2 text-sm"
+                  >
+                    <p className="font-medium">{item.name}</p>
+                    <p className="mt-0.5 break-words text-muted-foreground">{item.event}</p>
+                  </li>
+                ))
+              )}
+            </ul>
+            <table className="hidden w-full text-left text-sm md:table">
               <thead>
                 <tr className="border-b">
                   <th className="py-2 font-medium">Name</th>

@@ -699,6 +699,7 @@ export function MinistryCellsApp() {
               scope="province"
               scopeId={ctx.leaderProvinceId}
               canAssign={!!ctx.canAssignDeputies}
+              canRemove={!!ctx.canRemoveDeputies}
             />
           ) : null}
           <ProvinceAttendancePanel provinceId={ctx.leaderProvinceId} />

@@ -26,11 +26,15 @@ export function CellDeputyAssignPanel({
   scope,
   scopeId,
   canAssign,
+  canRemove = false,
+  canRequestRemoval = false,
   onChanged,
 }: {
   scope: 'branch' | 'province';
   scopeId: string;
   canAssign: boolean;
+  canRemove?: boolean;
+  canRequestRemoval?: boolean;
   onChanged?: () => void;
 }) {
   const base =
@@ -92,6 +96,20 @@ export function CellDeputyAssignPanel({
     }
   };
 
+  const requestRemoval = async (row: DeputyRow) => {
+    if (scope !== 'branch') return;
+    setRemovingId(row.id);
+    try {
+      await api.post(`${base}/${row.id}/removal-request`, {});
+      toast.success('Removal request sent to church admin');
+      onChanged?.();
+    } catch (err) {
+      toast.error(apiErrorMessage(err as AxiosError, 'Could not send removal request'));
+    } finally {
+      setRemovingId(null);
+    }
+  };
+
   const remove = async (row: DeputyRow) => {
     setRemovingId(row.id);
     try {
@@ -126,7 +144,7 @@ export function CellDeputyAssignPanel({
               <Badge variant="outline" className="text-[10px]">
                 {d.role === 'ASSISTANT' ? 'Assistant' : 'Secretary'}
               </Badge>
-              {canAssign ? (
+              {canRemove ? (
                 <Button
                   type="button"
                   size="icon"
@@ -140,6 +158,21 @@ export function CellDeputyAssignPanel({
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
                     <Trash2 className="h-4 w-4" />
+                  )}
+                </Button>
+              ) : canRequestRemoval && scope === 'branch' ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 text-xs"
+                  disabled={removingId === d.id}
+                  onClick={() => void requestRemoval(d)}
+                >
+                  {removingId === d.id ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    'Request removal'
                   )}
                 </Button>
               ) : null}

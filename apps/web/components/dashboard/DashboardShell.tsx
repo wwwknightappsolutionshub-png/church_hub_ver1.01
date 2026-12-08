@@ -318,6 +318,7 @@ function DesktopSidebar({
     isChurchStaff ||
     oversight.mode === 'workforce' ||
     oversight.mode === 'wsf' ||
+    oversight.mode === 'cell-minister' ||
     oversight.mode === 'establishment' ||
     oversight.mode === 'unit-leader' ||
     (oversight.mode === 'passthrough' && (isUnitAdminOnly || isEstablishmentLeader));
@@ -331,7 +332,11 @@ function DesktopSidebar({
 
   const staffNav = useMemo(() => {
     const finish = (items: DashboardNavItem[]) => applyModuleGrantNav(items, moduleGrants.data);
-    if (oversight.mode === 'workforce' || oversight.mode === 'wsf') {
+    if (
+      oversight.mode === 'workforce' ||
+      oversight.mode === 'wsf' ||
+      oversight.mode === 'cell-minister'
+    ) {
       const items = oversight.leadership ?? [];
       return finish(enabledModules ? filterNavByTenantModules(items, enabledModules) : items);
     }
@@ -404,6 +409,8 @@ function DesktopSidebar({
             isUnitAdminOnly ||
             oversight.mode === 'workforce' ||
             oversight.mode === 'wsf' ||
+            oversight.mode === 'cell-minister' ||
+    oversight.mode === 'cell-minister' ||
             oversight.mode === 'unit-leader',
           isPastor,
           isChurchAdmin,
@@ -417,6 +424,7 @@ function DesktopSidebar({
       !isUnitAdminOnly &&
       oversight.mode !== 'workforce' &&
       oversight.mode !== 'wsf' &&
+      oversight.mode !== 'cell-minister' &&
       oversight.mode !== 'unit-leader'
     ) {
       return base;
@@ -834,12 +842,17 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
     isChurchStaff ||
     oversight.mode === 'workforce' ||
     oversight.mode === 'wsf' ||
+    oversight.mode === 'cell-minister' ||
     oversight.mode === 'establishment' ||
     oversight.mode === 'unit-leader' ||
     (oversight.mode === 'passthrough' && (isUnitAdminOnly || isEstablishmentLeader));
   const staffNav = useMemo(() => {
     const finish = (items: DashboardNavItem[]) => applyModuleGrantNav(items, moduleGrants.data);
-    if (oversight.mode === 'workforce' || oversight.mode === 'wsf') {
+    if (
+      oversight.mode === 'workforce' ||
+      oversight.mode === 'wsf' ||
+      oversight.mode === 'cell-minister'
+    ) {
       const items = oversight.leadership ?? [];
       return finish(enabledModules ? filterNavByTenantModules(items, enabledModules) : items);
     }
@@ -912,6 +925,8 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
             isUnitAdminOnly ||
             oversight.mode === 'workforce' ||
             oversight.mode === 'wsf' ||
+            oversight.mode === 'cell-minister' ||
+    oversight.mode === 'cell-minister' ||
             oversight.mode === 'unit-leader',
           isPastor,
           isChurchAdmin,
@@ -925,6 +940,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
       !isUnitAdminOnly &&
       oversight.mode !== 'workforce' &&
       oversight.mode !== 'wsf' &&
+      oversight.mode !== 'cell-minister' &&
       oversight.mode !== 'unit-leader'
     ) {
       return base;
@@ -1029,8 +1045,11 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
           <header className="app-top-bar sticky top-0 z-40 flex h-[calc(3rem+env(safe-area-inset-top))] shrink-0 items-end border-b border-border/80 bg-card/90 px-4 pb-2 backdrop-blur-xl xl:h-16 xl:items-center xl:px-6">
             <div className="flex w-full items-center gap-2 pt-[env(safe-area-inset-top)] xl:pt-0">
               {showMobileApp ? (
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                <div className="min-w-0 flex-1 xl:max-w-none">
+                  <p
+                    className="line-clamp-2 text-[10px] font-medium uppercase leading-tight tracking-wide text-muted-foreground xl:truncate xl:line-clamp-none"
+                    title={stickyModuleTitle ?? churchName ?? 'Church Hub'}
+                  >
                     {stickyModuleTitle ?? churchName ?? 'Church Hub'}
                   </p>
                   {showMobilePageTitle && !stickyModuleTitle ? (
@@ -1054,7 +1073,10 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
                   establishmentLeaderUnitIds={establishmentLeaderUnitIds}
                   otherServiceUnitIds={otherServiceUnitIds}
                 />
-                {!pathname.startsWith('/dashboard/wsf') ? <WsfReplyModal /> : null}
+                {!pathname.startsWith('/dashboard/wsf') &&
+                !pathname.startsWith('/dashboard/cell-minister') ? (
+                  <WsfReplyModal />
+                ) : null}
                 {(isChurchStaff || (unitAdminUnitIds.length > 0 && workforceLeaderUnitIds.length === 0)) &&
                 !pathname.startsWith('/dashboard/workforce') ? (
                   <WorkforceReplyModal />

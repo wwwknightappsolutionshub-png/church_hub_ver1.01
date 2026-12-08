@@ -1,7 +1,7 @@
 'use client';
 
-import { WsfSection } from '@/components/oversight/OversightSection';
+import { redirect } from 'next/navigation';
 
-export default function WsfDashboardPage() {
-  return <WsfSection section="dashboard" />;
+export default function WsfLegacyRedirect() {
+  redirect('/dashboard/cell-minister');
 }

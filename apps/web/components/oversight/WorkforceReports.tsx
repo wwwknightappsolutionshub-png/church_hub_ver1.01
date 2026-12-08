@@ -397,11 +397,23 @@ function Status({ loading, error, empty }: { loading: boolean; error: boolean; e
         <p className="mt-1 text-muted-foreground">
           Try again shortly. If this keeps happening, contact your church admin.
         </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="secondary" asChild>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="w-full sm:w-auto"
+            asChild
+          >
             <Link href="/dashboard/analytics">Back to analytics</Link>
           </Button>
-          <Button type="button" size="sm" variant="outline" asChild>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="hidden w-full sm:w-auto lg:inline-flex"
+            asChild
+          >
             <Link href="/dashboard/settings">Church settings</Link>
           </Button>
         </div>

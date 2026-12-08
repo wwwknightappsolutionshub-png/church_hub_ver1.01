@@ -63,13 +63,13 @@ describe('unit admin login routing', () => {
   it('lands cell minister / assistant / secretary on the WSF dashboard', () => {
     expect(
       postLoginPath('member', { isCellBranchWorkspaceUser: true }),
-    ).toBe('/dashboard/wsf');
+    ).toBe('/dashboard/cell-minister');
     expect(
       memberHomePath({
         isCellBranchWorkspaceUser: true,
         unitAdminUnitIds: ['harvesters'],
       }),
-    ).toBe('/dashboard/wsf');
+    ).toBe('/dashboard/cell-minister');
   });
 
   it('lands an Elders Team leader on the workforce calendar', () => {

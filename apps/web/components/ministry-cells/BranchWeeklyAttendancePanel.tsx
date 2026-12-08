@@ -36,8 +36,16 @@ type WeeklyForm = {
   firstTimersCount: string;
 };
 
+function nearestSaturdayIso(): string {
+  const d = new Date();
+  const day = d.getDay();
+  const delta = day === 6 ? 0 : day === 0 ? -1 : 6 - day;
+  d.setDate(d.getDate() + delta);
+  return d.toISOString().slice(0, 10);
+}
+
 const emptyForm = (): WeeklyForm => ({
-  meetingDate: new Date().toISOString().slice(0, 10),
+  meetingDate: nearestSaturdayIso(),
   maleCount: '',
   femaleCount: '',
   childrenCount: '',
@@ -286,6 +294,7 @@ export function BranchWeeklyAttendancePanel({
                 aria-label="Meeting date"
                 value={form.meetingDate}
                 disabled={!canManage}
+                isDateDisabled={(day) => day.getDay() !== 6}
                 onChange={(v) => {
                   setForm((prev) => ({ ...prev, meetingDate: v }));
                   setFieldErrors((prev) => {

@@ -68,6 +68,18 @@ async function main() {
   });
 
   await prisma.role.upsert({
+    where: { name: 'CELL_MINISTER' },
+    update: {},
+    create: {
+      name: 'CELL_MINISTER',
+      description: 'Cell minister or branch assistant — cell workspace access',
+      permissions: {
+        create: [{ resource: 'ministry-cells', action: 'branch-workspace' }],
+      },
+    },
+  });
+
+  await prisma.role.upsert({
     where: { name: 'YOUTH_ADMIN' },
     update: {},
     create: {

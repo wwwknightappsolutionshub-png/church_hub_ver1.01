@@ -3,12 +3,21 @@
 import { useState } from 'react';
 import { Loader2, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { CreateCellBranchSchema } from '@church-hub/shared-types';
 import { api } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/api-errors';
+import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { BranchLeaderSelect } from '@/components/ministry-cells/BranchLeaderSelect';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { FormSelect } from '@/components/ui/form-select';
 import { Label } from '@/components/ui/label';
+
+type UnassignedBranch = {
+  id: string;
+  name: string;
+  location: string | null;
+  postcode: string | null;
+  provinceName: string | null;
+};
 
 export function CreateCellMinisterModal({
   open,
@@ -21,45 +30,44 @@ export function CreateCellMinisterModal({
   onCreated?: () => void;
   leaderSelectEnabled?: boolean;
 }) {
+  const [branchId, setBranchId] = useState('');
   const [leaderUserId, setLeaderUserId] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const { data: branches = [], isLoading: branchesLoading } = useApiQuery<UnassignedBranch[]>(
+    ['ministry-cells', 'unassigned-branches'],
+    '/ministry-cells/branches/unassigned',
+    { enabled: open },
+  );
 
   if (!open) return null;
 
   const handleClose = () => {
+    setBranchId('');
     setLeaderUserId('');
     onClose();
   };
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    const parsed = CreateCellBranchSchema.safeParse({
-      name: fd.get('name'),
-      location: fd.get('location') || undefined,
-      postcode: fd.get('postcode'),
-      leaderUserId: leaderUserId || undefined,
-    });
-    if (!parsed.success) {
-      toast.error(parsed.error.errors[0]?.message || 'Check the cell details');
+    if (!branchId) {
+      toast.error('Select an unassigned cell');
       return;
     }
     if (!leaderUserId) {
-      toast.error('Select a cell minister (leader)');
+      toast.error('Select a cell minister');
       return;
     }
     setBusy(true);
     try {
-      await api.post('/ministry-cells/branches', parsed.data);
+      await api.patch(`/ministry-cells/branches/${branchId}/assign-minister`, {
+        leaderUserId,
+      });
       toast.success('Cell minister assigned');
       handleClose();
-      (e.target as HTMLFormElement).reset();
       onCreated?.();
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { message?: string | string[] } } })?.response?.data
-          ?.message;
-      toast.error(Array.isArray(msg) ? msg[0] : msg || 'Failed to create cell');
+      toast.error(apiErrorMessage(err, 'Failed to assign cell minister'));
     } finally {
       setBusy(false);
     }
@@ -81,47 +89,41 @@ export function CreateCellMinisterModal({
         <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
           <div>
             <h2 id="add-cell-minister-title" className="text-base font-semibold">
-              Add new Cell Minister
+              Assign cell minister
             </h2>
             <p className="text-xs text-muted-foreground">
-              Create a cell branch and assign the minister who will lead it
+              Choose a cell shell from setup, then assign the minister (one cell per minister).
             </p>
           </div>
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="h-8 w-8"
-            aria-label="Close"
-            onClick={handleClose}
-          >
+          <Button type="button" size="icon" variant="ghost" className="h-8 w-8" aria-label="Close" onClick={handleClose}>
             <X className="h-4 w-4" />
           </Button>
         </div>
 
         <form className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" onSubmit={submit}>
           <div className="space-y-1">
-            <Label htmlFor="cell-min-name">Cell name</Label>
-            <Input id="cell-min-name" name="name" className="h-10" required autoFocus />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="cell-min-postcode">Postcode</Label>
-            <Input
-              id="cell-min-postcode"
-              name="postcode"
-              className="h-10"
-              placeholder="N1 1AA"
-              required
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="cell-min-location">Location</Label>
-            <Input
-              id="cell-min-location"
-              name="location"
-              className="h-10"
-              placeholder="Area or address"
-            />
+            <Label htmlFor="cell-min-branch">Unassigned cell</Label>
+            {branchesLoading ? (
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            ) : branches.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No unassigned cells. Create cell branches in Ministry/Cells setup first.
+              </p>
+            ) : (
+              <FormSelect
+                id="cell-min-branch"
+                value={branchId}
+                onChange={(e) => setBranchId(e.target.value)}
+              >
+                <option value="">Select cell</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                    {b.postcode ? ` · ${b.postcode}` : ''}
+                  </option>
+                ))}
+              </FormSelect>
+            )}
           </div>
           <BranchLeaderSelect
             id="cell-minister-leader"
@@ -131,7 +133,11 @@ export function CreateCellMinisterModal({
             enabled={leaderSelectEnabled}
           />
           <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-            <Button type="submit" className="h-10 flex-1 sm:flex-none" disabled={busy}>
+            <Button
+              type="submit"
+              className="h-10 flex-1 sm:flex-none"
+              disabled={busy || !branches.length}
+            >
               {busy ? (
                 <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
               ) : (

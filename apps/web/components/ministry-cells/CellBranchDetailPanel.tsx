@@ -120,8 +120,8 @@ export function CellBranchDetailPanel({
     !!ctx.canAssignDeputies &&
     (ctx.canManage ||
       (ctx.role === 'cellLeader' &&
-        (ctx.leaderBranchId === selectedBranchId ||
-          (ctx.deputyBranchIds ?? []).includes(selectedBranchId))));
+        !ctx.isDeputy &&
+        ctx.leaderBranchId === selectedBranchId));
 
   const sections: { id: WorkspaceSection; label: string }[] = [
     { id: 'overview', label: 'Overview' },
@@ -312,6 +312,8 @@ export function CellBranchDetailPanel({
               scope="branch"
               scopeId={selectedBranchId}
               canAssign={canAssignDeputies}
+              canRemove={!!ctx.canRemoveDeputies}
+              canRequestRemoval={!!ctx.canRequestDeputyRemoval && ctx.leaderBranchId === selectedBranchId}
               onChanged={onChanged}
             />
           </CardContent>
