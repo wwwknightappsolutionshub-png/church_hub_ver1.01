@@ -86,7 +86,7 @@ export function ServiceUnitSwitcher({
 
   return (
     <select
-      className="h-10 max-w-[9rem] rounded-md border bg-background px-2 text-xs sm:max-w-[14rem]"
+      className="h-9 max-w-[5.25rem] shrink-0 truncate rounded-md border bg-background px-1.5 text-[11px] sm:h-10 sm:max-w-[9rem] sm:px-2 sm:text-xs md:max-w-[14rem]"
       aria-label="Switch service unit"
       value={value}
       onChange={(event) => {

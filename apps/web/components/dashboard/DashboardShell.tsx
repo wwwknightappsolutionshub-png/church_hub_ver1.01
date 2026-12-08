@@ -1040,32 +1040,34 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
           )}
         >
           {/* Mobile / tablet app header */}
-          <header className="app-top-bar sticky top-0 z-40 flex min-h-[calc(3.25rem+env(safe-area-inset-top))] shrink-0 items-center border-b border-border/80 bg-card/90 px-3 py-2 backdrop-blur-xl sm:px-4 xl:h-16 xl:px-6">
-            <div className="flex w-full items-center gap-2.5 pt-[env(safe-area-inset-top)] xl:pt-0">
+          <header className="app-top-bar sticky top-0 z-40 shrink-0 border-b border-border/80 bg-card/90 px-2 pb-2 pt-[calc(0.375rem+env(safe-area-inset-top))] backdrop-blur-xl sm:px-3 xl:h-16 xl:px-6 xl:py-0">
+            <div className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2">
               <Link
                 href={homeHref}
                 className="shrink-0 xl:hidden"
                 aria-label="Church Hub home"
                 title="Church Hub"
               >
-                <BrandIcon variant="dark" className="h-8 w-8" />
+                <BrandIcon variant="dark" className="h-7 w-7 sm:h-8 sm:w-8" />
               </Link>
               {showMobileApp ? (
-                <div className="min-w-0 flex-1 xl:max-w-none">
+                <div className="min-w-0 flex-1 overflow-hidden xl:max-w-none">
                   <p
-                    className="line-clamp-2 text-[10px] font-medium uppercase leading-tight tracking-wide text-muted-foreground xl:truncate xl:line-clamp-none"
+                    className="truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
                     title={stickyModuleTitle ?? churchName ?? 'Church Hub'}
                   >
                     {stickyModuleTitle ?? churchName ?? 'Church Hub'}
                   </p>
                   {showMobilePageTitle && !stickyModuleTitle ? (
-                    <h1 className="truncate font-heading text-lg font-bold leading-tight">{pageTitle}</h1>
+                    <h1 className="truncate font-heading text-base font-bold leading-tight sm:text-lg">
+                      {pageTitle}
+                    </h1>
                   ) : null}
                 </div>
               ) : (
                 <div className="min-w-0 flex-1 xl:hidden" />
               )}
-              <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-2.5">
+              <div className="ml-auto flex max-w-[58%] shrink-0 items-center justify-end gap-0.5 sm:max-w-none sm:gap-1.5">
                 <ServiceUnitSwitcher
                   isChurchStaff={isChurchStaff}
                   unitAdminUnitIds={unitAdminUnitIds}
@@ -1086,13 +1088,13 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
                 {showMobileApp ? (
                   <Link
                     href="/dashboard/settings"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-2 ring-border"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full ring-2 ring-border sm:h-10 sm:w-10"
                     aria-label="Account settings"
                   >
                     {avatarUser ? (
-                      <UserAvatar user={avatarUser} className="h-9 w-9" fallbackClassName="text-[10px]" />
+                      <UserAvatar user={avatarUser} className="h-8 w-8 sm:h-9 sm:w-9" fallbackClassName="text-[10px]" />
                     ) : (
-                      <Avatar className="h-9 w-9">
+                      <Avatar className="h-8 w-8 sm:h-9 sm:w-9">
                         <AvatarFallback className="bg-primary text-[10px] text-primary-foreground">
                           {initials}
                         </AvatarFallback>
@@ -1100,7 +1102,12 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
                     )}
                   </Link>
                 ) : null}
-                <LogoutButton variant="header" className={showMobileApp ? undefined : 'h-9 w-9 px-0'} />
+                <LogoutButton
+                  variant="header"
+                  className={cn(
+                    showMobileApp ? 'hidden xl:inline-flex' : 'h-9 w-9 px-0',
+                  )}
+                />
               </div>
             </div>
           </header>
