@@ -14,11 +14,11 @@ type StatRow = {
 
 export function CellMinisterPerformanceSection() {
   const dash = useCellMinisterBranch();
-  const branchId = dash.data?.branchId;
+  const branchId = dash.data?.branchId ?? '';
   const stats = useApiQuery<StatRow[]>(
     ['roll-call-perf', branchId],
     `/ministry-cells/branches/${branchId}/roll-call/member-stats?sessions=12`,
-    { enabled: !!branchId },
+    { enabled: Boolean(dash.data?.branchId) },
   );
 
   if (dash.isLoading || stats.isLoading) {
