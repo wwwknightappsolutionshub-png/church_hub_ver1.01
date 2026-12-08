@@ -21,7 +21,11 @@ import {
   type CellMinisterSection as Section,
 } from '@/lib/oversight-nav';
 
-function BranchLoader({ children }: { children: (branchId: string) => React.ReactNode }) {
+function BranchLoader({
+  children,
+}: {
+  children: (branchId: string, refetchBranch: () => void) => React.ReactNode;
+}) {
   const dash = useCellMinisterBranch();
   if (dash.isLoading) {
     return <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />;
@@ -29,7 +33,10 @@ function BranchLoader({ children }: { children: (branchId: string) => React.Reac
   if (!dash.data?.branchId) {
     return <p className="text-sm text-destructive">Cell workspace could not be loaded.</p>;
   }
-  return <>{children(dash.data.branchId)}</>;
+  const refetchBranch = () => {
+    void dash.refetch();
+  };
+  return <>{children(dash.data.branchId, refetchBranch)}</>;
 }
 
 export function CellMinisterSection({ section }: { section: Section }) {
@@ -72,7 +79,9 @@ export function CellMinisterSection({ section }: { section: Section }) {
         ) : null}
         {section === 'attendance' ? (
           <BranchLoader>
-            {(id) => <BranchWeeklyAttendancePanel branchId={id} canManage />}
+            {(id, refetch) => (
+              <BranchWeeklyAttendancePanel branchId={id} canManage onChanged={refetch} />
+            )}
           </BranchLoader>
         ) : null}
         {section === 'incidents' ? <CellMinisterIncidentsSection /> : null}
