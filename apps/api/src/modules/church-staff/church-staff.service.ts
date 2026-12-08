@@ -84,7 +84,24 @@ export class ChurchStaffService {
       },
     });
 
-    return users.map((u) => this.toStaffDto(u));
+    const authorIds = users.map((u) => u.id);
+    const noteCounts =
+      authorIds.length > 0
+        ? await this.prisma.pastoralNote.groupBy({
+            by: ['authorId'],
+            where: { churchId, authorId: { in: authorIds } },
+            _count: { _all: true },
+          })
+        : [];
+    const pastoralNotesByAuthor = new Map(
+      noteCounts.map((row) => [row.authorId, row._count._all]),
+    );
+
+    return users.map((u) =>
+      this.toStaffDto(u, {
+        pastoralNoteCount: pastoralNotesByAuthor.get(u.id) ?? 0,
+      }),
+    );
   }
 
   /**
@@ -440,9 +457,54 @@ export class ChurchStaffService {
       throw new ForbiddenException('Cannot delete a platform admin account');
     }
 
+    const provinceLeadership = await this.prisma.cellProvince.count({
+      where: { churchId, leaderUserId: id },
+    });
+    if (provinceLeadership > 0) {
+      throw new BadRequestException(
+        'Reassign or remove provincial (cell province) leadership in Ministry/Cells before deleting this staff account.',
+      );
+    }
+
+    if (roleNames.includes('ADMIN')) {
+      const activeAdmins = await this.prisma.user.count({
+        where: {
+          churchId,
+          isActive: true,
+          id: { not: id },
+          roles: { some: { role: { name: 'ADMIN' } } },
+        },
+      });
+      if (activeAdmins === 0) {
+        throw new BadRequestException(
+          'Cannot delete the last active church admin. Assign another admin first or deactivate this account instead.',
+        );
+      }
+    }
+
+    const pastoralAuthored = await this.prisma.pastoralNote.count({
+      where: { churchId, authorId: id },
+    });
+    if (pastoralAuthored > 0) {
+      throw new BadRequestException(
+        'This account authored confidential pastoral notes. Deactivate the account instead of deleting it, or use an approved GDPR erasure workflow.',
+      );
+    }
+
+    await this.auth.revokeRefreshTokensForUser(id);
+
     await this.prisma.$transaction(async (tx) => {
-      await detachUserReferences(tx as never, [id]);
+      await detachUserReferences(tx as never, [id], { churchId });
       await tx.user.delete({ where: { id } });
+    });
+
+    await this.securityAudit.append({
+      churchId,
+      actorId: actorUserId,
+      action: 'STAFF_DEACTIVATED',
+      targetType: 'User',
+      targetId: id,
+      metadata: { reason: 'staff_account_deleted' },
     });
 
     return { success: true, deleted: true };
@@ -493,12 +555,20 @@ export class ChurchStaffService {
       throw new ForbiddenException('Only pastors and church admins may manage staff');
     }
 
+    if (targetNames.includes('ADMIN')) {
+      throw new ForbiddenException('Pastors cannot modify church admin accounts');
+    }
+
     if (targetNames.includes('PASTOR') && target.id !== actorUserId) {
       throw new ForbiddenException('Pastors cannot modify other pastor accounts');
     }
 
     if (newRoles?.includes('PASTOR') && target.id !== actorUserId) {
       throw new ForbiddenException('Pastors cannot assign the pastor role to others');
+    }
+
+    if (newRoles?.includes('ADMIN')) {
+      throw new ForbiddenException('Pastors cannot assign the admin role');
     }
   }
 
@@ -638,26 +708,34 @@ export class ChurchStaffService {
     }
   }
 
-  private toStaffDto(user: {
-    id: string;
-    email: string;
-    firstName: string;
-    lastName: string;
-    phone: string | null;
-    isActive: boolean;
-    lastLoginAt: Date | null;
-    createdAt: Date;
-    roles: { role: { name: string; description: string | null } }[];
-    member: {
+  private toStaffDto(
+    user: {
       id: string;
-      status: string;
-      serviceUnitLeaderships?: {
-        serviceUnitId: string;
-        serviceUnit: { id: string; name: string };
-      }[];
-    } | null;
-  }) {
+      email: string;
+      firstName: string;
+      lastName: string;
+      phone: string | null;
+      isActive: boolean;
+      lastLoginAt: Date | null;
+      createdAt: Date;
+      roles: { role: { name: string; description: string | null } }[];
+      member: {
+        id: string;
+        status: string;
+        serviceUnitLeaderships?: {
+          serviceUnitId: string;
+          serviceUnit: { id: string; name: string };
+        }[];
+      } | null;
+    },
+    opts?: { pastoralNoteCount?: number },
+  ) {
     const led = user.member?.serviceUnitLeaderships ?? [];
+    const pastoralNoteCount = opts?.pastoralNoteCount ?? 0;
+    const hardDeleteBlockedReason =
+      pastoralNoteCount > 0
+        ? 'This account authored confidential pastoral notes. Deactivate instead of permanently deleting.'
+        : null;
     return {
       id: user.id,
       email: user.email,
@@ -678,6 +756,9 @@ export class ChurchStaffService {
         id: l.serviceUnit.id,
         name: l.serviceUnit.name,
       })),
+      pastoralNoteCount,
+      hardDeleteAllowed: pastoralNoteCount === 0,
+      hardDeleteBlockedReason,
     };
   }
 }

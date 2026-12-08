@@ -24,6 +24,18 @@ const STAFF_SIDEBAR_MODE_KEY = 'churchhub.staffSidebarMode';
 
 export type ServiceUnitOption = { id: string; name: string };
 
+/** Synthetic switcher entry — not a `service_units` row. */
+export const CELL_MINISTER_SWITCHER_VALUE = '__cell_minister_workspace__';
+export const CELL_MINISTER_SWITCHER_LABEL = 'WSF / Cell Minister';
+
+export function cellMinisterSwitcherOption(): ServiceUnitOption {
+  return { id: CELL_MINISTER_SWITCHER_VALUE, name: CELL_MINISTER_SWITCHER_LABEL };
+}
+
+export function isCellMinisterSwitcherId(id: string | null | undefined): boolean {
+  return id === CELL_MINISTER_SWITCHER_VALUE;
+}
+
 type ActiveServiceUnitContextValue = {
   staffSidebarMode: StaffSidebarMode;
   activeUnitId: string | null;
@@ -49,6 +61,7 @@ function readStoredUnitId(): string | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw = localStorage.getItem(ACTIVE_UNIT_STORAGE_KEY);
+    if (raw === CELL_MINISTER_SWITCHER_VALUE) return raw;
     return raw && isUuid(raw) ? raw : null;
   } catch {
     return null;
@@ -60,12 +73,15 @@ export function ActiveServiceUnitProvider({
   isChurchStaff,
   units,
   allowedUnitIds,
+  includeCellMinisterWorkspace = false,
 }: {
   children: ReactNode;
   isChurchStaff: boolean;
   units: ServiceUnitOption[];
   /** Unit ids the user may sync/navigate to (all tenant units for staff; assigned units for volunteers). */
   allowedUnitIds: ReadonlySet<string>;
+  /** Volunteers who lead or deputise a WSF cell branch. */
+  includeCellMinisterWorkspace?: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -73,10 +89,17 @@ export function ActiveServiceUnitProvider({
   const [activeUnitId, setActiveUnitId] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
-  const visibleUnits = useMemo(
-    () => units.filter((unit) => allowedUnitIds.has(unit.id)),
-    [units, allowedUnitIds],
-  );
+  const visibleUnits = useMemo(() => {
+    const base = units.filter((unit) => allowedUnitIds.has(unit.id));
+    if (
+      includeCellMinisterWorkspace &&
+      allowedUnitIds.has(CELL_MINISTER_SWITCHER_VALUE) &&
+      !base.some((u) => u.id === CELL_MINISTER_SWITCHER_VALUE)
+    ) {
+      return [...base, cellMinisterSwitcherOption()];
+    }
+    return base;
+  }, [units, allowedUnitIds, includeCellMinisterWorkspace]);
 
   const unitsById = useMemo(() => {
     const map: Record<string, ServiceUnitOption> = {};
@@ -84,10 +107,17 @@ export function ActiveServiceUnitProvider({
     return map;
   }, [visibleUnits]);
 
-  const isAllowed = useCallback((unitId: string | null) => {
-    if (!unitId || !isUuid(unitId)) return false;
-    return allowedUnitIds.has(unitId);
-  }, [allowedUnitIds]);
+  const isAllowed = useCallback(
+    (unitId: string | null) => {
+      if (!unitId) return false;
+      if (isCellMinisterSwitcherId(unitId)) {
+        return includeCellMinisterWorkspace && allowedUnitIds.has(unitId);
+      }
+      if (!isUuid(unitId)) return false;
+      return allowedUnitIds.has(unitId);
+    },
+    [allowedUnitIds, includeCellMinisterWorkspace],
+  );
 
   useEffect(() => {
     const stored = readStoredUnitId();
@@ -122,13 +152,27 @@ export function ActiveServiceUnitProvider({
         /* ignore */
       }
     }
-  }, [pathname, hydrated, isChurchStaff, visibleUnits, isAllowed]);
+    if (
+      includeCellMinisterWorkspace &&
+      (pathname.startsWith('/dashboard/cell-minister') || pathname.startsWith('/dashboard/wsf'))
+    ) {
+      setActiveUnitId(CELL_MINISTER_SWITCHER_VALUE);
+      if (!isChurchStaff) {
+        try {
+          localStorage.setItem(ACTIVE_UNIT_STORAGE_KEY, CELL_MINISTER_SWITCHER_VALUE);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }, [pathname, hydrated, isChurchStaff, visibleUnits, isAllowed, includeCellMinisterWorkspace]);
 
   const persist = useCallback((mode: StaffSidebarMode, unitId: string | null) => {
     try {
       localStorage.setItem(STAFF_SIDEBAR_MODE_KEY, mode);
-      if (unitId && isUuid(unitId)) localStorage.setItem(ACTIVE_UNIT_STORAGE_KEY, unitId);
-      else localStorage.removeItem(ACTIVE_UNIT_STORAGE_KEY);
+      if (unitId && (isUuid(unitId) || isCellMinisterSwitcherId(unitId))) {
+        localStorage.setItem(ACTIVE_UNIT_STORAGE_KEY, unitId);
+      } else localStorage.removeItem(ACTIVE_UNIT_STORAGE_KEY);
     } catch {
       /* ignore */
     }
@@ -154,6 +198,10 @@ export function ActiveServiceUnitProvider({
         } catch {
           /* ignore */
         }
+      }
+      if (isCellMinisterSwitcherId(unit.id)) {
+        router.push('/dashboard/cell-minister');
+        return;
       }
       router.push(defaultRouteForUnitActAs(unit.id, unit.name));
     },
@@ -201,6 +249,7 @@ export function volunteerSwitchableUnitIds(input: {
   workforceLeaderUnitIds: string[];
   establishmentLeaderUnitIds: string[];
   otherServiceUnitIds: string[];
+  isCellBranchWorkspaceUser?: boolean;
 }): string[] {
   return [
     ...new Set([
@@ -209,6 +258,7 @@ export function volunteerSwitchableUnitIds(input: {
       ...input.workforceLeaderUnitIds,
       ...input.establishmentLeaderUnitIds,
       ...input.otherServiceUnitIds,
+      ...(input.isCellBranchWorkspaceUser ? [CELL_MINISTER_SWITCHER_VALUE] : []),
     ]),
   ];
 }

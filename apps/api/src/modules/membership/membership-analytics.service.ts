@@ -655,6 +655,30 @@ export class MembershipAnalyticsService {
     serviceType: 'sunday' | 'chop',
     weeks: DateBucket[],
   ) {
+    if (serviceType === 'chop') {
+      const results = [];
+      for (const bucket of weeks) {
+        const rows = await this.prisma.churchChopAttendance.findMany({
+          where: {
+            churchId,
+            meetingDate: { gte: bucket.start, lt: bucket.end },
+          },
+          select: { maleCount: true, femaleCount: true, childrenCount: true },
+        });
+        const present = rows.reduce(
+          (s, r) => s + r.maleCount + r.femaleCount + r.childrenCount,
+          0,
+        );
+        results.push({
+          period: bucket.key,
+          present,
+          absent: 0,
+          rate: present > 0 ? 1 : 0,
+        });
+      }
+      return results;
+    }
+
     const sundaySet = new Set<string>(SUNDAY_DEPARTMENT_CODES);
     const units = await this.prisma.serviceUnit.findMany({
       where: { churchId, isActive: true },

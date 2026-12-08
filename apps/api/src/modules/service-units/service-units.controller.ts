@@ -51,7 +51,7 @@ export class ServiceUnitsController {
   @ApiOperation({ summary: 'Minimal active units for dashboard unit switcher (id and name only)' })
   async listSwitcher(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
     const ctx = await this.moduleAccess.resolveContext(user.userId, churchId);
-    if (!ctx || !this.moduleAccess.canAccessServiceUnitHub(ctx)) {
+    if (!ctx || !(await this.moduleAccess.canUseDashboardUnitSwitcher(ctx))) {
       throw new ForbiddenException('Service unit switcher is not available for this account');
     }
     const allowedUnitIds = await this.moduleAccess.resolveDashboardSwitcherUnitIds(ctx);

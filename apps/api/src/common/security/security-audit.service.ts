@@ -30,7 +30,9 @@ export type SecurityAuditAction =
   | 'CELL_MINISTER_ASSIGNED'
   | 'CELL_ROLL_CALL_RECORDED'
   | 'CELL_MEMBER_POKE'
-  | 'CELL_DEPUTY_REMOVAL_REQUESTED';
+  | 'CELL_DEPUTY_REMOVAL_REQUESTED'
+  | 'CHOP_ATTENDANCE_RECORDED'
+  | 'CHOP_ATTENDANCE_UPDATED';
 
 export type SecurityAuditTargetType =
   | 'PastoralNote'
@@ -40,6 +42,7 @@ export type SecurityAuditTargetType =
   | 'ChurchSetting'
   | 'Authz'
   | 'AuditLog'
+  | 'ChurchChopAttendance'
   | 'Other';
 
 export type SecurityAuditQuery = {

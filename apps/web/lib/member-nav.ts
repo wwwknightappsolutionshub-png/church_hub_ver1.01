@@ -81,6 +81,7 @@ export const MEMBER_WORK_NAV: DashboardNavItem[] = [
 /** Open to all signed-in church users (Community section). */
 export const OPEN_MEMBER_NAV: DashboardNavItem[] = [
   { href: '/dashboard/lounge', label: 'Lounge', icon: Coffee, exact: false },
+  { href: '/dashboard/chop-attendance', label: 'Morning Prayer (CHOP)', icon: HandHeart },
   { href: '/dashboard/prayer-hub', label: 'Prayer Hub', icon: Heart },
   { href: '/dashboard/testimony-hub', label: 'Testimony Hub', icon: Star },
   { href: '/dashboard/suggestions', label: 'Suggestions', icon: Lightbulb },

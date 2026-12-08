@@ -124,6 +124,18 @@ describe('resolveOversightMenu', () => {
     expect(menu.mode).toBe('unit-leader');
   });
 
+  it('prefers cell minister menu on cell-minister routes even when another unit is focused', () => {
+    const menu = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/cell-minister/roll-call',
+      isCellBranchWorkspaceUser: true,
+      isEstablishmentLeader: true,
+      establishmentLeaderUnitIds: ['follow-up'],
+      activeUnitId: 'follow-up',
+    });
+    expect(menu.mode).toBe('cell-minister');
+  });
+
   it('gives WSF cell leaders their menu and keeps other unit leaders unchanged', () => {
     const wsf = resolveOversightMenu({
       ...base,

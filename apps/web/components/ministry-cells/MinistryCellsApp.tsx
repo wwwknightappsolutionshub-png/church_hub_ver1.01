@@ -445,7 +445,20 @@ export function MinistryCellsApp() {
         description={MODULE_DESCRIPTIONS.ministryCells}
         badge={
           isCellWorkspace ? undefined : (
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
+          <div className="flex w-full max-w-full min-w-0 flex-wrap items-center justify-end gap-1.5 sm:w-auto">
+            {ctx.canManage ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-9 shrink-0 border-white/30 bg-white/10 text-white hover:bg-white/20"
+                data-testid="new-cell-btn"
+                onClick={() => setShowCreateCellBranch(true)}
+              >
+                <Plus className="mr-1.5 h-4 w-4 shrink-0" />
+                New Cell
+              </Button>
+            ) : null}
             <nav
               className="flex flex-wrap items-center justify-end gap-1.5"
               aria-label="Ministry/Cells views"
@@ -506,16 +519,6 @@ export function MinistryCellsApp() {
                         <Users className="mr-1.5 h-4 w-4 shrink-0" />
                         Cell Ministers
                       </Link>
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-9"
-                      data-testid="new-cell-btn"
-                      onClick={() => setShowCreateCellBranch(true)}
-                    >
-                      <Plus className="mr-1.5 h-4 w-4 shrink-0" />
-                      New Cell
                     </Button>
                     <Button
                       size="sm"

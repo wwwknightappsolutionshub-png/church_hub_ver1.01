@@ -5,6 +5,7 @@ import {
   type DashboardNavItem,
 } from '@/lib/member-nav';
 import { isWorkforceOversightUnitName, menuModeForUnitName } from '@/lib/unit-menu-profile';
+import { CELL_MINISTER_SWITCHER_VALUE } from '@/lib/active-service-unit';
 
 const HUB_ITEM: DashboardNavItem = {
   href: '/dashboard/service-units',
@@ -169,11 +170,27 @@ export function resolveOversightMenu(input: {
     return { mode: 'unit-leader', leadership: null };
   }
 
+  const onWsf =
+    input.pathname === '/dashboard/wsf' || input.pathname.startsWith('/dashboard/wsf/');
+  const onCellMinister =
+    input.pathname === '/dashboard/cell-minister' ||
+    input.pathname.startsWith('/dashboard/cell-minister/');
+  const onCells = input.pathname.startsWith('/dashboard/ministry-cells');
+  const onWorkforce = input.pathname.startsWith('/dashboard/workforce');
+
   const pathUnitId = serviceUnitIdFromPath(input.pathname);
   const focusUnitId = pathUnitId ?? input.activeUnitId ?? null;
   const workforceIds = new Set(input.workforceLeaderUnitIds);
   const leadIds = new Set([...input.unitAdminUnitIds, ...input.unitDeputyUnitIds]);
   const showHub = input.otherServiceUnitIds.length > 0;
+  const cellWorkspaceSwitcherActive = input.activeUnitId === CELL_MINISTER_SWITCHER_VALUE;
+
+  if (input.isCellBranchWorkspaceUser && (cellWorkspaceSwitcherActive || onCellMinister || onWsf)) {
+    return { mode: 'cell-minister', leadership: withHub(CELL_MINISTER_NAV, showHub) };
+  }
+  if (onCells && input.isCellBranchWorkspaceUser) {
+    return { mode: 'cell-minister', leadership: withHub(CELL_MINISTER_NAV, showHub) };
+  }
 
   if (focusUnitId && !workforceIds.has(focusUnitId)) {
     if (
@@ -191,18 +208,6 @@ export function resolveOversightMenu(input: {
     input.pathname.startsWith('/dashboard/establishment')
   ) {
     return { mode: 'establishment', leadership: null };
-  }
-
-  const onWsf =
-    input.pathname === '/dashboard/wsf' || input.pathname.startsWith('/dashboard/wsf/');
-  const onCellMinister =
-    input.pathname === '/dashboard/cell-minister' ||
-    input.pathname.startsWith('/dashboard/cell-minister/');
-  const onCells = input.pathname.startsWith('/dashboard/ministry-cells');
-  const onWorkforce = input.pathname.startsWith('/dashboard/workforce');
-
-  if ((onCellMinister || onWsf || onCells) && input.isCellBranchWorkspaceUser) {
-    return { mode: 'cell-minister', leadership: withHub(CELL_MINISTER_NAV, showHub) };
   }
   if (onWorkforce && input.workforceLeaderUnitIds.length > 0) {
     return { mode: 'workforce', leadership: withHub(WORKFORCE_LEADER_NAV, showHub) };

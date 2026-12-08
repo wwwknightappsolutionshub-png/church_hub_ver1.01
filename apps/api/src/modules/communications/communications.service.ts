@@ -312,6 +312,7 @@ export class CommunicationsService {
       weeklyReports,
       cellAttendance,
       unitAttendance,
+      chopAttendance,
       sundayMeetingAttendance,
       meetingSummaries,
       rtpRequests,
@@ -341,6 +342,7 @@ export class CommunicationsService {
         }),
         this.listCellAttendanceReports(churchId),
         this.listServiceUnitAttendanceReports(churchId),
+        this.listChopAttendanceReports(churchId),
         this.listSundayMeetingAttendance(churchId),
         this.listMeetingSummaries(churchId),
         this.listRtpRequests(churchId),
@@ -380,6 +382,7 @@ export class CommunicationsService {
         weekly: weeklyReports,
         cellAttendance,
         unitAttendance,
+        chopAttendance,
         sundayMeetingAttendance,
         meetingSummaries,
         rtpRequests,
@@ -400,6 +403,7 @@ export class CommunicationsService {
       weeklyReports,
       cellAttendance,
       unitAttendance,
+      chopAttendance,
       sundayMeetingAttendance,
       meetingSummaries,
       rtpRequests,
@@ -429,6 +433,7 @@ export class CommunicationsService {
         }),
         this.listCellAttendanceReports(churchId),
         this.listServiceUnitAttendanceReports(churchId),
+        this.listChopAttendanceReports(churchId),
         this.listSundayMeetingAttendance(churchId),
         this.listMeetingSummaries(churchId),
         this.listRtpRequests(churchId),
@@ -486,6 +491,7 @@ export class CommunicationsService {
         weekly: weeklyReports,
         cellAttendance,
         unitAttendance,
+        chopAttendance,
         sundayMeetingAttendance,
         meetingSummaries,
         rtpRequests,
@@ -753,6 +759,37 @@ export class CommunicationsService {
           : null,
       };
     });
+  }
+
+  /** Daily morning prayer (CHOP) — one row per church per day. */
+  private async listChopAttendanceReports(churchId: string) {
+    const rows = await this.prisma.churchChopAttendance.findMany({
+      where: { churchId },
+      orderBy: { meetingDate: 'desc' },
+      take: 120,
+      include: {
+        recordedBy: { select: { id: true, firstName: true, lastName: true } },
+      },
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      meetingDate: row.meetingDate.toISOString(),
+      createdAt: row.createdAt.toISOString(),
+      maleCount: row.maleCount,
+      femaleCount: row.femaleCount,
+      childrenCount: row.childrenCount,
+      testifiersCount: row.testifiersCount,
+      firstTimersCount: row.firstTimersCount,
+      presentCount: row.maleCount + row.femaleCount + row.childrenCount,
+      recordedBy: row.recordedBy
+        ? {
+            id: row.recordedBy.id,
+            firstName: row.recordedBy.firstName,
+            lastName: row.recordedBy.lastName,
+          }
+        : null,
+    }));
   }
 
   /** Service unit demographic attendance for pastor & admin report dashboards. */

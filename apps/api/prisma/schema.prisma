@@ -118,6 +118,7 @@ model Church {
   conversations            Conversation[]
   serviceUnitWeeklyReports ServiceUnitWeeklyReport[]
   serviceUnitAttendance    ServiceUnitAttendance[]
+  churchChopAttendance     ChurchChopAttendance[]
   usheringWeeklyHeadcounts UsheringWeeklyHeadcount[]
   automationSettings       ChurchAutomationSettings?
   automationRunLogs        AutomationRunLog[]
@@ -479,6 +480,7 @@ model User {
   cellAttendanceRecorded    CellAttendance[]   @relation("CellAttendanceRecorder")
   cellRollCallRecorded      CellRollCallSession[] @relation("CellRollCallRecorder")
   serviceUnitAttendanceRecorded ServiceUnitAttendance[] @relation("ServiceUnitAttendanceRecorder")
+  churchChopAttendanceRecorded  ChurchChopAttendance[]  @relation("ChurchChopAttendanceRecorder")
   cellIncidentsReported     CellIncident[]     @relation("CellIncidentReporter")
   cellMessagesSent          CellMessage[]      @relation("CellMessageFrom")
   cellMessagesReceived      CellMessage[]      @relation("CellMessageTo")
@@ -2546,6 +2548,29 @@ model ServiceUnitAttendance {
   @@index([churchId, serviceUnitId, weekStart])
   @@index([churchId, meetingDate])
   @@map("service_unit_attendance")
+}
+
+/// Daily morning prayer (CHOP) headcount — one row per church per calendar day.
+model ChurchChopAttendance {
+  id               String   @id @default(uuid())
+  churchId         String
+  /// Normalized calendar day (UTC noon anchor for the church-submitted date).
+  meetingDate      DateTime
+  maleCount        Int      @default(0)
+  femaleCount      Int      @default(0)
+  childrenCount    Int      @default(0)
+  testifiersCount  Int      @default(0)
+  firstTimersCount Int      @default(0)
+  recordedByUserId String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  church     Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  recordedBy User   @relation("ChurchChopAttendanceRecorder", fields: [recordedByUserId], references: [id], onDelete: Cascade)
+
+  @@unique([churchId, meetingDate])
+  @@index([churchId, meetingDate])
+  @@map("church_chop_attendance")
 }
 
 /// Ushering service unit — weekly sanctuary headcounts (Male / Female / Babies / Children / Total)

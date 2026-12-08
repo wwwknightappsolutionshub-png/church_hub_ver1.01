@@ -311,6 +311,8 @@ export function CellBranchDetailPanel({
             <CellDeputyAssignPanel
               scope="branch"
               scopeId={selectedBranchId}
+              branchLeaderUserId={branchDetail.leader?.id ?? null}
+              canAssignCellPastorRole={!!ctx.canManage}
               canAssign={canAssignDeputies}
               canRemove={!!ctx.canRemoveDeputies}
               canRequestRemoval={!!ctx.canRequestDeputyRemoval && ctx.leaderBranchId === selectedBranchId}

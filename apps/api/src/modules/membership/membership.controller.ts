@@ -1,4 +1,19 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import { clientIpFromRequest } from '../auth/auth-client-ip.util';
+import { Throttle } from '@nestjs/throttler';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { MemberRoleType, MemberStatus } from '@prisma/client';
 import { AttendanceScope, ClassEnrollmentStatus } from '@prisma/client';
@@ -16,6 +31,11 @@ import { MembershipFamilyMapService } from './membership-family-map.service';
 import { MemberPrivacyService } from '../member-privacy/member-privacy.service';
 import { AuthUser, ChurchId, CurrentUser } from '../auth/current-user.decorator';
 import { MemberAdmin, MemberCreate, Roles } from '../auth/decorators';
+import { ChurchChopAttendanceService } from './church-chop-attendance.service';
+import {
+  CreateChurchChopAttendanceDto,
+  UpdateChurchChopAttendanceDto,
+} from './dto/church-chop-attendance.dto';
 
 @ApiTags('membership')
 @ApiBearerAuth()
@@ -32,6 +52,7 @@ export class MembershipController {
     private readonly membershipCelebrations: MembershipCelebrationsService,
     private readonly membershipFamilyMap: MembershipFamilyMapService,
     private readonly memberPrivacy: MemberPrivacyService,
+    private readonly churchChopAttendance: ChurchChopAttendanceService,
   ) {}
 
   @Get('catalog')
@@ -583,6 +604,80 @@ export class MembershipController {
   @ApiOperation({ summary: 'Geocoded family locations (Church Admin / Pastor only)' })
   getFamilyMap(@ChurchId() churchId: string) {
     return this.membershipFamilyMap.getFamilyMapPins(churchId);
+  }
+
+  @Get('chop-attendance/defaults')
+  @ApiOperation({ summary: 'CHOP submit defaults (today in church timezone, already recorded flag)' })
+  getChopSubmitDefaults(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Query('meetingDate') meetingDate?: string,
+    @Req() req?: Request,
+  ) {
+    return this.churchChopAttendance.getSubmitDefaults(churchId, user.userId, meetingDate, {
+      route: 'GET /membership/chop-attendance/defaults',
+      ip: req ? clientIpFromRequest(req) : null,
+    });
+  }
+
+  @Get('chop-attendance/chart')
+  @ApiOperation({ summary: 'CHOP attendance trend series for analytics (workforce + leadership)' })
+  async chopAttendanceChart(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Query('weeks') weeks?: string,
+    @Req() req?: Request,
+  ) {
+    await this.churchChopAttendance.assertCanViewAnalytics(user.userId, churchId, {
+      route: 'GET /membership/chop-attendance/chart',
+      ip: req ? clientIpFromRequest(req) : null,
+    });
+    const w = Math.min(52, Math.max(1, parseInt(weeks ?? '8', 10) || 8));
+    return this.churchChopAttendance.chartSeries(churchId, w);
+  }
+
+  @Get('chop-attendance')
+  @ApiOperation({
+    summary: 'Daily morning prayer (CHOP) attendance table — admin, pastor, workforce leaders',
+  })
+  async listChopAttendance(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('limit') limit?: string,
+    @Req() req?: Request,
+  ) {
+    await this.churchChopAttendance.assertCanViewAnalytics(user.userId, churchId, {
+      route: 'GET /membership/chop-attendance',
+      ip: req ? clientIpFromRequest(req) : null,
+    });
+    const limitNum = limit ? Math.min(366, Math.max(1, parseInt(limit, 10) || 120)) : 120;
+    return this.churchChopAttendance.list(churchId, { from, to, limit: limitNum });
+  }
+
+  @Post('chop-attendance')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Record daily CHOP attendance (first submit wins per date)' })
+  createChopAttendance(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() body: CreateChurchChopAttendanceDto,
+  ) {
+    return this.churchChopAttendance.create(churchId, user.userId, body);
+  }
+
+  @Patch('chop-attendance/:id')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Correct CHOP attendance (admin / pastor only)' })
+  updateChopAttendance(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateChurchChopAttendanceDto,
+  ) {
+    return this.churchChopAttendance.update(churchId, user.userId, id, body);
   }
 
   @Get('analytics')

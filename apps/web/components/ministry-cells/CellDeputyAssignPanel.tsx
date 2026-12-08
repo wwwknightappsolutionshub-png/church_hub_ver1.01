@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label';
 import { FormSelect } from '@/components/ui/form-select';
 
 type DeputyRole = 'ASSISTANT' | 'SECRETARY';
+type AssignRole = DeputyRole | 'CELL_PASTOR';
 
 type DeputyRow = {
   id: string;
@@ -22,10 +23,18 @@ type DeputyRow = {
 
 type LeaderCandidate = { id: string; name: string; email: string };
 
+function roleLabel(role: AssignRole): string {
+  if (role === 'CELL_PASTOR') return 'Cell Pastor/Admin';
+  if (role === 'ASSISTANT') return 'Assistant';
+  return 'Secretary';
+}
+
 export function CellDeputyAssignPanel({
   scope,
   scopeId,
   canAssign,
+  branchLeaderUserId = null,
+  canAssignCellPastorRole = false,
   canRemove = false,
   canRequestRemoval = false,
   onChanged,
@@ -33,6 +42,10 @@ export function CellDeputyAssignPanel({
   scope: 'branch' | 'province';
   scopeId: string;
   canAssign: boolean;
+  /** When set, the branch already has a primary cell minister. */
+  branchLeaderUserId?: string | null;
+  /** Church admin/pastor may assign Cell Pastor/Admin (primary minister). */
+  canAssignCellPastorRole?: boolean;
   canRemove?: boolean;
   canRequestRemoval?: boolean;
   onChanged?: () => void;
@@ -46,18 +59,28 @@ export function CellDeputyAssignPanel({
       ? `/ministry-cells/branches/${scopeId}/deputy-candidates`
       : `/ministry-cells/provinces/${scopeId}/deputy-candidates`;
 
+  const canAssignCellPastor =
+    scope === 'branch' && !branchLeaderUserId && canAssignCellPastorRole;
+
   const { data: deputies = [], refetch } = useApiQuery<DeputyRow[]>(
     ['ministry-cells', 'deputies', scope, scopeId],
     base,
     { enabled: !!scopeId },
   );
-  const { data: candidates = [] } = useApiQuery<LeaderCandidate[]>(
+  const { data: deputyCandidates = [] } = useApiQuery<LeaderCandidate[]>(
     ['ministry-cells', 'deputy-candidates', scope, scopeId],
     candidatesPath,
     { enabled: canAssign && !!scopeId },
   );
+  const { data: ministerCandidates = [] } = useApiQuery<LeaderCandidate[]>(
+    ['ministry-cells', 'leader-candidates'],
+    '/ministry-cells/leader-candidates',
+    { enabled: canAssign && canAssignCellPastor && !!scopeId },
+  );
 
-  const [role, setRole] = useState<DeputyRole>('ASSISTANT');
+  const [role, setRole] = useState<AssignRole>(
+    canAssignCellPastor ? 'CELL_PASTOR' : 'ASSISTANT',
+  );
   const [userId, setUserId] = useState('');
   const [busy, setBusy] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
@@ -68,29 +91,39 @@ export function CellDeputyAssignPanel({
     return set;
   }, [deputies]);
 
+  const activeCandidates = role === 'CELL_PASTOR' ? ministerCandidates : deputyCandidates;
+
   const availableCandidates = useMemo(() => {
     const assigned = new Set(deputies.map((d) => d.user.id));
-    return candidates.filter((c) => !assigned.has(c.id));
-  }, [candidates, deputies]);
+    if (branchLeaderUserId) assigned.add(branchLeaderUserId);
+    return activeCandidates.filter((c) => !assigned.has(c.id));
+  }, [activeCandidates, deputies, branchLeaderUserId]);
 
   const assign = async () => {
     if (!userId) {
       toast.error('Select a person');
       return;
     }
-    if (taken.has(role)) {
-      toast.error(`This ${scope} already has a ${role === 'ASSISTANT' ? 'Assistant' : 'Secretary'}`);
+    if (role !== 'CELL_PASTOR' && taken.has(role)) {
+      toast.error(`This ${scope} already has a ${roleLabel(role)}`);
       return;
     }
     setBusy(true);
     try {
-      await api.post(base, { role, userId });
-      toast.success(`${role === 'ASSISTANT' ? 'Assistant' : 'Secretary'} assigned`);
+      if (role === 'CELL_PASTOR' && scope === 'branch') {
+        await api.patch(`/ministry-cells/branches/${scopeId}/assign-minister`, {
+          leaderUserId: userId,
+        });
+        toast.success('Cell Pastor/Admin assigned');
+      } else {
+        await api.post(base, { role, userId });
+        toast.success(`${roleLabel(role)} assigned`);
+      }
       setUserId('');
       await refetch();
       onChanged?.();
     } catch (err) {
-      toast.error(apiErrorMessage(err as AxiosError, 'Could not assign deputy'));
+      toast.error(apiErrorMessage(err as AxiosError, 'Could not assign role'));
     } finally {
       setBusy(false);
     }
@@ -127,9 +160,9 @@ export function CellDeputyAssignPanel({
   return (
     <div className="space-y-3 rounded-lg border border-border p-3">
       <div>
-        <p className="text-sm font-medium">Assistants &amp; Secretaries</p>
+        <p className="text-sm font-medium">Cell leadership roles</p>
         <p className="text-xs text-muted-foreground">
-          Assign an Assistant and a Secretary for this {scope}.
+          Assign Cell Pastor/Admin (minister), Assistant, or Secretary for this {scope}.
         </p>
       </div>
 
@@ -142,7 +175,7 @@ export function CellDeputyAssignPanel({
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <Badge variant="outline" className="text-[10px]">
-                {d.role === 'ASSISTANT' ? 'Assistant' : 'Secretary'}
+                {roleLabel(d.role)}
               </Badge>
               {canRemove ? (
                 <Button
@@ -211,8 +244,15 @@ export function CellDeputyAssignPanel({
               id={`deputy-role-${scopeId}`}
               className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
               value={role}
-              onChange={(e) => setRole(e.target.value as DeputyRole)}
+              onChange={(e) => {
+                const next = e.target.value as AssignRole;
+                setRole(next);
+                setUserId('');
+              }}
             >
+              {canAssignCellPastor ? (
+                <option value="CELL_PASTOR">Cell Pastor/Admin</option>
+              ) : null}
               <option value="ASSISTANT" disabled={taken.has('ASSISTANT')}>
                 Assistant
               </option>

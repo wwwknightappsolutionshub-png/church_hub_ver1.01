@@ -20,6 +20,7 @@ import {
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { AnalyticsPanel } from '@/components/membership/AnalyticsPanel';
+import { AnalyticsChopAttendanceTable } from '@/components/membership/AnalyticsChopAttendanceTable';
 
 type AttendanceRow = {
   serviceUnitId: string;
@@ -938,6 +939,7 @@ export function WorkforceReports({
               <h2 className="mb-2 font-display text-lg">Church growth</h2>
               <DataTable headers={['Stage', 'Count']} rows={stages} />
             </section>
+            <AnalyticsChopAttendanceTable />
           </>
         ) : null}
       </div>

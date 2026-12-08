@@ -72,6 +72,19 @@ export interface CellAttendanceReportItem {
   recordedBy: { id: string; firstName: string; lastName: string } | null;
 }
 
+export interface ChopAttendanceReportItem {
+  id: string;
+  meetingDate: string;
+  createdAt: string;
+  presentCount: number;
+  maleCount: number;
+  femaleCount: number;
+  childrenCount: number;
+  testifiersCount: number;
+  firstTimersCount: number;
+  recordedBy: { id: string; firstName: string; lastName: string } | null;
+}
+
 export interface UnitAttendanceReportItem {
   id: string;
   serviceUnitId: string;
@@ -109,6 +122,7 @@ export interface ReportsInboxData {
       serviceUnit: { id: string; name: string; departmentCode: string | null };
     }>;
     cellAttendance?: CellAttendanceReportItem[];
+    chopAttendance?: ChopAttendanceReportItem[];
     unitAttendance?: UnitAttendanceReportItem[];
     sundayMeetingAttendance?: SundayMeetingAttendanceItem[];
     outreach?: OutreachInboxItem[];
@@ -397,9 +411,11 @@ function UnitAttendanceReportItemCard({
 }) {
   const [open, setOpen] = useState(false);
   const dateLabel = formatAttendanceDate(report.meetingDate);
+  const childrenTotal = report.boysCount + report.girlsCount;
   const details = [
     { label: 'Male', value: report.maleCount },
     { label: 'Female', value: report.femaleCount },
+    ...(childrenTotal > 0 ? [{ label: 'Children', value: childrenTotal }] : []),
     { label: 'First timers', value: report.firstTimersCount },
     { label: 'Testifiers', value: report.testifiersCount },
   ];
@@ -751,7 +767,7 @@ export function ReportsInboxPanel({
   );
 
   const unitAttendanceAll = useMemo(() => {
-    if (kindFilter !== 'all' && kindFilter !== 'unit' && kindFilter !== 'department') return [];
+    if (kindFilter !== 'all' && kindFilter !== 'department') return [];
     if (urgencyFilter !== 'all' && urgencyFilter !== 'low' && urgencyFilter !== 'medium') return [];
     return data?.reports.unitAttendance ?? [];
   }, [data, kindFilter, urgencyFilter]);
@@ -765,6 +781,28 @@ export function ReportsInboxPanel({
       ),
     [unitAttendanceAll],
   );
+
+  const chopAttendanceReports = useMemo(() => {
+    if (kindFilter !== 'all' && kindFilter !== 'unit') return [];
+    if (urgencyFilter !== 'all' && urgencyFilter !== 'low' && urgencyFilter !== 'medium') return [];
+    return (data?.reports.chopAttendance ?? []).map((r) => ({
+      id: r.id,
+      serviceUnitId: 'church-chop',
+      serviceUnitName: 'Morning Prayer (CHOP)',
+      departmentCode: 'CHOP',
+      meetingDate: r.meetingDate,
+      weekStart: r.meetingDate,
+      createdAt: r.createdAt,
+      presentCount: r.presentCount,
+      maleCount: r.maleCount,
+      femaleCount: r.femaleCount,
+      boysCount: r.childrenCount,
+      girlsCount: 0,
+      testifiersCount: r.testifiersCount,
+      firstTimersCount: r.firstTimersCount,
+      recordedBy: r.recordedBy,
+    }));
+  }, [data, kindFilter, urgencyFilter]);
 
   const outreachAll = useMemo(() => {
     if (kindFilter !== 'all' && kindFilter !== 'outreach') return [];
@@ -801,6 +839,7 @@ export function ReportsInboxPanel({
     meetingSummaries.length +
     rtpRequests.length +
     cellAttendanceReports.length +
+    chopAttendanceReports.length +
     unitAttendanceReports.length +
     outreachAll.length +
     messages.length;
@@ -829,7 +868,7 @@ export function ReportsInboxPanel({
       }
     }
     if (include('cell')) counts.low += data?.reports.cellAttendance?.length ?? 0;
-    if (include('unit')) counts.low += data?.reports.unitAttendance?.length ?? 0;
+    if (include('unit')) counts.low += data?.reports.chopAttendance?.length ?? 0;
     if (include('outreach')) counts.info += data?.reports.outreach?.length ?? 0;
     if (include('message')) counts.info += data?.messages.length ?? 0;
     return counts;
@@ -865,7 +904,7 @@ export function ReportsInboxPanel({
     const cell = (data?.reports.cellAttendance ?? []).filter(() =>
       urgencyFilter === 'all' || urgencyFilter === 'low',
     ).length;
-    const unit = (data?.reports.unitAttendance ?? []).filter(() =>
+    const unit = (data?.reports.chopAttendance ?? []).filter(() =>
       urgencyFilter === 'all' || urgencyFilter === 'low',
     ).length;
     const outreach = (data?.reports.outreach ?? []).filter(() =>
@@ -893,6 +932,7 @@ export function ReportsInboxPanel({
     (data?.reports.meetingSummaries?.length ?? 0) +
     (data?.reports.rtpRequests?.length ?? 0) +
     (data?.reports.cellAttendance?.length ?? 0) +
+    (data?.reports.chopAttendance?.length ?? 0) +
     (data?.reports.unitAttendance?.length ?? 0);
   const criticalNeeds = urgencyCounts.critical + urgencyCounts.high;
 
@@ -1228,21 +1268,21 @@ export function ReportsInboxPanel({
             />
           ) : null}
 
-          {showSource('unit', unitAttendanceReports.length) ? (
+          {showSource('unit', chopAttendanceReports.length) ? (
             <InboxScrollCard
               title="CHOP Attendance"
-              count={unitAttendanceReports.length}
-              emptyMessage="No CHOP attendance reports yet. Church Admin updates this from the Units module."
+              count={chopAttendanceReports.length}
+              emptyMessage="No CHOP attendance yet. Members record morning prayer from Morning Prayer (CHOP) in the menu."
               testId="reports-unit-attendance-inbox"
             >
-              {unitAttendanceReports.map((r) => (
+              {chopAttendanceReports.map((r) => (
                 <UnitAttendanceReportItemCard
-                  key={r.serviceUnitId}
+                  key={r.id}
                   report={r}
                   history={historyInWindow(
-                    unitAttendanceAll,
-                    r.serviceUnitId,
-                    (x) => x.serviceUnitId,
+                    chopAttendanceReports,
+                    r.id,
+                    (x) => x.id,
                     (x) => x.meetingDate || x.createdAt,
                   )}
                 />

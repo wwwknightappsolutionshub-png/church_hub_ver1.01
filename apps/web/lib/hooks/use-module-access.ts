@@ -21,6 +21,7 @@ export interface ModuleAccess extends AuthMeResponse {
   canAccessFollowUp?: boolean;
   establishmentAccess?: EstablishmentAccess;
   canAccessServiceUnitHub?: boolean;
+  canUseDashboardUnitSwitcher?: boolean;
   canAccessDepartmentTools?: boolean;
   canAccessMyProfile?: boolean;
   memberStatus?: string | null;
@@ -89,6 +90,7 @@ export function useModuleAccess() {
     canAccessFollowUp: data?.canAccessFollowUp ?? establishmentAccess.mode !== 'none',
     establishmentAccess,
     canAccessServiceUnitHub: data?.canAccessServiceUnitHub ?? false,
+    canUseDashboardUnitSwitcher: data?.canUseDashboardUnitSwitcher ?? false,
     canAccessDepartmentTools: data?.canAccessDepartmentTools ?? false,
     canAccessMyProfile: data?.canAccessMyProfile ?? false,
     memberStatus: data?.member?.status ?? null,

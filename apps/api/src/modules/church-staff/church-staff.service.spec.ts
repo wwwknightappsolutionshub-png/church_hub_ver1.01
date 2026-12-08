@@ -19,16 +19,52 @@ describe('ChurchStaffService unit leadership', () => {
     serviceUnitMember: { upsert: jest.fn() },
     member: {
       findUnique: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([]),
       update: jest.fn(),
     },
+    cellProvince: { count: jest.fn().mockResolvedValue(0) },
+    pastoralNote: { count: jest.fn().mockResolvedValue(0) },
+    user: {
+      count: jest.fn().mockResolvedValue(1),
+      delete: jest.fn(),
+    },
+    $transaction: jest.fn(async (fn: (tx: unknown) => Promise<void>) =>
+      fn({
+        member: { findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn() },
+        followUp: { updateMany: jest.fn() },
+        notification: { updateMany: jest.fn() },
+        serviceUnitJoinRequest: { updateMany: jest.fn() },
+        communitySupportRequest: { updateMany: jest.fn() },
+        mentorApplication: { updateMany: jest.fn() },
+        devotionalPlan: { updateMany: jest.fn() },
+        devotionalPdfImport: { updateMany: jest.fn() },
+        youthHelpRequest: { updateMany: jest.fn() },
+        youthQuestion: { updateMany: jest.fn() },
+        cellBranch: { updateMany: jest.fn() },
+        cellLeadershipDeputy: { deleteMany: jest.fn() },
+        serviceUnitLeader: { deleteMany: jest.fn() },
+        workforceReportingAssignment: { deleteMany: jest.fn() },
+        message: { deleteMany: jest.fn() },
+        inAppMessage: { deleteMany: jest.fn() },
+        counselingSession: { deleteMany: jest.fn() },
+        youthHelpResponse: { deleteMany: jest.fn() },
+        youthAnswer: { deleteMany: jest.fn() },
+        sermonNote: { deleteMany: jest.fn() },
+        user: { delete: jest.fn() },
+      }),
+    ),
   };
 
   const service = new ChurchStaffService(
     prisma as never,
     { render: jest.fn() } as never,
     { send: jest.fn() } as never,
-    { createPasswordSetupLink: jest.fn().mockResolvedValue('http://localhost/reset') } as never,
+    {
+      createPasswordSetupLink: jest.fn().mockResolvedValue('http://localhost/reset'),
+      revokeRefreshTokensForUser: jest.fn(),
+    } as never,
     { sendWhatsApp: jest.fn() } as never,
+    { append: jest.fn() } as never,
   );
 
   beforeEach(() => {

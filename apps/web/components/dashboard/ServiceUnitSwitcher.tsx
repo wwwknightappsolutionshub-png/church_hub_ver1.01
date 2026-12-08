@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { usePathname } from 'next/navigation';
 import {
+  CELL_MINISTER_SWITCHER_VALUE,
   useActiveServiceUnit,
   volunteerSwitchableUnitIds,
 } from '@/lib/active-service-unit';
@@ -12,6 +13,7 @@ const CHURCH_VALUE = '__church__';
 
 export function ServiceUnitSwitcher({
   isChurchStaff,
+  isCellBranchWorkspaceUser = false,
   unitAdminUnitIds,
   unitDeputyUnitIds,
   workforceLeaderUnitIds,
@@ -19,6 +21,7 @@ export function ServiceUnitSwitcher({
   otherServiceUnitIds,
 }: {
   isChurchStaff: boolean;
+  isCellBranchWorkspaceUser?: boolean;
   unitAdminUnitIds: string[];
   unitDeputyUnitIds: string[];
   workforceLeaderUnitIds: string[];
@@ -42,6 +45,7 @@ export function ServiceUnitSwitcher({
         workforceLeaderUnitIds,
         establishmentLeaderUnitIds,
         otherServiceUnitIds,
+        isCellBranchWorkspaceUser,
       }),
     [
       unitAdminUnitIds,
@@ -49,6 +53,7 @@ export function ServiceUnitSwitcher({
       workforceLeaderUnitIds,
       establishmentLeaderUnitIds,
       otherServiceUnitIds,
+      isCellBranchWorkspaceUser,
     ],
   );
 
@@ -74,6 +79,11 @@ export function ServiceUnitSwitcher({
     } else {
       value = CHURCH_VALUE;
     }
+  } else if (
+    (pathname.startsWith('/dashboard/cell-minister') || pathname.startsWith('/dashboard/wsf')) &&
+    volunteerUnits.some((u) => u.id === CELL_MINISTER_SWITCHER_VALUE)
+  ) {
+    value = CELL_MINISTER_SWITCHER_VALUE;
   } else if (activeUnitId && volunteerUnits.some((u) => u.id === activeUnitId)) {
     value = activeUnitId;
   } else if (pathUnitId && volunteerUnits.some((u) => u.id === pathUnitId)) {

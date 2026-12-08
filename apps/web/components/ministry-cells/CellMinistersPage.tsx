@@ -82,51 +82,56 @@ export function CellMinistersPage() {
         eyebrow="Ministry/Cells"
         title="Cell Ministers"
         description="Assigned cell leaders across your church — Lookup opens the cell dashboard."
-        actions={
-          <Button asChild variant="outline" size="sm">
-            <Link href="/dashboard/ministry-cells">
-              <ArrowLeft className="mr-1.5 h-4 w-4" />
-              Back to Branches
-            </Link>
-          </Button>
-        }
         badge={
-          ctx?.canManage ? (
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-9 border-white/30 bg-white/10 text-white hover:bg-white/20"
-                data-testid="new-cell-btn"
-                onClick={() => setShowCellBranchModal(true)}
-              >
-                <Plus className="mr-1.5 h-4 w-4 shrink-0" />
-                New Cell
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="h-9 border-0 bg-white text-slate-900 hover:bg-white/90"
-                data-testid="new-provincial-min-btn"
-                onClick={() => setShowProvinceModal(true)}
-              >
-                <Plus className="mr-1.5 h-4 w-4 shrink-0" />
-                New Provincial Min
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                className="h-9 bg-amber-400/90 text-slate-900 hover:bg-amber-300"
-                data-testid="new-cell-min-btn"
-                onClick={() => setShowCellModal(true)}
-              >
-                <Plus className="mr-1.5 h-4 w-4 shrink-0" />
-                New Cell Min
-              </Button>
-            </div>
-          ) : undefined
+          <div className="flex w-full max-w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:w-auto sm:flex-wrap sm:justify-end sm:gap-2 [&::-webkit-scrollbar]:hidden">
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-8 shrink-0 border-white/30 bg-white/10 px-2.5 text-white hover:bg-white/20 sm:h-9"
+            >
+              <Link href="/dashboard/ministry-cells">
+                <ArrowLeft className="h-4 w-4 shrink-0 sm:mr-1" />
+                <span className="sr-only sm:not-sr-only sm:inline">Back</span>
+              </Link>
+            </Button>
+            {ctx?.canManage ? (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 shrink-0 border-white/30 bg-white/10 px-2.5 text-white hover:bg-white/20 sm:h-9"
+                  data-testid="new-cell-btn"
+                  onClick={() => setShowCellBranchModal(true)}
+                >
+                  <Plus className="h-4 w-4 shrink-0 sm:mr-1" />
+                  <span className="hidden min-[400px]:inline">New Cell</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="h-8 shrink-0 border-0 bg-white px-2.5 text-slate-900 hover:bg-white/90 sm:h-9"
+                  data-testid="new-provincial-min-btn"
+                  onClick={() => setShowProvinceModal(true)}
+                >
+                  <Plus className="h-4 w-4 shrink-0 sm:mr-1" />
+                  <span className="hidden min-[380px]:inline sm:inline">Provincial</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-8 shrink-0 bg-amber-400/90 px-2.5 text-slate-900 hover:bg-amber-300 sm:h-9"
+                  data-testid="new-cell-min-btn"
+                  onClick={() => setShowCellModal(true)}
+                >
+                  <Plus className="h-4 w-4 shrink-0 sm:mr-1" />
+                  <span className="hidden min-[380px]:inline sm:inline">Cell Min</span>
+                </Button>
+              </>
+            ) : null}
+          </div>
         }
       />
 

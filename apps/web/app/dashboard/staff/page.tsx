@@ -36,6 +36,8 @@ interface StaffUser {
   roles: { name: string; description: string | null }[];
   serviceUnitIds?: string[];
   ledServiceUnits?: LedServiceUnit[];
+  hardDeleteAllowed?: boolean;
+  hardDeleteBlockedReason?: string | null;
 }
 
 export default function ChurchStaffPage() {
@@ -116,7 +118,26 @@ export default function ChurchStaffPage() {
     }
   };
 
-  const deactivate = async (id: string) => {
+  const removeOrDeactivateStaff = async (u: StaffUser) => {
+    if (u.hardDeleteBlockedReason) {
+      const ok = confirm(
+        `${u.hardDeleteBlockedReason}\n\nDeactivate this account instead? They will lose login access; pastoral records stay intact.`,
+      );
+      if (!ok) return;
+      try {
+        await api.patch(`/church-staff/${u.id}`, { isActive: false });
+        toast.success('Account deactivated');
+        queryClient.invalidateQueries({ queryKey: ['church-staff'] });
+      } catch (err: unknown) {
+        const msg =
+          err &&
+          typeof err === 'object' &&
+          'response' in err &&
+          (err as { response?: { data?: { message?: string } } }).response?.data?.message;
+        toast.error(typeof msg === 'string' ? msg : 'Could not deactivate account');
+      }
+      return;
+    }
     if (
       !confirm(
         'Permanently delete this staff account? This removes the login from the database and cannot be undone.',
@@ -125,7 +146,7 @@ export default function ChurchStaffPage() {
       return;
     }
     try {
-      await api.delete(`/church-staff/${id}`);
+      await api.delete(`/church-staff/${u.id}`);
       toast.success('Account deleted');
       queryClient.invalidateQueries({ queryKey: ['church-staff'] });
     } catch (err: unknown) {
@@ -213,8 +234,12 @@ export default function ChurchStaffPage() {
                           size="sm"
                           variant="ghost"
                           className="text-destructive"
-                          onClick={() => deactivate(u.id)}
-                          title="Permanently delete"
+                          onClick={() => removeOrDeactivateStaff(u)}
+                          title={
+                            u.hardDeleteBlockedReason
+                              ? 'Deactivate (permanent delete blocked)'
+                              : 'Permanently delete'
+                          }
                         >
                           <Trash2 className="h-3 w-3" />
                         </Button>
@@ -323,8 +348,12 @@ export default function ChurchStaffPage() {
                               size="sm"
                               variant="ghost"
                               className="text-destructive"
-                              onClick={() => deactivate(u.id)}
-                              title="Permanently delete"
+                              onClick={() => removeOrDeactivateStaff(u)}
+                              title={
+                                u.hardDeleteBlockedReason
+                                  ? 'Deactivate (permanent delete blocked)'
+                                  : 'Permanently delete'
+                              }
                             >
                               <Trash2 className="h-3 w-3" />
                             </Button>

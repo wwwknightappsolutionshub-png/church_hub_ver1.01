@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DepartmentCode } from '@prisma/client';
+import { formatChopMeetingDateOnly } from '../../common/church-chop-date';
 import { PrismaService } from '../../prisma/prisma.module';
 import { MembershipService } from '../membership/membership.service';
 
@@ -246,7 +247,7 @@ export class AdminService {
     ];
     const since = new Date();
     since.setDate(since.getDate() - weeks * 7);
-    const [unitAtt, usheringRows, chopRows] = await Promise.all([
+    const [unitAtt, usheringRows, chopDaily] = await Promise.all([
       this.prisma.serviceUnitAttendance.findMany({
         where: {
           churchId,
@@ -261,17 +262,13 @@ export class AdminService {
         include: { serviceUnit: { select: { id: true, name: true, departmentCode: true } } },
         orderBy: { weekStart: 'asc' },
       }),
-      this.prisma.serviceUnitAttendance.findMany({
-        where: {
-          churchId,
-          weekStart: { gte: since },
-          OR: [
-            { serviceUnit: { departmentCode: { notIn: sundayCodes } } },
-            { serviceUnit: { departmentCode: null } },
-          ],
+      this.prisma.churchChopAttendance.findMany({
+        where: { churchId, meetingDate: { gte: since } },
+        orderBy: { meetingDate: 'desc' },
+        take: 120,
+        include: {
+          recordedBy: { select: { id: true, firstName: true, lastName: true } },
         },
-        include: { serviceUnit: { select: { id: true, name: true, departmentCode: true } } },
-        orderBy: { weekStart: 'asc' },
       }),
     ]);
 
@@ -342,45 +339,43 @@ export class AdminService {
       );
     }
 
-    const chopByUnitMap = new Map<
-      string,
-      {
-        serviceUnitId: string;
-        serviceUnitName: string;
-        departmentCode: string | null;
-        weeks: Array<{
-          period: string;
-          total: number;
-          male: number;
-          female: number;
-          boys: number;
-          girls: number;
-        }>;
-      }
-    >();
-
-    for (const row of chopRows) {
-      const unitId = row.serviceUnitId;
-      let entry = chopByUnitMap.get(unitId);
-      if (!entry) {
-        entry = {
-          serviceUnitId: unitId,
-          serviceUnitName: row.serviceUnit.name,
-          departmentCode: row.serviceUnit.departmentCode,
-          weeks: [],
-        };
-        chopByUnitMap.set(unitId, entry);
-      }
-      const demo = row.maleCount + row.femaleCount + row.boysCount + row.girlsCount;
-      entry.weeks.push({
-        period: (row.meetingDate ?? row.weekStart).toISOString(),
-        total: demo > 0 ? demo : row.presentCount,
+    const chopWeeks = [...chopDaily]
+      .reverse()
+      .map((row) => {
+      const total = row.maleCount + row.femaleCount + row.childrenCount;
+      return {
+        period: row.meetingDate.toISOString(),
+        total,
         male: row.maleCount,
         female: row.femaleCount,
-        boys: row.boysCount,
-        girls: row.girlsCount,
-      });
-    }
+        boys: row.childrenCount,
+        girls: 0,
+      };
+    });
+
+    const chopAttendanceByUnit =
+      chopWeeks.length > 0
+        ? [
+            {
+              serviceUnitId: 'church-chop',
+              serviceUnitName: 'Morning Prayer (CHOP)',
+              departmentCode: 'CHOP' as const,
+              weeks: chopWeeks,
+            },
+          ]
+        : [];
+
+    const chopAttendanceTable = chopDaily.map((row) => ({
+      id: row.id,
+      meetingDate: formatChopMeetingDateOnly(row.meetingDate),
+      maleCount: row.maleCount,
+      femaleCount: row.femaleCount,
+      childrenCount: row.childrenCount,
+      testifiersCount: row.testifiersCount,
+      firstTimersCount: row.firstTimersCount,
+      totalPresent: row.maleCount + row.femaleCount + row.childrenCount,
+      recordedBy: row.recordedBy,
+    }));
 
     return {
       source: flow.source,
@@ -389,7 +384,8 @@ export class AdminService {
       weeks: chart,
       summary: { average: avg, latest, changePct },
       sundayMeetingByUnit: Array.from(byUnitMap.values()),
-      chopAttendanceByUnit: Array.from(chopByUnitMap.values()),
+      chopAttendanceByUnit,
+      chopAttendanceTable,
     };
   }
 

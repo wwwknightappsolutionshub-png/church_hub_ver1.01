@@ -481,6 +481,16 @@ export class ModuleAccessService {
     ];
   }
 
+  /**
+   * Unit switcher API + scoped unit list — not the same as Service Unit Hub nav.
+   * WSF-only cell ministers use a client synthetic option and do not need this API.
+   */
+  async canUseDashboardUnitSwitcher(ctx: UserMemberContext): Promise<boolean> {
+    if (this.isChurchStaff(ctx)) return true;
+    const ids = await this.resolveDashboardSwitcherUnitIds(ctx);
+    return (ids?.length ?? 0) > 0;
+  }
+
   async resolveOversightUnitIds(ctx: Pick<UserMemberContext, 'churchId' | 'memberId'>): Promise<{
     workforceLeaderUnitIds: string[];
     otherServiceUnitIds: string[];
@@ -637,6 +647,7 @@ export class ModuleAccessService {
       workforceLeaderUnitIds: [] as string[],
       otherServiceUnitIds: [] as string[],
       workforceReportingUnitIds: [] as string[],
+      canUseDashboardUnitSwitcher: false,
     };
   }
 
@@ -680,6 +691,7 @@ export class ModuleAccessService {
         workforceLeaderUnitIds: [] as string[],
         otherServiceUnitIds: [] as string[],
         workforceReportingUnitIds: [] as string[],
+        canUseDashboardUnitSwitcher: false,
       };
     }
 
@@ -713,11 +725,13 @@ export class ModuleAccessService {
         workforceLeaderUnitIds: [] as string[],
         otherServiceUnitIds: [] as string[],
         workforceReportingUnitIds: [] as string[],
+        canUseDashboardUnitSwitcher: false,
       };
     }
 
   const establishmentAccess = await this.resolveEstablishmentAccess(ctx);
     const isCellBranchWorkspaceUser = await this.isCellBranchWorkspaceUser(ctx);
+    const canUseDashboardUnitSwitcher = await this.canUseDashboardUnitSwitcher(ctx);
     const oversightUnits = await this.resolveOversightUnitIds(ctx);
     const workforceReportingUnitIds =
       ctx.memberId && oversightUnits.workforceLeaderUnitIds.length > 0
@@ -738,6 +752,7 @@ export class ModuleAccessService {
       canAccessFollowUp: establishmentAccess.mode !== 'none',
       establishmentAccess,
       canAccessServiceUnitHub: this.canAccessServiceUnitHub(ctx),
+      canUseDashboardUnitSwitcher,
       canAccessMyProfile: this.canAccessMyProfile(ctx),
       canAccessDepartmentTools: this.canAccessDepartmentTools(ctx),
       canAccessSermonNote: await this.canAccessSermonNote(ctx),

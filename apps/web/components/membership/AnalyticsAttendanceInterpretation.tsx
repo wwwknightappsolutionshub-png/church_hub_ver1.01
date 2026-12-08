@@ -5,6 +5,9 @@ import { formatAttendanceDate } from '@/components/reports/month-grouped-attenda
 import { AnalyticsEmptyState, AnalyticsPanel } from '@/components/membership/AnalyticsPanel';
 import { Badge } from '@/components/ui/badge';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
+import { AnalyticsChopAttendanceTable } from '@/components/membership/AnalyticsChopAttendanceTable';
+import { isChurchAdminRole, isPastorRole } from '@/lib/session-role';
+import { useModuleAccess } from '@/lib/hooks/use-module-access';
 
 type UnitWeek = {
   period: string;
@@ -99,19 +102,37 @@ export function AnalyticsAttendanceInterpretation({
 }: {
   serviceType?: 'all' | 'sunday' | 'chop';
 }) {
-  const { data, isLoading } = useApiQuery<AttendancePerformance>(
+  const { userRoles } = useModuleAccess();
+  const useAdminPerformance =
+    isPastorRole(userRoles) || isChurchAdminRole(userRoles) || userRoles.includes('LEADER');
+
+  const { data, isLoading, isError: adminPerfError } = useApiQuery<AttendancePerformance>(
     ['analytics-attendance-performance'],
     '/admin/attendance-performance',
+    { enabled: useAdminPerformance, retry: false },
   );
 
-  if (isLoading) {
+  const showSunday = serviceType === 'all' || serviceType === 'sunday';
+  const showChop = serviceType === 'all' || serviceType === 'chop';
+
+  const fetchChopChartFallback = showChop && (!useAdminPerformance || adminPerfError);
+  const { data: chopChart, isLoading: chopChartLoading } = useApiQuery<UnitSeries[]>(
+    ['chop-attendance-chart'],
+    '/membership/chop-attendance/chart?weeks=8',
+    { enabled: fetchChopChartFallback, retry: false },
+  );
+
+  const chopUnits =
+    (useAdminPerformance && !adminPerfError ? data?.chopAttendanceByUnit : chopChart) ?? [];
+
+  const loadingSunday = showSunday && useAdminPerformance && isLoading;
+  const loadingChop = showChop && fetchChopChartFallback && chopChartLoading;
+
+  if (loadingSunday || loadingChop) {
     return (
       <p className="text-sm text-muted-foreground">Loading Sunday & CHOP attendance…</p>
     );
   }
-
-  const showSunday = serviceType === 'all' || serviceType === 'sunday';
-  const showChop = serviceType === 'all' || serviceType === 'chop';
 
   return (
     <section
@@ -144,20 +165,25 @@ export function AnalyticsAttendanceInterpretation({
           <UnitSeriesPanel
             title="Sunday Attendance"
             description="Ushering, Protocol, Youth, Teens & Children — interpreted from weekly submissions."
-            units={data?.sundayMeetingByUnit ?? []}
-            empty="No Sunday attendance recorded for this period."
+            units={useAdminPerformance ? (data?.sundayMeetingByUnit ?? []) : []}
+            empty={
+              useAdminPerformance
+                ? 'No Sunday attendance recorded for this period.'
+                : 'Sunday sanctuary series requires church admin, pastor, or unit leader access.'
+            }
           />
         ) : null}
         {showChop ? (
           <UnitSeriesPanel
             title="CHOP Attendance"
-            description="Church Admin headcount by unit — same data shown in Admin Reports."
-            units={data?.chopAttendanceByUnit ?? []}
-            empty="No CHOP attendance recorded yet. Church Admin updates this from the Units module."
+            description="Daily morning prayer headcounts — one official row per church per day."
+            units={chopUnits}
+            empty="No CHOP attendance recorded yet. Members record morning prayer from the CHOP page."
             accent="gold"
           />
         ) : null}
       </div>
+      {showChop ? <AnalyticsChopAttendanceTable /> : null}
     </section>
   );
 }

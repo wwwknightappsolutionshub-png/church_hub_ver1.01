@@ -27,6 +27,7 @@ import { isEstablishmentVolunteerManager } from '@/lib/establishment-leader';
 import { resolveOversightMenu } from '@/lib/oversight-nav';
 import {
   ActiveServiceUnitProvider,
+  CELL_MINISTER_SWITCHER_VALUE,
   useActiveServiceUnit,
   volunteerSwitchableUnitIds,
 } from '@/lib/active-service-unit';
@@ -703,8 +704,17 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 }
 
 function DashboardShellInner({ children }: { children: React.ReactNode }) {
-  const { isChurchStaff, isPlatformOperator, unitAdminUnitIds, unitDeputyUnitIds, workforceLeaderUnitIds, establishmentLeaderUnitIds, otherServiceUnitIds } =
-    useModuleAccess();
+  const {
+    isChurchStaff,
+    isPlatformOperator,
+    isCellBranchWorkspaceUser,
+    canUseDashboardUnitSwitcher,
+    unitAdminUnitIds,
+    unitDeputyUnitIds,
+    workforceLeaderUnitIds,
+    establishmentLeaderUnitIds,
+    otherServiceUnitIds,
+  } = useModuleAccess();
   const volunteerUnitIds = useMemo(
     () =>
       volunteerSwitchableUnitIds({
@@ -713,6 +723,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         workforceLeaderUnitIds,
         establishmentLeaderUnitIds,
         otherServiceUnitIds,
+        isCellBranchWorkspaceUser,
       }),
     [
       unitAdminUnitIds,
@@ -720,10 +731,12 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       workforceLeaderUnitIds,
       establishmentLeaderUnitIds,
       otherServiceUnitIds,
+      isCellBranchWorkspaceUser,
     ],
   );
   const unitChoicesQueryEnabled =
-    !isPlatformOperator && (isChurchStaff || volunteerUnitIds.length > 1);
+    !isPlatformOperator &&
+    (isChurchStaff || (canUseDashboardUnitSwitcher && volunteerUnitIds.length > 1));
   const unitChoices = useApiQuery<Array<{ id: string; name: string }>>(
     ['unit-switcher'],
     '/service-units/switcher',
@@ -732,13 +745,17 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const allowedUnitIds = useMemo(() => {
     const list = unitChoices.data ?? [];
     if (isChurchStaff) return new Set(list.map((unit) => unit.id));
-    return new Set(volunteerUnitIds.filter((id) => list.some((unit) => unit.id === id)));
+    const allowed = volunteerUnitIds.filter(
+      (id) => list.some((unit) => unit.id === id) || id === CELL_MINISTER_SWITCHER_VALUE,
+    );
+    return new Set(allowed);
   }, [unitChoices.data, isChurchStaff, volunteerUnitIds]);
   return (
     <ActiveServiceUnitProvider
       isChurchStaff={isChurchStaff}
       units={unitChoices.data ?? []}
       allowedUnitIds={allowedUnitIds}
+      includeCellMinisterWorkspace={isCellBranchWorkspaceUser}
     >
       <DashboardShellFrame>{children}</DashboardShellFrame>
     </ActiveServiceUnitProvider>
@@ -1040,8 +1057,8 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
           )}
         >
           {/* Mobile / tablet app header */}
-          <header className="app-top-bar sticky top-0 z-40 shrink-0 border-b border-border/80 bg-card/90 px-2 pb-2 pt-[calc(0.375rem+env(safe-area-inset-top))] backdrop-blur-xl sm:px-3 xl:h-16 xl:px-6 xl:py-0">
-            <div className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2">
+          <header className="app-top-bar sticky top-0 z-40 shrink-0 border-b border-border/80 bg-card/90 px-2 pb-2 pt-[calc(0.375rem+env(safe-area-inset-top))] backdrop-blur-xl sm:px-3 xl:flex xl:min-h-16 xl:items-center xl:px-6 xl:pb-2.5 xl:pt-3">
+            <div className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2 xl:min-h-[2.5rem]">
               <Link
                 href={homeHref}
                 className="shrink-0 xl:hidden"
@@ -1070,6 +1087,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
               <div className="ml-auto flex max-w-[58%] shrink-0 items-center justify-end gap-0.5 sm:max-w-none sm:gap-1.5">
                 <ServiceUnitSwitcher
                   isChurchStaff={isChurchStaff}
+                  isCellBranchWorkspaceUser={isCellBranchWorkspaceUser}
                   unitAdminUnitIds={unitAdminUnitIds}
                   unitDeputyUnitIds={unitDeputyUnitIds}
                   workforceLeaderUnitIds={workforceLeaderUnitIds}
