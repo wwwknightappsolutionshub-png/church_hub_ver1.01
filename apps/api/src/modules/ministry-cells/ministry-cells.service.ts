@@ -856,9 +856,16 @@ export class MinistryCellsService {
     });
     const deputyName = `${row.user.firstName} ${row.user.lastName}`.trim();
     const roleLabel = row.role === 'ASSISTANT' ? 'Assistant' : 'Secretary';
+    const actor = await this.prisma.user.findFirst({
+      where: { id: user.userId, churchId },
+      select: { firstName: true, lastName: true, email: true },
+    });
+    const actorLabel = actor
+      ? `${actor.firstName} ${actor.lastName}`.trim() || actor.email
+      : user.email;
     const title = `Deputy removal requested: ${deputyName}`;
     const text = [
-      `${user.firstName} ${user.lastName}`.trim(),
+      actorLabel,
       `requested removal of ${roleLabel} ${deputyName} from cell “${branch?.name ?? 'branch'}”.`,
       body.reason?.trim() ? `Reason: ${body.reason.trim()}` : '',
     ]
@@ -1720,7 +1727,7 @@ export class MinistryCellsService {
         body: text,
         html: `<p>${escapeHtml(text).replace(/\n/g, '<br/>')}</p>`,
         churchId,
-        purpose: 'transactional',
+        purpose: 'connect',
       });
     }
     if (channels.whatsapp && member.phone) {
@@ -1821,7 +1828,7 @@ export class MinistryCellsService {
             userId: minister.id,
             title: { contains: row.name },
             body: { contains: 'consecutive Saturday' },
-            createdAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+            sentAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
           },
         });
         if (!existing && row.consecutiveSaturdayAbsences === 2) {
@@ -1854,7 +1861,7 @@ export class MinistryCellsService {
           where: {
             churchId,
             userId: minister.id,
-            createdAt: { gte: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000) },
+            sentAt: { gte: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000) },
             body: { contains: row.name },
             title: subject,
           },
@@ -1878,7 +1885,7 @@ export class MinistryCellsService {
               body,
               html: `<p>${escapeHtml(body)}</p>`,
               churchId,
-              purpose: 'transactional',
+              purpose: 'connect',
             });
           }
         }
@@ -3061,7 +3068,7 @@ export class MinistryCellsService {
       body,
       html: `<p>${escapeHtml(body).replace(/\n/g, '<br/>')}</p>`,
       churchId,
-      purpose: 'transactional',
+      purpose: 'onboarding',
     });
     await this.prisma.notification.create({
       data: {
