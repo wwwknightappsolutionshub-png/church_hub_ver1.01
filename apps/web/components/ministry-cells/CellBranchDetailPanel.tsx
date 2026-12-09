@@ -265,12 +265,16 @@ export function CellBranchDetailPanel({
                 <Input id="edit-location" value={editLocation} onChange={(e) => onEditLocation(e.target.value)} />
               </div>
               <div className="sm:col-span-2">
-                <BranchLeaderSelect
-                  id="edit-leader"
+                <CellPersonPicker
+                  idPrefix="edit-branch-leader"
+                  label="Cell leader"
                   value={editLeaderId}
                   onChange={onEditLeaderId}
                   enabled={ctx.canManage}
-                  excludeBranchId={selectedBranchId}
+                  source={{
+                    type: 'cell-minister',
+                    excludeBranchId: selectedBranchId ?? undefined,
+                  }}
                 />
               </div>
               <div className="sm:col-span-2">
