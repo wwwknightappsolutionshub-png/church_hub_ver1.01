@@ -132,6 +132,7 @@ export function CreateCellMinisterModal({
               value={leaderUserId}
               onChange={setLeaderUserId}
               enabled={leaderSelectEnabled && open}
+              fullWidth
               source={{
                 type: 'cell-minister',
                 excludeBranchId: branchId || undefined,

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronRight, Loader2, Search, UserPlus, X } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -49,6 +50,7 @@ export function CellPersonPicker({
   disabled,
   enabled = true,
   source,
+  fullWidth,
 }: {
   idPrefix: string;
   label?: string;
@@ -57,7 +59,10 @@ export function CellPersonPicker({
   disabled?: boolean;
   enabled?: boolean;
   source: CellPersonPickerSource;
+  /** Use inside modals — picker spans container width; directory dialog portals to body. */
+  fullWidth?: boolean;
 }) {
+  const [mounted, setMounted] = useState(false);
   const [mode, setMode] = useState<PersonMode>('directory');
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -65,9 +70,22 @@ export function CellPersonPicker({
   const [selectedLabel, setSelectedLabel] = useState('');
 
   useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
     const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => window.clearTimeout(t);
   }, [search]);
+
+  useEffect(() => {
+    if (!directoryOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [directoryOpen]);
 
   useEffect(() => {
     if (!value) {
@@ -143,7 +161,10 @@ export function CellPersonPicker({
 
   const modeButtons = (
     <div
-      className="inline-flex w-full max-w-md rounded-lg border border-border bg-muted/40 p-0.5"
+      className={cn(
+        'inline-flex w-full rounded-lg border border-border bg-muted/40 p-0.5',
+        !fullWidth && 'max-w-md',
+      )}
       role="group"
       aria-label="Person source"
     >
@@ -172,8 +193,139 @@ export function CellPersonPicker({
     </div>
   );
 
+  const directoryDialog =
+    directoryOpen && mounted ? (
+      <div
+        className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+        onClick={() => setDirectoryOpen(false)}
+      >
+        <div
+          className="flex max-h-[min(85dvh,32rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-xl"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={`${idPrefix}-directory-title`}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+            <div>
+              <h2 id={`${idPrefix}-directory-title`} className="text-base font-semibold">
+                Church directory
+              </h2>
+              <p className="text-xs text-muted-foreground">Search by name or email</p>
+            </div>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="h-8 w-8"
+              aria-label="Close"
+              onClick={() => setDirectoryOpen(false)}
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+          <div className="border-b border-border px-4 py-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                autoFocus
+                className="pl-9"
+                placeholder={
+                  source.type === 'cell-minister'
+                    ? 'Type at least 2 characters…'
+                    : 'Search name or email…'
+                }
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                autoComplete="off"
+              />
+            </div>
+          </div>
+          <ul className="min-h-0 flex-1 overflow-y-auto py-1" role="listbox">
+            {source.type === 'cell-minister' ? (
+              <>
+                {debouncedSearch.length > 0 && debouncedSearch.length < 2 ? (
+                  <li className="px-4 py-6 text-center text-sm text-muted-foreground">
+                    Type at least 2 characters to search.
+                  </li>
+                ) : null}
+                {(ministerLoading || isFetching) && debouncedSearch.length >= 2 ? (
+                  <li className="flex justify-center gap-2 px-4 py-8 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Searching…
+                  </li>
+                ) : null}
+                {!ministerLoading &&
+                  debouncedSearch.length >= 2 &&
+                  ministerCandidates.length === 0 &&
+                  !isFetching ? (
+                    <li className="px-4 py-6 text-center text-sm text-muted-foreground">
+                      No eligible people found. Try Add New or check they have a congregant login
+                      linked to their member record.
+                    </li>
+                  ) : null}
+                {ministerCandidates.map((c) => (
+                  <li key={c.id} role="option" aria-selected={c.id === value}>
+                    <button
+                      type="button"
+                      className={cn(
+                        'w-full px-4 py-2.5 text-left text-sm hover:bg-muted',
+                        c.id === value && 'bg-muted/80 font-medium',
+                      )}
+                      onClick={() => pickMinister(c)}
+                    >
+                      {formatMinister(c)}
+                    </button>
+                  </li>
+                ))}
+              </>
+            ) : (
+              <>
+                {deputyResults.length === 0 ? (
+                  <li className="px-4 py-6 text-center text-sm text-muted-foreground">
+                    {source.candidates.length === 0
+                      ? 'No eligible people in the directory for this role. Use Add New.'
+                      : 'No matches. Try a different search.'}
+                  </li>
+                ) : null}
+                {deputyResults.map((c) => (
+                  <li key={c.id} role="option" aria-selected={c.id === value}>
+                    <button
+                      type="button"
+                      className={cn(
+                        'w-full px-4 py-2.5 text-left text-sm hover:bg-muted',
+                        c.id === value && 'bg-muted/80 font-medium',
+                      )}
+                      onClick={() => pickDeputy(c)}
+                    >
+                      {formatDeputy(c)}
+                    </button>
+                  </li>
+                ))}
+              </>
+            )}
+          </ul>
+          <div className="shrink-0 border-t border-border p-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-full gap-1.5"
+              onClick={() => {
+                setDirectoryOpen(false);
+                setMode('add-new');
+              }}
+            >
+              <UserPlus className="h-4 w-4" />
+              Add New person instead
+            </Button>
+          </div>
+        </div>
+      </div>
+    ) : null;
+
   return (
-  <div className="w-full max-w-md space-y-2">
+    <div className={cn('w-full space-y-2', !fullWidth && 'max-w-md')}>
       <Label htmlFor={`${idPrefix}-trigger`}>{label}</Label>
       {modeButtons}
 
@@ -183,7 +335,10 @@ export function CellPersonPicker({
           type="button"
           variant="outline"
           disabled={disabled || !enabled}
-          className="h-10 w-full max-w-md justify-between gap-2 px-3 font-normal"
+          className={cn(
+            'h-10 w-full justify-between gap-2 px-3 font-normal',
+            !fullWidth && 'max-w-md',
+          )}
           onClick={() => setDirectoryOpen(true)}
         >
           <span className={cn('truncate text-left text-sm', !selectedLabel && 'text-muted-foreground')}>
@@ -199,135 +354,7 @@ export function CellPersonPicker({
         />
       )}
 
-      {directoryOpen ? (
-        <div
-          className="fixed inset-0 z-[140] flex items-center justify-center bg-black/45 p-4"
-          onClick={() => setDirectoryOpen(false)}
-        >
-          <div
-            className="flex max-h-[min(85dvh,32rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-background shadow-xl"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={`${idPrefix}-directory-title`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-              <div>
-                <h2 id={`${idPrefix}-directory-title`} className="text-base font-semibold">
-                  Church directory
-                </h2>
-                <p className="text-xs text-muted-foreground">Search by name or email</p>
-              </div>
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                className="h-8 w-8"
-                aria-label="Close"
-                onClick={() => setDirectoryOpen(false)}
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-            <div className="border-b border-border px-4 py-3">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  autoFocus
-                  className="pl-9"
-                  placeholder={
-                    source.type === 'cell-minister'
-                      ? 'Type at least 2 characters…'
-                      : 'Search name or email…'
-                  }
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  autoComplete="off"
-                />
-              </div>
-            </div>
-            <ul className="min-h-0 flex-1 overflow-y-auto py-1" role="listbox">
-              {source.type === 'cell-minister' ? (
-                <>
-                  {debouncedSearch.length > 0 && debouncedSearch.length < 2 ? (
-                    <li className="px-4 py-6 text-center text-sm text-muted-foreground">
-                      Type at least 2 characters to search.
-                    </li>
-                  ) : null}
-                  {(ministerLoading || isFetching) && debouncedSearch.length >= 2 ? (
-                    <li className="flex justify-center gap-2 px-4 py-8 text-sm text-muted-foreground">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Searching…
-                    </li>
-                  ) : null}
-                  {!ministerLoading &&
-                    debouncedSearch.length >= 2 &&
-                    ministerCandidates.length === 0 &&
-                    !isFetching ? (
-                      <li className="px-4 py-6 text-center text-sm text-muted-foreground">
-                        No eligible people found. Try Add New or check they have a congregant login
-                        linked to their member record.
-                      </li>
-                    ) : null}
-                  {ministerCandidates.map((c) => (
-                    <li key={c.id} role="option" aria-selected={c.id === value}>
-                      <button
-                        type="button"
-                        className={cn(
-                          'w-full px-4 py-2.5 text-left text-sm hover:bg-muted',
-                          c.id === value && 'bg-muted/80 font-medium',
-                        )}
-                        onClick={() => pickMinister(c)}
-                      >
-                        {formatMinister(c)}
-                      </button>
-                    </li>
-                  ))}
-                </>
-              ) : (
-                <>
-                  {deputyResults.length === 0 ? (
-                    <li className="px-4 py-6 text-center text-sm text-muted-foreground">
-                      {source.candidates.length === 0
-                        ? 'No eligible people in the directory for this role. Use Add New.'
-                        : 'No matches. Try a different search.'}
-                    </li>
-                  ) : null}
-                  {deputyResults.map((c) => (
-                    <li key={c.id} role="option" aria-selected={c.id === value}>
-                      <button
-                        type="button"
-                        className={cn(
-                          'w-full px-4 py-2.5 text-left text-sm hover:bg-muted',
-                          c.id === value && 'bg-muted/80 font-medium',
-                        )}
-                        onClick={() => pickDeputy(c)}
-                      >
-                        {formatDeputy(c)}
-                      </button>
-                    </li>
-                  ))}
-                </>
-              )}
-            </ul>
-            <div className="border-t border-border p-3">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="w-full gap-1.5"
-                onClick={() => {
-                  setDirectoryOpen(false);
-                  setMode('add-new');
-                }}
-              >
-                <UserPlus className="h-4 w-4" />
-                Add New person instead
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {directoryDialog ? createPortal(directoryDialog, document.body) : null}
     </div>
   );
 }
