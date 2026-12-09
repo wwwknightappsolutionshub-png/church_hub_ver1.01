@@ -1,0 +1,333 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { ChevronRight, Loader2, Search, UserPlus, X } from 'lucide-react';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { useApiQuery } from '@/lib/hooks/use-api-query';
+import { cn } from '@/lib/utils';
+import { CellLeaderRegisterForm } from '@/components/ministry-cells/CellLeaderRegisterForm';
+
+export type DeputyCandidate = { id: string; name: string; email: string };
+
+type CellMinisterCandidate = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+};
+
+export type CellPersonPickerSource =
+  | { type: 'cell-minister'; excludeBranchId?: string }
+  | { type: 'deputy'; candidates: DeputyCandidate[] };
+
+function formatMinister(c: CellMinisterCandidate) {
+  const name = `${c.firstName} ${c.lastName}`.trim();
+  return c.email ? `${name} (${c.email})` : name;
+}
+
+function formatDeputy(c: DeputyCandidate) {
+  return c.email ? `${c.name} (${c.email})` : c.name;
+}
+
+function filterDeputyCandidates(list: DeputyCandidate[], search: string) {
+  const q = search.trim().toLowerCase();
+  if (!q) return list.slice(0, 80);
+  return list.filter(
+    (c) => c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q),
+  );
+}
+
+type PersonMode = 'directory' | 'add-new';
+
+export function CellPersonPicker({
+  idPrefix,
+  label = 'Person',
+  value,
+  onChange,
+  disabled,
+  enabled = true,
+  source,
+}: {
+  idPrefix: string;
+  label?: string;
+  value: string;
+  onChange: (userId: string) => void;
+  disabled?: boolean;
+  enabled?: boolean;
+  source: CellPersonPickerSource;
+}) {
+  const [mode, setMode] = useState<PersonMode>('directory');
+  const [directoryOpen, setDirectoryOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [selectedLabel, setSelectedLabel] = useState('');
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
+    if (!value) {
+      setSelectedLabel('');
+      return;
+    }
+    if (source.type === 'deputy') {
+      const hit = source.candidates.find((c) => c.id === value);
+      if (hit) setSelectedLabel(formatDeputy(hit));
+    }
+  }, [value, source]);
+
+  const ministerQuery = useMemo(() => {
+    const params = new URLSearchParams();
+    if (debouncedSearch.length >= 2) params.set('search', debouncedSearch);
+    if (source.type === 'cell-minister' && source.excludeBranchId) {
+      params.set('excludeBranchId', source.excludeBranchId);
+    }
+    if (value) params.set('includeUserId', value);
+    const qs = params.toString();
+    return qs ? `?${qs}` : '';
+  }, [debouncedSearch, source, value]);
+
+  const ministerSearchEnabled =
+    enabled &&
+    source.type === 'cell-minister' &&
+    directoryOpen &&
+    (debouncedSearch.length >= 2 || Boolean(value));
+
+  const { data: ministerCandidates = [], isLoading: ministerLoading, isFetching } =
+    useApiQuery<CellMinisterCandidate[]>(
+      [
+        'ministry-cells',
+        'cell-minister-candidates',
+        debouncedSearch,
+        source.type === 'cell-minister' ? source.excludeBranchId ?? '' : '',
+        value,
+      ],
+      `/ministry-cells/cell-minister-candidates${ministerQuery}`,
+      { enabled: ministerSearchEnabled && directoryOpen },
+    );
+
+  useEffect(() => {
+    if (source.type !== 'cell-minister' || !value) return;
+    const hit = ministerCandidates.find((c) => c.id === value);
+    if (hit) setSelectedLabel(formatMinister(hit));
+  }, [ministerCandidates, value, source.type]);
+
+  const deputyResults = useMemo(() => {
+    if (source.type !== 'deputy') return [];
+    return filterDeputyCandidates(source.candidates, debouncedSearch);
+  }, [source, debouncedSearch]);
+
+  const pickMinister = (c: CellMinisterCandidate) => {
+    onChange(c.id);
+    setSelectedLabel(formatMinister(c));
+    setDirectoryOpen(false);
+    setSearch('');
+  };
+
+  const pickDeputy = (c: DeputyCandidate) => {
+    onChange(c.id);
+    setSelectedLabel(formatDeputy(c));
+    setDirectoryOpen(false);
+    setSearch('');
+  };
+
+  const onRegistered = (userId: string) => {
+    onChange(userId);
+    setMode('directory');
+    setSelectedLabel('Selected person');
+  };
+
+  const modeButtons = (
+    <div
+      className="inline-flex w-full max-w-md rounded-lg border border-border bg-muted/40 p-0.5"
+      role="group"
+      aria-label="Person source"
+    >
+      <button
+        type="button"
+        disabled={disabled}
+        className={cn(
+          'flex-1 rounded-md px-2 py-2 text-xs font-medium transition-colors sm:text-sm',
+          mode === 'directory' ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground',
+        )}
+        onClick={() => setMode('directory')}
+      >
+        From Church Directory
+      </button>
+      <button
+        type="button"
+        disabled={disabled}
+        className={cn(
+          'flex-1 rounded-md px-2 py-2 text-xs font-medium transition-colors sm:text-sm',
+          mode === 'add-new' ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground',
+        )}
+        onClick={() => setMode('add-new')}
+      >
+        Add New
+      </button>
+    </div>
+  );
+
+  return (
+  <div className="w-full max-w-md space-y-2">
+      <Label htmlFor={`${idPrefix}-trigger`}>{label}</Label>
+      {modeButtons}
+
+      {mode === 'directory' ? (
+        <Button
+          id={`${idPrefix}-trigger`}
+          type="button"
+          variant="outline"
+          disabled={disabled || !enabled}
+          className="h-10 w-full max-w-md justify-between gap-2 px-3 font-normal"
+          onClick={() => setDirectoryOpen(true)}
+        >
+          <span className={cn('truncate text-left text-sm', !selectedLabel && 'text-muted-foreground')}>
+            {selectedLabel || 'Select from church directory…'}
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 opacity-60" />
+        </Button>
+      ) : (
+        <CellLeaderRegisterForm
+          onCreated={onRegistered}
+          onCancel={() => setMode('directory')}
+          submitLabel="Save & select person"
+        />
+      )}
+
+      {directoryOpen ? (
+        <div
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-black/45 p-4"
+          onClick={() => setDirectoryOpen(false)}
+        >
+          <div
+            className="flex max-h-[min(85dvh,32rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-background shadow-xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`${idPrefix}-directory-title`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+              <div>
+                <h2 id={`${idPrefix}-directory-title`} className="text-base font-semibold">
+                  Church directory
+                </h2>
+                <p className="text-xs text-muted-foreground">Search by name or email</p>
+              </div>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8"
+                aria-label="Close"
+                onClick={() => setDirectoryOpen(false)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <div className="border-b border-border px-4 py-3">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  autoFocus
+                  className="pl-9"
+                  placeholder={
+                    source.type === 'cell-minister'
+                      ? 'Type at least 2 characters…'
+                      : 'Search name or email…'
+                  }
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  autoComplete="off"
+                />
+              </div>
+            </div>
+            <ul className="min-h-0 flex-1 overflow-y-auto py-1" role="listbox">
+              {source.type === 'cell-minister' ? (
+                <>
+                  {debouncedSearch.length > 0 && debouncedSearch.length < 2 ? (
+                    <li className="px-4 py-6 text-center text-sm text-muted-foreground">
+                      Type at least 2 characters to search.
+                    </li>
+                  ) : null}
+                  {(ministerLoading || isFetching) && debouncedSearch.length >= 2 ? (
+                    <li className="flex justify-center gap-2 px-4 py-8 text-sm text-muted-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Searching…
+                    </li>
+                  ) : null}
+                  {!ministerLoading &&
+                    debouncedSearch.length >= 2 &&
+                    ministerCandidates.length === 0 &&
+                    !isFetching ? (
+                      <li className="px-4 py-6 text-center text-sm text-muted-foreground">
+                        No eligible people found. Try Add New or check they have a congregant login
+                        linked to their member record.
+                      </li>
+                    ) : null}
+                  {ministerCandidates.map((c) => (
+                    <li key={c.id} role="option" aria-selected={c.id === value}>
+                      <button
+                        type="button"
+                        className={cn(
+                          'w-full px-4 py-2.5 text-left text-sm hover:bg-muted',
+                          c.id === value && 'bg-muted/80 font-medium',
+                        )}
+                        onClick={() => pickMinister(c)}
+                      >
+                        {formatMinister(c)}
+                      </button>
+                    </li>
+                  ))}
+                </>
+              ) : (
+                <>
+                  {deputyResults.length === 0 ? (
+                    <li className="px-4 py-6 text-center text-sm text-muted-foreground">
+                      {source.candidates.length === 0
+                        ? 'No eligible people in the directory for this role. Use Add New.'
+                        : 'No matches. Try a different search.'}
+                    </li>
+                  ) : null}
+                  {deputyResults.map((c) => (
+                    <li key={c.id} role="option" aria-selected={c.id === value}>
+                      <button
+                        type="button"
+                        className={cn(
+                          'w-full px-4 py-2.5 text-left text-sm hover:bg-muted',
+                          c.id === value && 'bg-muted/80 font-medium',
+                        )}
+                        onClick={() => pickDeputy(c)}
+                      >
+                        {formatDeputy(c)}
+                      </button>
+                    </li>
+                  ))}
+                </>
+              )}
+            </ul>
+            <div className="border-t border-border p-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full gap-1.5"
+                onClick={() => {
+                  setDirectoryOpen(false);
+                  setMode('add-new');
+                }}
+              >
+                <UserPlus className="h-4 w-4" />
+                Add New person instead
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

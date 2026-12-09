@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { FormSelect } from '@/components/ui/form-select';
-import { BranchLeaderSelect } from '@/components/ministry-cells/BranchLeaderSelect';
+import { CellPersonPicker } from '@/components/ministry-cells/CellPersonPicker';
 
 type DeputyRole = 'ASSISTANT' | 'SECRETARY';
 type AssignRole = DeputyRole | 'CELL_PASTOR';
@@ -215,64 +215,57 @@ export function CellDeputyAssignPanel({
       </ul>
 
       {canAssign ? (
-        <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto] sm:items-end">
-          <div className="space-y-1">
-            {role === 'CELL_PASTOR' && scope === 'branch' ? (
-              <BranchLeaderSelect
-                id={`deputy-minister-${scopeId}`}
-                label="Person"
-                value={userId}
-                onChange={setUserId}
-                enabled={canAssign && canAssignCellPastor}
-                excludeBranchId={scopeId}
-              />
-            ) : (
-              <>
-                <Label htmlFor={`deputy-user-${scopeId}`}>Person</Label>
-                <FormSelect
-                  id={`deputy-user-${scopeId}`}
-                  className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                  value={userId}
-                  onChange={(e) => setUserId(e.target.value)}
-                >
-                  <option value="">Select…</option>
-                  {availableCandidates.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                      {c.email ? ` (${c.email})` : ''}
-                    </option>
-                  ))}
-                </FormSelect>
-              </>
-            )}
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor={`deputy-role-${scopeId}`}>Role</Label>
-            <FormSelect
-              id={`deputy-role-${scopeId}`}
-              className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-              value={role}
-              onChange={(e) => {
-                const next = e.target.value as AssignRole;
-                setRole(next);
-                setUserId('');
-              }}
+        <div className="space-y-3">
+          <CellPersonPicker
+            idPrefix={`cell-person-${scope}-${scopeId}`}
+            label="Person"
+            value={userId}
+            onChange={setUserId}
+            enabled={
+              canAssign &&
+              (role !== 'CELL_PASTOR' || (scope === 'branch' && canAssignCellPastor))
+            }
+            source={
+              role === 'CELL_PASTOR' && scope === 'branch'
+                ? { type: 'cell-minister', excludeBranchId: scopeId }
+                : { type: 'deputy', candidates: availableCandidates }
+            }
+          />
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
+            <div className="space-y-1 sm:min-w-[12rem]">
+              <Label htmlFor={`deputy-role-${scopeId}`}>Role</Label>
+              <FormSelect
+                id={`deputy-role-${scopeId}`}
+                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                value={role}
+                onChange={(e) => {
+                  const next = e.target.value as AssignRole;
+                  setRole(next);
+                  setUserId('');
+                }}
+              >
+                {canAssignCellPastor ? (
+                  <option value="CELL_PASTOR">Cell Pastor/Admin</option>
+                ) : null}
+                <option value="ASSISTANT" disabled={taken.has('ASSISTANT')}>
+                  Assistant
+                </option>
+                <option value="SECRETARY" disabled={taken.has('SECRETARY')}>
+                  Secretary
+                </option>
+              </FormSelect>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy}
+              onClick={() => void assign()}
+              className="gap-1 sm:h-9"
             >
-              {canAssignCellPastor ? (
-                <option value="CELL_PASTOR">Cell Pastor/Admin</option>
-              ) : null}
-              <option value="ASSISTANT" disabled={taken.has('ASSISTANT')}>
-                Assistant
-              </option>
-              <option value="SECRETARY" disabled={taken.has('SECRETARY')}>
-                Secretary
-              </option>
-            </FormSelect>
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+              Assign
+            </Button>
           </div>
-          <Button type="button" size="sm" disabled={busy} onClick={() => void assign()} className="gap-1">
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
-            Assign
-          </Button>
         </div>
       ) : null}
     </div>
