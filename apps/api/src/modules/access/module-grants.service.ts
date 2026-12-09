@@ -1,4 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SecurityAuditService } from '../../common/security/security-audit.service';
 import { ModuleAccessService } from './module-access.service';
@@ -13,6 +19,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 export class ModuleGrantsService {
   constructor(
     private readonly prisma: PrismaService,
+    @Inject(forwardRef(() => ModuleAccessService))
     private readonly moduleAccess: ModuleAccessService,
     private readonly audit: SecurityAuditService,
   ) {}

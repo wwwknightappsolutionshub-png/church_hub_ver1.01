@@ -25,7 +25,7 @@ import {
 import { isUnitDeputyRole } from '../service-units/service-unit-leader-roles';
 import { splitOversightUnits } from './oversight-units';
 import { canViewChopAttendanceAnalytics } from '../membership/chop-attendance-authz';
-import { ModuleGrantsService } from './module-grants.service';
+import type { ModuleGrantsService } from './module-grants.service';
 
 const CHOP_MODULE_KEY = '/dashboard/chop-attendance';
 import { WorkforceReportingAssignmentsService } from './workforce-reporting-assignments.service';
@@ -58,6 +58,13 @@ export class ModuleAccessService {
     private readonly workforceReportingAssignments: WorkforceReportingAssignmentsService,
     private readonly moduleRef: ModuleRef,
   ) {}
+
+  /** Lazy lookup avoids circular import with ModuleGrantsService at module load time. */
+  private moduleGrantsService(): ModuleGrantsService | undefined {
+    const { ModuleGrantsService: GrantsCtor } =
+      require('./module-grants.service') as typeof import('./module-grants.service');
+    return this.moduleRef.get(GrantsCtor, { strict: false });
+  }
 
   async resolveContext(userId: string, churchId: string): Promise<UserMemberContext | null> {
     const user = await this.prisma.user.findFirst({
@@ -757,7 +764,7 @@ export class ModuleAccessService {
     let canAccessChopAttendance =
       canReviewChopPool || this.canAccessCommunityHub(ctx);
     if (canAccessChopAttendance && !canReviewChopPool) {
-      const grants = this.moduleRef.get(ModuleGrantsService, { strict: false });
+      const grants = this.moduleGrantsService();
       if (grants) {
         const decision = await grants.decision(userId, churchId);
         if (decision.deny.includes(CHOP_MODULE_KEY)) {
