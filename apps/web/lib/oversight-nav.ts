@@ -216,7 +216,13 @@ export function resolveOversightMenu(input: {
     focusUnitId &&
     (workforceIds.has(focusUnitId) ||
       (input.activeUnitName && isWorkforceOversightUnitName(input.activeUnitName)));
-  if (focusIsWorkforce && !onWsf && !onCellMinister && !onCells) {
+  if (
+    focusIsWorkforce &&
+    !onWsf &&
+    !onCellMinister &&
+    !onCells &&
+    !cellWorkspaceSwitcherActive
+  ) {
     return { mode: 'workforce', leadership: withHub(WORKFORCE_LEADER_NAV, showHub) };
   }
   if (
@@ -224,7 +230,8 @@ export function resolveOversightMenu(input: {
     !focusUnitId &&
     !onWsf &&
     !onCellMinister &&
-    !onCells
+    !onCells &&
+    !input.isCellBranchWorkspaceUser
   ) {
     return { mode: 'workforce', leadership: withHub(WORKFORCE_LEADER_NAV, showHub) };
   }

@@ -136,6 +136,17 @@ describe('resolveOversightMenu', () => {
     expect(menu.mode).toBe('cell-minister');
   });
 
+  it('prefers cell minister home menu over workforce when the user leads both', () => {
+    const menu = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/lounge',
+      isCellBranchWorkspaceUser: true,
+      workforceLeaderUnitIds: ['elders'],
+      unitAdminUnitIds: ['elders'],
+    });
+    expect(menu.mode).toBe('cell-minister');
+  });
+
   it('gives WSF cell leaders their menu and keeps other unit leaders unchanged', () => {
     const wsf = resolveOversightMenu({
       ...base,

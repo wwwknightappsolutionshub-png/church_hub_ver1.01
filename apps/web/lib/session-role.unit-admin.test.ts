@@ -72,13 +72,21 @@ describe('unit admin login routing', () => {
     ).toBe('/dashboard/cell-minister');
   });
 
-  it('lands an Elders Team leader on the workforce calendar', () => {
+  it('lands an Elders Team leader on the workforce overview', () => {
+    expect(
+      memberHomePath({
+        workforceLeaderUnitIds: ['elders'],
+      }),
+    ).toBe('/dashboard/workforce/overview');
+  });
+
+  it('prefers the cell minister workspace when a user is also an Elders Team leader', () => {
     expect(
       memberHomePath({
         workforceLeaderUnitIds: ['elders'],
         isCellBranchWorkspaceUser: true,
       }),
-    ).toBe('/dashboard/workforce/overview');
+    ).toBe('/dashboard/cell-minister');
   });
 
   it('lands a deputy-only assistant on their unit detail', () => {

@@ -736,24 +736,38 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   );
   const unitChoicesQueryEnabled =
     !isPlatformOperator &&
-    (isChurchStaff || (canUseDashboardUnitSwitcher && volunteerUnitIds.length > 1));
+    (isChurchStaff ||
+      (canUseDashboardUnitSwitcher && volunteerUnitIds.length > 1) ||
+      (isCellBranchWorkspaceUser && volunteerUnitIds.length > 1));
   const unitChoices = useApiQuery<Array<{ id: string; name: string }>>(
     ['unit-switcher'],
     '/service-units/switcher',
-    { enabled: unitChoicesQueryEnabled, staleTime: 60_000 },
+    { enabled: unitChoicesQueryEnabled, staleTime: 60_000, retry: false },
   );
+  const switcherUnits = useMemo(() => {
+    const fromApi = unitChoices.data ?? [];
+    const byId = new Map(fromApi.map((unit) => [unit.id, unit]));
+    if (!isChurchStaff) {
+      for (const id of volunteerUnitIds) {
+        if (id !== CELL_MINISTER_SWITCHER_VALUE && !byId.has(id)) {
+          byId.set(id, { id, name: 'Service unit' });
+        }
+      }
+    }
+    return [...byId.values()];
+  }, [unitChoices.data, isChurchStaff, volunteerUnitIds]);
   const allowedUnitIds = useMemo(() => {
-    const list = unitChoices.data ?? [];
-    if (isChurchStaff) return new Set(list.map((unit) => unit.id));
+    if (isChurchStaff) return new Set(switcherUnits.map((unit) => unit.id));
+    const apiIds = new Set(switcherUnits.map((unit) => unit.id));
     const allowed = volunteerUnitIds.filter(
-      (id) => list.some((unit) => unit.id === id) || id === CELL_MINISTER_SWITCHER_VALUE,
+      (id) => id === CELL_MINISTER_SWITCHER_VALUE || apiIds.has(id),
     );
     return new Set(allowed);
-  }, [unitChoices.data, isChurchStaff, volunteerUnitIds]);
+  }, [switcherUnits, isChurchStaff, volunteerUnitIds]);
   return (
     <ActiveServiceUnitProvider
       isChurchStaff={isChurchStaff}
-      units={unitChoices.data ?? []}
+      units={switcherUnits}
       allowedUnitIds={allowedUnitIds}
       includeCellMinisterWorkspace={isCellBranchWorkspaceUser}
     >

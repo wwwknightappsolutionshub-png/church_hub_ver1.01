@@ -55,6 +55,7 @@ import type {
   MinistryCellsTab,
   TeachingResource,
 } from '@/components/ministry-cells/types';
+import { MinistryCellsManageActions } from '@/components/ministry-cells/MinistryCellsAddMenu';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -520,25 +521,10 @@ export function MinistryCellsApp() {
                         Cell Ministers
                       </Link>
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-9"
-                      data-testid="new-provincial-min-btn"
-                      onClick={() => setShowCreateProvince(true)}
-                    >
-                      <Plus className="mr-1.5 h-4 w-4 shrink-0" />
-                      New Provincial Min
-                    </Button>
-                    <Button
-                      size="sm"
-                      className="h-9"
-                      data-testid="new-cell-min-btn"
-                      onClick={() => setShowAssignCellMinister(true)}
-                    >
-                      <Plus className="mr-1.5 h-4 w-4 shrink-0" />
-                      New Cell Min
-                    </Button>
+                    <MinistryCellsManageActions
+                      onAddCellMinister={() => setShowAssignCellMinister(true)}
+                      onAddProvincialMinister={() => setShowCreateProvince(true)}
+                    />
                   </div>
                 )}
               </div>
@@ -584,8 +570,8 @@ export function MinistryCellsApp() {
           )}
 
           {!isCellWorkspace && showMobileOverlay && workspaceProps && (
-            <div className="fixed inset-0 z-40 flex flex-col bg-background">
-              <div className="flex-1 overflow-y-auto px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]">
+            <div className="fixed inset-0 z-[60] flex flex-col bg-background">
+              <div className="flex-1 overflow-y-auto px-4 py-4 pb-[calc(4.75rem+env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]">
                 <CellBranchDetailPanel
                   {...workspaceProps}
                   onClose={() => setSelectedBranchId(null)}

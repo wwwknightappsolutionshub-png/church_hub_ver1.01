@@ -128,6 +128,11 @@ export const STAFF_LEADERSHIP_NAV: DashboardNavItem[] = [
   { href: '/dashboard/service-units', label: 'Service Unit Hub', icon: Layers },
   { href: '/dashboard/membership/members', label: 'Congregants', icon: Users },
   {
+    href: '/dashboard/chop-attendance',
+    label: 'Morning Prayer (CHOP)',
+    icon: HandHeart,
+  },
+  {
     href: '/dashboard/community-support',
     label: 'Job Request',
     icon: Briefcase,
@@ -324,6 +329,11 @@ export const ESTABLISHMENT_UNIT_LEADER_NAV: DashboardNavItem[] = [
 /** Admin & pastor — Section 2: Community */
 export const STAFF_COMMUNITY_NAV: DashboardNavItem[] = [
   { href: '/dashboard/lounge', label: 'Lounge', icon: Coffee },
+  {
+    href: '/dashboard/chop-attendance',
+    label: 'Morning Prayer (CHOP)',
+    icon: HandHeart,
+  },
   { href: '/dashboard/prayer-hub', label: 'Prayer Hub', icon: Heart },
   { href: '/dashboard/testimony-hub', label: 'Testimony Hub', icon: Star },
   { href: '/dashboard/suggestions', label: 'Suggestions', icon: Lightbulb },

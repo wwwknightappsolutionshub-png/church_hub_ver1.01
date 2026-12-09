@@ -14,6 +14,7 @@ import { CreateCellBranchModal } from '@/components/ministry-cells/CreateCellBra
 import { CreateCellMinisterModal } from '@/components/ministry-cells/CreateCellMinisterModal';
 import { CreateProvinceModal } from '@/components/ministry-cells/CreateProvinceModal';
 import type { MinistryCellsContext } from '@/components/ministry-cells/types';
+import { MinistryCellsAddMenu } from '@/components/ministry-cells/MinistryCellsAddMenu';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 
@@ -108,11 +109,20 @@ export function CellMinistersPage() {
                   <Plus className="h-4 w-4 shrink-0 sm:mr-1" />
                   <span className="hidden min-[400px]:inline">New Cell</span>
                 </Button>
+                <div className="md:hidden">
+                  <MinistryCellsAddMenu
+                    className="h-8 min-w-[5.5rem] bg-white/95 text-slate-900"
+                    onPick={(action) => {
+                      if (action === 'cell-minister') setShowCellModal(true);
+                      else setShowProvinceModal(true);
+                    }}
+                  />
+                </div>
                 <Button
                   type="button"
                   size="sm"
                   variant="secondary"
-                  className="h-8 shrink-0 border-0 bg-white px-2.5 text-slate-900 hover:bg-white/90 sm:h-9"
+                  className="hidden h-8 shrink-0 border-0 bg-white px-2.5 text-slate-900 hover:bg-white/90 sm:h-9 md:inline-flex"
                   data-testid="new-provincial-min-btn"
                   onClick={() => setShowProvinceModal(true)}
                 >
@@ -122,7 +132,7 @@ export function CellMinistersPage() {
                 <Button
                   type="button"
                   size="sm"
-                  className="h-8 shrink-0 bg-amber-400/90 px-2.5 text-slate-900 hover:bg-amber-300 sm:h-9"
+                  className="hidden h-8 shrink-0 bg-amber-400/90 px-2.5 text-slate-900 hover:bg-amber-300 sm:h-9 md:inline-flex"
                   data-testid="new-cell-min-btn"
                   onClick={() => setShowCellModal(true)}
                 >

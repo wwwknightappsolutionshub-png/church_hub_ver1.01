@@ -8,6 +8,8 @@ import {
   volunteerSwitchableUnitIds,
 } from '@/lib/active-service-unit';
 import { serviceUnitIdFromPath } from '@/lib/oversight-nav';
+import { FormSelect } from '@/components/ui/form-select';
+import { cn } from '@/lib/utils';
 
 const CHURCH_VALUE = '__church__';
 
@@ -95,9 +97,12 @@ export function ServiceUnitSwitcher({
   const options = isChurchStaff ? allActiveUnits : volunteerUnits;
 
   return (
-    <select
-      className="h-9 max-w-[5.25rem] shrink-0 truncate rounded-md border bg-background px-1.5 text-[11px] sm:h-10 sm:max-w-[9rem] sm:px-2 sm:text-xs md:max-w-[14rem]"
+    <FormSelect
       aria-label="Switch service unit"
+      className={cn(
+        'h-9 max-w-[5.5rem] shrink-0 border-border/80 bg-muted/40 px-2 font-sans text-[11px] font-semibold tracking-tight text-foreground shadow-none',
+        'sm:h-10 sm:max-w-[10rem] sm:text-xs md:max-w-[14rem]',
+      )}
       value={value}
       onChange={(event) => {
         const next = event.target.value;
@@ -116,6 +121,6 @@ export function ServiceUnitSwitcher({
           {unit.name}
         </option>
       ))}
-    </select>
+    </FormSelect>
   );
 }

@@ -142,7 +142,12 @@ export function CellBranchDetailPanel({
   ];
 
   return (
-    <div className={cn('space-y-4', onClose && 'pb-[env(safe-area-inset-bottom)]')}>
+    <div
+      className={cn(
+        'space-y-4',
+        onClose && 'pb-[calc(3rem+env(safe-area-inset-bottom))] md:pb-[env(safe-area-inset-bottom)]',
+      )}
+    >
       <div className="overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white shadow-lg">
         <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5">
           <div className="min-w-0 space-y-2">

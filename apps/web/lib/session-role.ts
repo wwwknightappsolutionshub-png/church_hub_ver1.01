@@ -124,11 +124,11 @@ export function memberHomePath(opts?: {
   if ((opts?.establishmentLeaderUnitIds ?? []).length > 0 && opts?.establishmentMode === 'manager') {
     return '/dashboard/establishment';
   }
-  if ((opts?.workforceLeaderUnitIds ?? []).length > 0) {
-    return '/dashboard/workforce/overview';
-  }
   if (opts?.isCellBranchWorkspaceUser) {
     return '/dashboard/cell-minister';
+  }
+  if ((opts?.workforceLeaderUnitIds ?? []).length > 0) {
+    return '/dashboard/workforce/overview';
   }
   if (
     (opts?.unitAdminUnitIds ?? []).length > 0 ||
