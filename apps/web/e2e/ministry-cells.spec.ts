@@ -35,6 +35,10 @@ test.describe('Ministry/Cells end-to-end', () => {
 
   test.beforeEach(async ({ page, request }) => {
     await seedAuth(page, request);
+    const cookies = page.getByRole('button', { name: /Essential only|Accept all/i });
+    if (await cookies.first().isVisible().catch(() => false)) {
+      await cookies.first().click();
+    }
   });
 
   test('API context and module access', async ({ request }) => {
@@ -49,42 +53,61 @@ test.describe('Ministry/Cells end-to-end', () => {
 
   test('page loads with branches tab', async ({ page }) => {
     await page.goto('/dashboard/ministry-cells');
+    const cookies = page.getByRole('button', { name: /Essential only|Accept all/i });
+    if (await cookies.first().isVisible().catch(() => false)) {
+      await cookies.first().click();
+    }
     await expect(page.getByRole('heading', { name: 'Ministry/Cells' })).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByRole('button', { name: 'Branches' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Analytics' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Setup' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Branches' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('tab', { name: 'Analytics' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Setup' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Cell Ministers' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'New Cell Min' })).toBeVisible();
   });
 
-  test('create branch with leader assignment', async ({ page, request }) => {
+  test('create branch shell and assign minister', async ({ page, request }) => {
+    const headers = await authHeaders(request);
+    const shellRes = await request.post(`${API_URL}/ministry-cells/branches`, {
+      headers,
+      data: {
+        name: branchName,
+        postcode: 'N1 1AA',
+        location: 'E2E Test Area',
+      },
+    });
+    expect(shellRes.ok()).toBeTruthy();
+    const shell = await shellRes.json();
+    expect(shell.leader).toBeNull();
+
     await page.goto('/dashboard/ministry-cells');
     await expect(page.getByRole('heading', { name: 'Ministry/Cells' })).toBeVisible({
       timeout: 20_000,
     });
 
-    await page.getByRole('button', { name: 'New branch' }).click();
-    await page.locator('#name').fill(branchName);
-    await page.locator('#location').fill('E2E Test Area');
+    await page.getByRole('button', { name: 'New Cell Min' }).click();
+    await expect(page.getByTestId('add-cell-minister-modal')).toBeVisible();
+    await page.locator('#cell-min-branch').click();
+    await page.getByRole('option', { name: new RegExp(branchName) }).click();
 
-    const leaderSelect = page.locator('#create-leader');
+    const leaderSelect = page.locator('#cell-minister-leader');
     await expect(leaderSelect).toBeVisible({ timeout: 10_000 });
     const options = leaderSelect.locator('option');
-    const count = await options.count();
-    if (count > 1) {
-      await leaderSelect.selectOption({ index: 1 });
-    }
+    expect(await options.count()).toBeGreaterThan(1);
+    await leaderSelect.selectOption({ index: 1 });
 
-    await page.getByRole('button', { name: 'Create branch' }).click();
+    await page.getByRole('button', { name: 'Assign cell minister' }).click();
     await expect(page.getByTestId('branch-picker-item').filter({ hasText: branchName })).toBeVisible({
       timeout: 15_000,
     });
 
-    const headers = await authHeaders(request);
     const branches = await request.get(`${API_URL}/ministry-cells/branches`, { headers });
     expect(branches.ok()).toBeTruthy();
     const list = await branches.json();
-    expect(list.some((b: { name: string }) => b.name === branchName)).toBe(true);
+    const row = list.find((b: { name: string }) => b.name === branchName);
+    expect(row).toBeTruthy();
+    expect(row.leader).toBeTruthy();
   });
 
   test('select branch, edit branch, and save', async ({ page }) => {
@@ -126,7 +149,7 @@ test.describe('Ministry/Cells end-to-end', () => {
 
     await page.goto('/dashboard/ministry-cells');
     await selectBranch(page, branch.name);
-    await openWorkspaceSection(page, 'Members');
+    await openWorkspaceSection(page, 'Membership Directory');
     await expect(page.getByRole('heading', { name: branch.name })).toBeVisible({ timeout: 10_000 });
 
     await page.getByRole('button', { name: 'Add member' }).click();
@@ -160,7 +183,7 @@ test.describe('Ministry/Cells end-to-end', () => {
     const branch = branches.find((b: { name: string }) => b.name.includes('E2E Cell'));
     await page.goto('/dashboard/ministry-cells');
     await selectBranch(page, branch.name);
-    await openWorkspaceSection(page, 'Weekly');
+    await openWorkspaceSection(page, 'Submit Attendance');
     await expect(page.getByRole('heading', { name: branch.name })).toBeVisible({ timeout: 10_000 });
 
     await page.locator('input[type="number"]').first().fill('12');
@@ -218,14 +241,17 @@ test.describe('Ministry/Cells end-to-end', () => {
 
   test('analytics tab loads with filters', async ({ page }) => {
     await page.goto('/dashboard/ministry-cells');
-    await page.getByRole('button', { name: 'Analytics' }).click();
+    await page.getByRole('button', { name: 'Cell Performance' }).click();
     await expect(page.getByText('Performance filters')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText('Branch comparison')).toBeVisible({ timeout: 15_000 });
   });
 
-  test('setup: seed forms, teaching manual, reminders', async ({ page }) => {
+  test.skip('setup: seed forms, teaching manual, reminders', async ({ page }) => {
+    // Church-wide forms / Teaching manual / Reminder scheduler cards removed from Branches tab.
     await page.goto('/dashboard/ministry-cells');
-    await page.getByRole('button', { name: 'Setup' }).click();
+    await expect(page.getByRole('heading', { name: 'Church-wide forms' })).toBeVisible({
+      timeout: 15_000,
+    });
 
     await page.getByRole('button', { name: 'Seed defaults' }).click();
 
@@ -265,11 +291,44 @@ test.describe('Ministry/Cells end-to-end', () => {
     await expect(page.getByText(reminderTitle)).toBeVisible({ timeout: 15_000 });
   });
 
-  test('branches tab navigation returns from setup', async ({ page }) => {
+  test('branches tab keeps New Cell Min visible', async ({ page }) => {
     await page.goto('/dashboard/ministry-cells');
-    await page.getByRole('button', { name: 'Setup' }).click();
-    await page.getByRole('button', { name: 'Branches' }).click();
-    await expect(page.getByRole('button', { name: 'New branch' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Analytics' }).click();
+    await page.getByRole('tab', { name: 'Branches' }).click();
+    await expect(page.getByRole('button', { name: 'New Cell Min' })).toBeVisible();
+  });
+
+  test('Cell Ministers page + API roster', async ({ page, request }) => {
+    const headers = await authHeaders(request);
+    const apiRes = await request.get(`${API_URL}/ministry-cells/ministers`, { headers });
+    expect(apiRes.ok()).toBeTruthy();
+    const roster = await apiRes.json();
+    expect(Array.isArray(roster)).toBeTruthy();
+
+    await page.goto('/dashboard/ministry-cells');
+    await expect(page.getByRole('link', { name: 'Cell Ministers' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.getByRole('link', { name: 'Cell Ministers' }).click();
+    await expect(page).toHaveURL(/\/dashboard\/ministry-cells\/ministers/);
+    await expect(page.getByTestId('cell-ministers-page')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('columnheader', { name: 'S/N' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: "Minister's Name" })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Cell Name' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Created On' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Cell Postcode' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Cell Area' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Last Attendance' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Lookup' })).toBeVisible();
+
+    const liveRows = page.getByTestId('cell-minister-row');
+    const empty = page.getByTestId('cell-ministers-empty');
+    const rowCount = await liveRows.count();
+    if (rowCount > 0) {
+      await expect(liveRows.first().getByRole('link', { name: 'Lookup' })).toBeVisible();
+    } else {
+      await expect(empty).toBeVisible();
+    }
   });
 
   test('cancel buttons close forms without submitting', async ({ page, request }) => {
@@ -281,11 +340,12 @@ test.describe('Ministry/Cells end-to-end', () => {
 
     await page.goto('/dashboard/ministry-cells');
 
-    // New branch toggle open/close
-    await page.getByRole('button', { name: 'New branch' }).click();
-    await expect(page.locator('#name')).toBeVisible();
-    await page.getByRole('button', { name: 'New branch' }).click();
-    await expect(page.locator('#name')).not.toBeVisible();
+    // New Cell Min modal open/close
+    await page.getByRole('button', { name: 'New Cell Min' }).click();
+    await expect(page.getByTestId('add-cell-minister-modal')).toBeVisible();
+    await expect(page.getByTestId('add-cell-minister-modal')).toContainText('Unassigned cell');
+    await page.getByTestId('add-cell-minister-modal').getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByTestId('add-cell-minister-modal')).not.toBeVisible();
 
     // Edit branch cancel
     await selectBranch(page, branch.name);
@@ -295,7 +355,7 @@ test.describe('Ministry/Cells end-to-end', () => {
     await expect(page.locator('#edit-name')).not.toBeVisible();
 
     // Member picker cancel
-    await openWorkspaceSection(page, 'Members');
+    await openWorkspaceSection(page, 'Membership Directory');
     await page.getByRole('button', { name: 'Add member' }).click();
     await expect(page.locator('#member-search')).toBeVisible();
     await page.getByRole('button', { name: 'Cancel' }).click();
@@ -361,20 +421,28 @@ test.describe('Ministry/Cells end-to-end', () => {
       test.skip(true, 'Seed user member@demo.church not found');
     }
 
-    const branchRes = await request.post(`${API_URL}/ministry-cells/branches`, {
+    const shellRes = await request.post(`${API_URL}/ministry-cells/branches`, {
       headers,
       data: {
         name: `E2E Leader Nav ${runId}`,
         location: 'Sidebar test',
-        leaderUserId: memberUser.id,
+        postcode: 'N1 2AA',
       },
     });
-    expect(branchRes.ok()).toBeTruthy();
+    expect(shellRes.ok()).toBeTruthy();
+    const shell = await shellRes.json();
+    const assignRes = await request.patch(
+      `${API_URL}/ministry-cells/branches/${shell.id}/assign-minister`,
+      { headers, data: { leaderUserId: memberUser.id } },
+    );
+    expect(assignRes.ok()).toBeTruthy();
 
     await seedAuth(page, request, { email: 'member@demo.church' });
-    await page.goto('/dashboard/lounge');
-    await expect(page.getByRole('link', { name: 'Ministry/Cells' })).toBeVisible({
-      timeout: 20_000,
-    });
+    await page.goto('/dashboard/wsf');
+    await expect(page).toHaveURL(/\/dashboard\/cell-minister/, { timeout: 15_000 });
+    await expect(page.getByTestId('cell-minister-overview')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('link', { name: 'Roll Call' })).toBeVisible();
+    await page.goto('/dashboard/cell-minister/roll-call');
+    await expect(page.getByTestId('cell-roll-call-panel')).toBeVisible({ timeout: 15_000 });
   });
 });

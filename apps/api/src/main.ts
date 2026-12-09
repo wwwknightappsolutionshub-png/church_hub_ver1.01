@@ -6,23 +6,49 @@ import helmet from 'helmet';
 import { join } from 'path';
 import { AppModule } from './app.module';
 
+function rejectOversizedContactBody(url: string, buf: Buffer) {
+  if (url.includes('/marketing/inbound') && buf.length > 24_000) {
+    const err = new Error('payload too large') as Error & { status?: number; type?: string };
+    err.status = 413;
+    err.type = 'entity.too.large';
+    throw err;
+  }
+}
+
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.disable('x-powered-by');
 
   app.useBodyParser('json', {
     limit: '12mb',
     verify: (req: import('express').Request, _res: import('express').Response, buf: Buffer) => {
       const url = req.originalUrl ?? '';
+      rejectOversizedContactBody(url, buf);
       if (url.includes('/wisdom365/webhooks/stripe')) {
         (req as import('express').Request & { rawBody?: Buffer }).rawBody = buf;
       }
     },
   });
-  app.useBodyParser('urlencoded', { limit: '12mb', extended: true });
+  app.useBodyParser('urlencoded', {
+    limit: '12mb',
+    extended: true,
+    verify: (req: import('express').Request, _res: import('express').Response, buf: Buffer) => {
+      rejectOversizedContactBody(req.originalUrl ?? '', buf);
+    },
+  });
+
+  // Trust reverse-proxy hops so req.ip is the real client (never parse raw XFF in app code).
+  // TRUST_PROXY: number of hops (default 1 in production), or "false" to disable.
+  const trustProxyRaw = (process.env.TRUST_PROXY ?? (isProdEnv() ? '1' : 'false')).toLowerCase();
+  if (trustProxyRaw !== 'false' && trustProxyRaw !== '0' && trustProxyRaw !== 'off') {
+    const hops = parseInt(trustProxyRaw, 10);
+    app.set('trust proxy', Number.isFinite(hops) && hops > 0 ? hops : 1);
+  }
 
   app.use(
     helmet({
+      hidePoweredBy: true,
       crossOriginResourcePolicy: { policy: 'cross-origin' },
     }),
   );
@@ -49,19 +75,33 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api/v1');
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('Church_Hub API')
-    .setDescription('Church community management platform API')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api/docs', app, document);
+  const isProd = isProdEnv();
+  const swaggerEnabled =
+    !isProd || process.env.ENABLE_SWAGGER === 'true' || process.env.ENABLE_SWAGGER === '1';
+
+  if (swaggerEnabled) {
+    const swaggerConfig = new DocumentBuilder()
+      .setTitle('Church_Hub API')
+      .setDescription('Church community management platform API')
+      .setVersion('1.0')
+      .addBearerAuth()
+      .build();
+    const document = SwaggerModule.createDocument(app, swaggerConfig);
+    SwaggerModule.setup('api/docs', app, document);
+  }
 
   const port = process.env.API_PORT ?? 4000;
   await app.listen(port);
   logger.log(`Church_Hub API running on http://localhost:${port}`);
-  logger.log(`Swagger docs at http://localhost:${port}/api/docs`);
+  if (swaggerEnabled) {
+    logger.log(`Swagger docs at http://localhost:${port}/api/docs`);
+  } else {
+    logger.log('Swagger docs disabled in production');
+  }
+}
+
+function isProdEnv() {
+  return (process.env.NODE_ENV ?? '').toLowerCase() === 'production';
 }
 
 bootstrap();

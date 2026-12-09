@@ -23,6 +23,15 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import { FormSelect } from '@/components/ui/form-select';
+
+interface PaginatedJobs {
+  items: JobPosting[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
 
 interface JobPosting {
   id: string;
@@ -41,7 +50,10 @@ const LOUNGE_JOB_LIMIT = 5;
 
 export function LoungeJobsPanel({ canManage }: LoungeJobsPanelProps) {
   const queryClient = useQueryClient();
-  const { data, isLoading } = useApiQuery<JobPosting[]>(['lounge-jobs'], '/business/jobs');
+  const { data, isLoading } = useApiQuery<PaginatedJobs>(
+    ['lounge-jobs'],
+    '/business/jobs?page=1&limit=100',
+  );
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -57,7 +69,7 @@ export function LoungeJobsPanel({ canManage }: LoungeJobsPanelProps) {
     jobType: JOB_TYPES[0],
   });
 
-  const activeJobs = useMemo(() => (data ?? []).filter((j) => j.isActive), [data]);
+  const activeJobs = useMemo(() => (data?.items ?? []).filter((j) => j.isActive), [data?.items]);
   const previewJobs = activeJobs.slice(0, LOUNGE_JOB_LIMIT);
   const hasMoreJobs = activeJobs.length > LOUNGE_JOB_LIMIT;
 
@@ -199,7 +211,7 @@ export function LoungeJobsPanel({ canManage }: LoungeJobsPanelProps) {
               onChange={(e) => setForm({ ...form, title: e.target.value })}
               required
             />
-            <select
+            <FormSelect
               className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm"
               value={form.jobType}
               onChange={(e) => setForm({ ...form, jobType: e.target.value })}
@@ -209,7 +221,7 @@ export function LoungeJobsPanel({ canManage }: LoungeJobsPanelProps) {
                   {t}
                 </option>
               ))}
-            </select>
+            </FormSelect>
             <Input
               className="h-9 text-sm"
               placeholder="Location (optional)"

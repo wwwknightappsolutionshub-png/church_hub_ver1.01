@@ -1,28 +1,41 @@
 import { z } from 'zod';
+import {
+  OutreachCaptureBaseSchema,
+  PublicOutreachRegisterSchema,
+  refineGdprConsent,
+  refineInternationalAddress,
+  sanitizeText,
+} from '@church-hub/shared-types';
 
-export const outreachCaptureSchema = z.object({
-  firstName: z.string().min(1).max(120),
-  lastName: z.string().max(120).optional(),
-  phone: z.string().max(40).optional(),
-  email: z
-    .union([z.string().email().max(200), z.literal('')])
-    .optional()
-    .transform((v) => (v === '' ? undefined : v)),
-  evangelistId: z.string().uuid().optional(),
-  qrCodeId: z.string().uuid().optional(),
-  latitude: z.number().min(-90).max(90).optional(),
-  longitude: z.number().min(-180).max(180).optional(),
-  locationLabel: z.string().max(300).optional(),
+const optionalAddressLine = (max: number) =>
+  z
+    .union([z.string(), z.literal(''), z.undefined()])
+    .transform((v) => {
+      const s = sanitizeText(v ?? '', max);
+      return s || undefined;
+    })
+    .optional();
+
+/** ZodObject (supports .partial) — API extras on top of shared capture fields. */
+export const outreachCaptureObjectSchema = OutreachCaptureBaseSchema.extend({
   photoConsent: z.boolean().optional(),
-  photoUrl: z.string().url().max(2000).optional(),
-  notes: z.string().max(5000).optional(),
-  voiceNotes: z.string().max(5000).optional(),
-  needsBusPickup: z.boolean().optional(),
-  pickupAddress: z.string().max(500).optional(),
-  busPickupNotes: z.string().max(1000).optional(),
+  photoUrl: z
+    .union([z.string().url().max(2000), z.string().startsWith('data:image/').max(600_000)])
+    .optional(),
   clientId: z.string().min(8).max(64).optional(),
-  capturedAt: z.string().datetime().optional(),
   sendWelcome: z.boolean().optional(),
+  campaignId: z.string().uuid().optional(),
+  allowDuplicateOverride: z.boolean().optional(),
+  addressStreet: optionalAddressLine(200),
+  addressCity: optionalAddressLine(100),
+  addressState: optionalAddressLine(100),
+  addressCountry: optionalAddressLine(100),
+});
+
+/** Full capture payload with international address + GDPR consent. */
+export const outreachCaptureSchema = outreachCaptureObjectSchema.superRefine((data, ctx) => {
+  refineInternationalAddress(data, ctx);
+  refineGdprConsent(data, ctx);
 });
 
 export const outreachSyncItemSchema = z.object({
@@ -40,7 +53,8 @@ export const outreachSyncSchema = z.object({
 
 export const resolveSyncConflictSchema = z.object({
   strategy: z.enum(['CLIENT_WINS', 'SERVER_WINS', 'MERGED']),
-  mergedPayload: outreachCaptureSchema.partial().optional(),
+  // .partial() requires ZodObject — not ZodEffects from superRefine
+  mergedPayload: outreachCaptureObjectSchema.partial().optional(),
 });
 
 export const pipelineAdvanceSchema = z.object({
@@ -54,10 +68,13 @@ export const pipelineAdvanceSchema = z.object({
   ]),
 });
 
-export const publicRegisterSchema = z.object({
-  firstName: z.string().min(1).max(120),
-  lastName: z.string().max(120).optional(),
-  phone: z.string().max(40).optional(),
-  email: z.string().email().max(200).optional(),
-  notes: z.string().max(2000).optional(),
+export const publicRegisterSchema = PublicOutreachRegisterSchema;
+
+export const outreachCampaignBodySchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().max(500).optional(),
+  startsAt: z.string().datetime().optional(),
+  endsAt: z.string().datetime().optional(),
+  isActive: z.boolean().optional(),
+  isDefault: z.boolean().optional(),
 });

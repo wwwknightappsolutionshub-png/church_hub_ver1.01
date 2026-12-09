@@ -1,16 +1,16 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Building2, ChevronLeft, Loader2, Save, Sparkles } from 'lucide-react';
+import { Building2, Loader2, Save, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api-errors';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
-import { DashboardModuleShell } from '@/components/layout/DashboardModuleShell';
+import { MODULE_DESCRIPTIONS } from '@/lib/module-descriptions';
+import { PlatformConsoleShell } from '@/components/platform/PlatformConsoleShell';
 import { Wisdom365VariantEditor, type VariantRow } from '@/components/platform/wisdom365/Wisdom365VariantEditor';
 import { Wisdom365ContentManager } from '@/components/platform/wisdom365/Wisdom365ContentManager';
 import { Wisdom365SubscriptionsTab } from '@/components/platform/wisdom365/Wisdom365SubscriptionsTab';
@@ -49,38 +49,40 @@ interface ChurchAvail {
 export default function PlatformWisdom365Page() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { isPlatformAdmin, isLoading: authLoading } = useModuleAccess();
+  const { isPlatformOperator, hasPlatformPermission, isLoading: authLoading } = useModuleAccess();
+  const canAccess = isPlatformOperator && hasPlatformPermission('platform.wisdom365:read');
+  const canWrite = hasPlatformPermission('platform.wisdom365:write');
 
   const { data: dashboard } = useApiQuery<DashboardStats>(
     ['platform-w365-dashboard'],
     '/platform/wisdom365/dashboard',
-    { enabled: isPlatformAdmin },
+    { enabled: canAccess },
   );
 
   const { data: product, refetch: refetchProduct } = useApiQuery<ProductConfig>(
     ['platform-w365-product'],
     '/platform/wisdom365/product-config',
-    { enabled: isPlatformAdmin },
+    { enabled: canAccess },
   );
 
   const { data: variants, refetch: refetchVariants } = useApiQuery<VariantRow[]>(
     ['platform-w365-variants'],
     '/platform/wisdom365/variants',
-    { enabled: isPlatformAdmin },
+    { enabled: canAccess },
   );
 
   const { data: churches, refetch: refetchChurches } = useApiQuery<ChurchAvail[]>(
     ['platform-w365-churches'],
     '/platform/wisdom365/churches',
-    { enabled: isPlatformAdmin },
+    { enabled: canAccess },
   );
 
   const [productForm, setProductForm] = useState<ProductConfig | null>(null);
   const [savingProduct, setSavingProduct] = useState(false);
 
   useEffect(() => {
-    if (!authLoading && !isPlatformAdmin) router.replace('/dashboard');
-  }, [authLoading, isPlatformAdmin, router]);
+    if (!authLoading && !canAccess) router.replace('/dashboard');
+  }, [authLoading, canAccess, router]);
 
   useEffect(() => {
     if (product) setProductForm(product);
@@ -124,21 +126,9 @@ export default function PlatformWisdom365Page() {
   }
 
   return (
-    <DashboardModuleShell
+    <PlatformConsoleShell
       title="Wisdom365+ Management"
-      description="Variants, content repository, subscriptions, pricing, and church availability."
-      actions={
-        <Button
-          variant="outline"
-          size="sm"
-          className="border-foreground/30 bg-background font-semibold shadow-sm"
-          asChild
-        >
-          <Link href="/dashboard/platform">
-            <ChevronLeft className="mr-1 h-4 w-4" /> Platform
-          </Link>
-        </Button>
-      }
+      description={MODULE_DESCRIPTIONS.platformWisdom365}
     >
       <div className="space-y-6">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -350,6 +340,6 @@ export default function PlatformWisdom365Page() {
           </TabsContent>
         </Tabs>
       </div>
-    </DashboardModuleShell>
+    </PlatformConsoleShell>
   );
 }

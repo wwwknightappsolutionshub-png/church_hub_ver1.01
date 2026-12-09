@@ -27,12 +27,17 @@ model Church {
   updatedAt DateTime @updatedAt
 
   users              User[]
+  moduleAccessGrants              ModuleAccessGrant[]
+  workforceReportingAssignments   WorkforceReportingAssignment[]
   members            Member[]
   families           Family[]
   followUps          FollowUp[]
+  followUpStageAudits FollowUpStageAudit[]
   followUpTemplates  FollowUpTemplate[]
+  pipelineDefinitions PipelineDefinition[]
   pastoralNotes      PastoralNote[]
   outreachContacts   OutreachContact[]
+  outreachCampaigns  OutreachCampaign[]
   evangelistQrCodes  EvangelistQrCode[]
   syncQueueItems     SyncQueueItem[]
   syncConflicts      SyncConflict[]
@@ -95,7 +100,15 @@ model Church {
   loungePresence     LoungePresence[]
   churchServices           ChurchService[]
   membershipClassDefinitions MembershipClassDefinition[]
+  congregantClassifications  CongregantClassification[]
+  familyRoleDefinitions      FamilyRoleDefinition[]
+  memberCustomFieldDefinitions MemberCustomFieldDefinition[]
+  familyCustomFieldDefinitions FamilyCustomFieldDefinition[]
+  memberPropertyDefinitions  MemberPropertyDefinition[]
+  familyPropertyDefinitions  FamilyPropertyDefinition[]
   memberActivityLogs       MemberActivityLog[]
+  securityAuditLogs        SecurityAuditLog[]
+  memberFieldAccessPolicies MemberFieldAccessPolicy[]
   classEnrollments         ClassEnrollment[]
   attendanceRecords        AttendanceRecord[]
   followUpAutomationRules  FollowUpAutomationRule[]
@@ -104,6 +117,10 @@ model Church {
   communicationQueueItems  CommunicationQueueItem[]
   conversations            Conversation[]
   serviceUnitWeeklyReports ServiceUnitWeeklyReport[]
+  serviceUnitAttendance    ServiceUnitAttendance[]
+  churchChopAttendance     ChurchChopAttendance[]
+  churchChopPoolSubmissions ChurchChopAttendancePoolSubmission[]
+  usheringWeeklyHeadcounts UsheringWeeklyHeadcount[]
   automationSettings       ChurchAutomationSettings?
   automationRunLogs        AutomationRunLog[]
   deptSchedules            DeptSchedule[]
@@ -117,6 +134,8 @@ model Church {
   deptChildrenDutyRosters   DeptChildrenDutyRoster[]
   deptChildrenCurriculum    DeptChildrenCurriculum[]
   deptChildrenClassReports  DeptChildrenClassReport[]
+  deptChildrenClassEnrollments DeptChildrenClassEnrollment[]
+  deptChildrenClassDefinitions DeptChildrenClassDefinition[]
   deptChildCheckIns        DeptChildCheckIn[]
   deptPrayerItems          DeptPrayerItem[]
   deptPrayerAssignments    DeptPrayerAssignment[]
@@ -138,20 +157,41 @@ model Church {
   deptFollowUpLogs         DeptFollowUpLog[]
   deptUnitFeedbacks        DeptUnitFeedback[]
   membershipImportJobs     MembershipImportJob[]
+  outreachImportJobs       OutreachImportJob[]
+  celebrationEmailTemplates CelebrationEmailTemplate[]
+  churchCalendarEvents      ChurchCalendarEvent[]
+  automationEmailTemplates  AutomationEmailTemplate[]
   wisdom365Subscriptions   Wisdom365Subscription[]
   wisdom365ChurchAvailability Wisdom365ChurchAvailability?
   platformMarketingDrips PlatformMarketingDrip[]
+  consentRecords            UserConsentRecord[]
+  dsarRequests              PlatformDsarRequest[]
   cellBranches              CellBranch[]
   cellBranchMembers         CellBranchMember[]
+  cellProvinces             CellProvince[]
+  cellLeadershipDeputies    CellLeadershipDeputy[]
   cellFormDefinitions       CellFormDefinition[]
   cellReports               CellReport[]
   cellMeetings              CellMeeting[]
   cellAttendance            CellAttendance[]
+  cellRollCallSessions      CellRollCallSession[]
+  cellRollCallEntries       CellRollCallEntry[]
   cellIncidents             CellIncident[]
   cellTeachingResources     CellTeachingResource[]
+  cellWorkforceContacts     CellWorkforceContact[]
+  cellWsfInvites            CellWsfInvite[]
   cellMessages              CellMessage[]
   cellPrayerRequests        CellPrayerRequest[]
   cellReminders             CellReminder[]
+  memberSuggestions         MemberSuggestion[]
+  rtpFormFields             RtpFormFieldDefinition[]
+  rtpRequests               RtpRequest[]
+  platformBroadcasts        PlatformBroadcastDelivery[]
+  platformSupportThreads    PlatformSupportThread[]
+  backupJobs                BackupJob[]
+  backupSchedules           BackupSchedule[]
+  backupRequests            BackupRequest[]
+  memberContactPhones       MemberContactPhone[]
 
   @@map("churches")
 }
@@ -236,6 +276,69 @@ model MemberActivityLog {
   @@map("member_activity_logs")
 }
 
+/// Append-only security / compliance audit trail. No update/delete APIs.
+model SecurityAuditLog {
+  id         String   @id @default(uuid())
+  churchId   String?
+  actorId    String?
+  action     String
+  targetType String
+  targetId   String?
+  ip         String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  church Church? @relation(fields: [churchId], references: [id], onDelete: SetNull)
+  actor  User?   @relation("SecurityAuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([churchId, createdAt])
+  @@index([action, createdAt])
+  @@index([targetType, targetId])
+  @@index([actorId, createdAt])
+  @@index([ip, createdAt])
+  @@map("security_audit_logs")
+}
+
+enum MemberFieldPolicyScope {
+  PLATFORM_GLOBAL
+  PLATFORM_TENANT
+  CHURCH
+}
+
+enum MemberFieldVisibility {
+  VISIBLE
+  RESTRICTED
+  HIDDEN
+}
+
+enum MemberFieldEditability {
+  EDITABLE
+  READ_ONLY
+  LOCKED
+}
+
+/// Configurable member/family field access. Hardcoded privacy floor always wins when stricter.
+model MemberFieldAccessPolicy {
+  id          String                  @id @default(uuid())
+  /// Unique key: scope:tenantKey:fieldKey (tenantKey=global|churchId)
+  policyKey   String                  @unique
+  scope       MemberFieldPolicyScope
+  churchId    String?
+  fieldKey    String
+  visibility  MemberFieldVisibility   @default(VISIBLE)
+  editability MemberFieldEditability  @default(EDITABLE)
+  updatedById String?
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+
+  church    Church? @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  updatedBy User?   @relation("MemberFieldPolicyUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([scope, churchId])
+  @@index([churchId, fieldKey])
+  @@map("member_field_access_policies")
+}
+
 enum ClassEnrollmentStatus {
   ENROLLED
   IN_PROGRESS
@@ -309,11 +412,14 @@ model User {
   firstName    String
   lastName     String
   nickname     String?
-  phone        String?
+  phone            String?
+  /// E.164 / flexible normalized phone for church-scoped identity lookup.
+  phoneNormalized  String?
   avatarUrl    String?
   isActive             Boolean   @default(true)
   mustChangePassword   Boolean   @default(false)
   lastLoginAt          DateTime?
+  anonymizedAt         DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -321,7 +427,11 @@ model User {
   member       Member?
   roles        UserRole[]
   refreshTokens RefreshToken[]
+  authLinkTokens AuthLinkToken[]
   assignedFollowUps FollowUp[] @relation("AssignedFollowUps")
+  followUpsArchived FollowUp[] @relation("FollowUpArchivedBy")
+  followUpsArchiveRequested FollowUp[] @relation("FollowUpArchiveRequestedBy")
+  followUpStageAudits FollowUpStageAudit[] @relation("FollowUpStageAuditActor")
   pastoralNotes PastoralNote[] @relation("PastoralNoteAuthor")
   counselingAssigned CounselingCase[] @relation("CounselingAssignee")
   counselingSessionsAuthored CounselingSession[] @relation("CounselingSessionAuthor")
@@ -344,8 +454,13 @@ model User {
   communityHubLikes        CommunityHubLike[]
   communityHubComments     CommunityHubComment[]
   memberActivitiesAuthored MemberActivityLog[] @relation("MemberActivityActor")
+  securityAuditsAuthored   SecurityAuditLog[]  @relation("SecurityAuditActor")
+  memberFieldPoliciesUpdated MemberFieldAccessPolicy[] @relation("MemberFieldPolicyUpdater")
   attendanceRecorded       AttendanceRecord[]  @relation("AttendanceRecordedBy")
   membershipImportsUploaded MembershipImportJob[] @relation("MembershipImportUploader")
+  outreachImportsUploaded   OutreachImportJob[]    @relation("OutreachImportUploader")
+  outreachCampaignsCreated  OutreachCampaign[]    @relation("OutreachCampaignCreatedBy")
+  outreachCaptures            OutreachContact[]   @relation("OutreachCapturedBy")
   sermonNotesCreated        SermonNote[]          @relation("SermonNoteCreator")
   deptUnitFeedbacksAuthored DeptUnitFeedback[]    @relation("DeptUnitFeedbackUser")
   wisdom365Subscriptions  Wisdom365Subscription[] @relation("Wisdom365Subscriber")
@@ -355,15 +470,47 @@ model User {
   wisdom365MemberProgress   Wisdom365MemberProgress[]
   wisdom365MemberPrefs      Wisdom365MemberPrefs[]
   platformMarketingDrips    PlatformMarketingDrip[]
+  consentRecords            UserConsentRecord[]
+  dsarRequests              PlatformDsarRequest[]
+  dsarRequestsHandled       PlatformDsarRequest[] @relation("DsarHandler")
+  marketingSubmissionsHandled PlatformMarketingSubmission[] @relation("MarketingSubmissionHandler")
+  cmsPagesUpdated           PlatformCmsPage[]     @relation("PlatformCmsPageUpdater")
   cellBranchesLed           CellBranch[]       @relation("CellBranchLeader")
+  cellProvincesLed          CellProvince[]     @relation("CellProvinceLeader")
+  cellLeadershipDeputies    CellLeadershipDeputy[] @relation("CellLeadershipDeputyUser")
+  cellWorkforceContacts     CellWorkforceContact[] @relation("CellWorkforceContactUser")
+  cellWorkforceContactsAssigned CellWorkforceContact[] @relation("CellWorkforceContactAssigner")
   cellReportsSubmitted      CellReport[]       @relation("CellReportSubmitter")
   cellAttendanceRecorded    CellAttendance[]   @relation("CellAttendanceRecorder")
+  cellRollCallRecorded      CellRollCallSession[] @relation("CellRollCallRecorder")
+  serviceUnitAttendanceRecorded ServiceUnitAttendance[] @relation("ServiceUnitAttendanceRecorder")
+  churchChopAttendanceRecorded  ChurchChopAttendance[]  @relation("ChurchChopAttendanceRecorder")
+  churchChopPoolSubmitted       ChurchChopAttendancePoolSubmission[] @relation("ChurchChopPoolSubmitter")
+  churchChopPoolReviewed        ChurchChopAttendancePoolSubmission[] @relation("ChurchChopPoolReviewer")
   cellIncidentsReported     CellIncident[]     @relation("CellIncidentReporter")
   cellMessagesSent          CellMessage[]      @relation("CellMessageFrom")
   cellMessagesReceived      CellMessage[]      @relation("CellMessageTo")
   cellPrayersCreated        CellPrayerRequest[] @relation("CellPrayerCreator")
+  memberSuggestionsAuthored MemberSuggestion[] @relation("MemberSuggestionAuthor")
+  rtpRequestsSubmitted      RtpRequest[] @relation("RtpRequestSubmitter")
+  rtpRequestsReceived       RtpRequest[] @relation("RtpRequestReceiver")
+  rtpRequestsApproved       RtpRequest[] @relation("RtpRequestApprover")
+  createdCalendarEvents   ChurchCalendarEvent[] @relation("CalendarEventCreator")
+  platformBroadcastsSent  PlatformBroadcast[] @relation("PlatformBroadcastSender")
+  platformSupportThreadsCreated PlatformSupportThread[] @relation("PlatformSupportThreadCreator")
+  platformSupportMessages PlatformSupportMessage[] @relation("PlatformSupportMessageSender")
+  pushSubscriptions       PushSubscription[]
+  platformWhatsAppConfigsUpdated PlatformWhatsAppConfig[] @relation("PlatformWhatsAppConfigUpdater")
+  platformSiteTrackingUpdated    PlatformSiteTracking[]   @relation("PlatformSiteTrackingUpdater")
+  platformGuidePagesUpdated      PlatformGuidePage[]      @relation("PlatformGuidePageUpdater")
+  backupJobsTriggered            BackupJob[]              @relation("BackupJobTriggeredBy")
+  backupRequestsRequested        BackupRequest[]          @relation("BackupRequestRequester")
+  backupRequestsReviewed         BackupRequest[]          @relation("BackupRequestReviewer")
+  backupSchedulesUpdated         BackupSchedule[]         @relation("BackupScheduleUpdater")
+  workforceReportingAssignments  WorkforceReportingAssignment[]
 
   @@unique([churchId, email])
+  @@index([churchId, phoneNormalized])
   @@map("users")
 }
 
@@ -371,9 +518,14 @@ model Role {
   id          String   @id @default(uuid())
   name        String   @unique
   description String?
+  /// TENANT = church staff roles; PLATFORM = SaaS operator / support roles
+  scope       String   @default("TENANT")
+  /// System roles (e.g. PLATFORM_ADMIN) cannot be deleted or have permissions cleared
+  isSystem    Boolean  @default(false)
   permissions Permission[]
   users       UserRole[]
 
+  @@index([scope])
   @@map("roles")
 }
 
@@ -413,6 +565,57 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
+enum AuthLinkPurpose {
+  PASSWORD_RESET
+  MAGIC_LOGIN
+}
+
+/// One-time email links for forgot-password and magic sign-in.
+model AuthLinkToken {
+  id         String          @id @default(uuid())
+  userId     String
+  purpose    AuthLinkPurpose
+  tokenHash  String          @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime        @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("auth_link_tokens")
+}
+
+/// Tracks failed password attempts per email (login lockout / auto reset).
+model LoginFailureBucket {
+  id              String   @id @default(uuid())
+  emailKey        String   @unique
+  attemptCount    Int      @default(0)
+  windowStartedAt DateTime @default(now())
+  lastAttemptAt   DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("login_failure_buckets")
+}
+
+/// SaaS marketing exit-intent / timed-modal trial leads (pre-registration).
+model MarketingTrialLead {
+  id             String    @id @default(uuid())
+  email          String
+  emailKey       String
+  firstName      String
+  lastName       String
+  passwordHash   String
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([emailKey])
+  @@map("marketing_trial_leads")
+}
+
 // ─── Membership ──────────────────────────────────────────────
 
 enum MemberStatus {
@@ -432,17 +635,219 @@ enum MemberRoleType {
   PASTOR
 }
 
+enum MemberGender {
+  UNKNOWN
+  MALE
+  FEMALE
+}
+
+enum MembershipCustomFieldType {
+  TEXT
+  NUMBER
+  DATE
+  BOOLEAN
+  PHONE
+  LINK
+}
+
+/// Congregant classification taxonomy (CRM: person classifications)
+model CongregantClassification {
+  id         String   @id @default(uuid())
+  churchId   String
+  code       String
+  name       String
+  sortOrder  Int      @default(0)
+  isInactive Boolean  @default(false)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  church  Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  members Member[]
+
+  @@unique([churchId, code])
+  @@index([churchId, isActive, sortOrder])
+  @@map("congregant_classifications")
+}
+
+/// Household role within a family (CRM: family roles)
+model FamilyRoleDefinition {
+  id        String   @id @default(uuid())
+  churchId  String
+  code      String
+  name      String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  church  Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  members Member[]
+
+  @@unique([churchId, code])
+  @@index([churchId, isActive, sortOrder])
+  @@map("family_role_definitions")
+}
+
+model MemberCustomFieldDefinition {
+  id        String                    @id @default(uuid())
+  churchId  String
+  fieldKey  String
+  label     String
+  fieldType MembershipCustomFieldType @default(TEXT)
+  sortOrder Int                       @default(0)
+  isRequired Boolean                  @default(false)
+  isActive  Boolean                   @default(true)
+  options   Json                      @default("[]")
+  createdAt DateTime                  @default(now())
+  updatedAt DateTime                  @updatedAt
+
+  church Church                  @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  values MemberCustomFieldValue[]
+
+  @@unique([churchId, fieldKey])
+  @@index([churchId, isActive, sortOrder])
+  @@map("member_custom_field_definitions")
+}
+
+model MemberCustomFieldValue {
+  id           String   @id @default(uuid())
+  memberId     String
+  definitionId String
+  valueText    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  member     Member                      @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  definition MemberCustomFieldDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, definitionId])
+  @@map("member_custom_field_values")
+}
+
+model FamilyCustomFieldDefinition {
+  id        String                    @id @default(uuid())
+  churchId  String
+  fieldKey  String
+  label     String
+  fieldType MembershipCustomFieldType @default(TEXT)
+  sortOrder Int                       @default(0)
+  isRequired Boolean                  @default(false)
+  isActive  Boolean                   @default(true)
+  options   Json                      @default("[]")
+  createdAt DateTime                  @default(now())
+  updatedAt DateTime                  @updatedAt
+
+  church Church                  @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  values FamilyCustomFieldValue[]
+
+  @@unique([churchId, fieldKey])
+  @@index([churchId, isActive, sortOrder])
+  @@map("family_custom_field_definitions")
+}
+
+model FamilyCustomFieldValue {
+  id           String   @id @default(uuid())
+  familyId     String
+  definitionId String
+  valueText    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  family     Family                      @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  definition FamilyCustomFieldDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+
+  @@unique([familyId, definitionId])
+  @@map("family_custom_field_values")
+}
+
+model MemberPropertyDefinition {
+  id          String   @id @default(uuid())
+  churchId    String
+  name        String
+  description String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  church      Church                     @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  assignments MemberPropertyAssignment[]
+
+  @@unique([churchId, name])
+  @@index([churchId, isActive, sortOrder])
+  @@map("member_property_definitions")
+}
+
+model MemberPropertyAssignment {
+  id           String   @id @default(uuid())
+  memberId     String
+  definitionId String
+  createdAt    DateTime @default(now())
+
+  member     Member                   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  definition MemberPropertyDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, definitionId])
+  @@map("member_property_assignments")
+}
+
+model FamilyPropertyDefinition {
+  id          String   @id @default(uuid())
+  churchId    String
+  name        String
+  description String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  church      Church                     @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  assignments FamilyPropertyAssignment[]
+
+  @@unique([churchId, name])
+  @@index([churchId, isActive, sortOrder])
+  @@map("family_property_definitions")
+}
+
+model FamilyPropertyAssignment {
+  id           String   @id @default(uuid())
+  familyId     String
+  definitionId String
+  createdAt    DateTime @default(now())
+
+  family     Family                   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  definition FamilyPropertyDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+
+  @@unique([familyId, definitionId])
+  @@map("family_property_assignments")
+}
+
 model Family {
   id           String   @id @default(uuid())
   churchId     String
   name         String
   headMemberId String?
+  address      String?
+  address2     String?
+  city         String?
+  state        String?
+  zip          String?
+  country      String?
+  homePhone    String?
+  email        String?
+  homeCell     String?
+  specialOccasion     String?
+  specialOccasionDate DateTime?
+  isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  church            Church             @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  church            Church                     @relation(fields: [churchId], references: [id], onDelete: Cascade)
   members           Member[]
   attendanceRecords AttendanceRecord[]
+  customFieldValues FamilyCustomFieldValue[]
+  propertyAssignments FamilyPropertyAssignment[]
 
   @@map("families")
 }
@@ -511,33 +916,198 @@ model MembershipImportJobRow {
   @@map("membership_import_job_rows")
 }
 
+enum OutreachImportJobStatus {
+  UPLOADED
+  PREVIEWED
+  COMMITTED
+  FAILED
+}
+
+enum OutreachImportRowAction {
+  CREATE
+  SKIP
+  ERROR
+}
+
+model OutreachImportJob {
+  id               String                  @id @default(uuid())
+  churchId         String
+  uploadedByUserId String
+  status           OutreachImportJobStatus @default(UPLOADED)
+  sourceFilename   String?
+  columnMapping    Json                    @default("{}")
+  options          Json                    @default("{}")
+  rowCounts        Json                    @default("{}")
+  summary          Json                    @default("{}")
+  errorMessage     String?
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  committedAt      DateTime?
+
+  church     Church                 @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  uploadedBy User                   @relation("OutreachImportUploader", fields: [uploadedByUserId], references: [id], onDelete: Cascade)
+  rows       OutreachImportJobRow[]
+
+  @@index([churchId, status, createdAt])
+  @@map("outreach_import_jobs")
+}
+
+model OutreachImportJobRow {
+  id        String                   @id @default(uuid())
+  jobId     String
+  rowIndex  Int
+  raw       Json
+  mapped    Json                     @default("{}")
+  action    OutreachImportRowAction?
+  error     String?
+  contactId String?
+  createdAt DateTime                 @default(now())
+  updatedAt DateTime                 @updatedAt
+
+  job     OutreachImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  contact OutreachContact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  @@unique([jobId, rowIndex])
+  @@index([jobId, action])
+  @@map("outreach_import_job_rows")
+}
+
+enum CelebrationEmailTemplateKind {
+  BIRTHDAY
+  ANNIVERSARY
+}
+
+model CelebrationEmailTemplate {
+  id        String                       @id @default(uuid())
+  churchId  String
+  kind      CelebrationEmailTemplateKind
+  subject   String
+  bodyHtml  String
+  isActive  Boolean                      @default(true)
+  autoSend  Boolean                      @default(true)
+  createdAt DateTime                     @default(now())
+  updatedAt DateTime                     @updatedAt
+
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  @@unique([churchId, kind])
+  @@map("celebration_email_templates")
+}
+
+enum ChurchCalendarEventKind {
+  EVENT
+  BIRTHDAY
+  ANNIVERSARY
+}
+
+model ChurchCalendarEvent {
+  id              String                  @id @default(uuid())
+  churchId        String
+  title           String
+  description     String?
+  startsAt        DateTime
+  endsAt          DateTime?
+  allDay          Boolean                 @default(false)
+  kind            ChurchCalendarEventKind @default(EVENT)
+  isPinned        Boolean                 @default(false)
+  highlightColor  String?
+  createdByUserId String?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  church    Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation("CalendarEventCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([churchId, startsAt])
+  @@map("church_calendar_events")
+}
+
+enum AutomationEmailTemplateCode {
+  STAFF_WELCOME
+  UNIT_LEADER_WELCOME
+  ABSENTEE_FOLLOWUP
+  NEW_MEMBER_WELCOME
+  WEEKLY_DIGEST
+  EVENT_REMINDER
+  OUTREACH_WELCOME
+  CUSTOM
+}
+
+model AutomationEmailTemplate {
+  id        String                      @id @default(uuid())
+  churchId  String
+  code      AutomationEmailTemplateCode
+  name      String
+  subject   String
+  bodyHtml  String
+  isActive  Boolean                     @default(true)
+  isSystem  Boolean                     @default(false)
+  sortOrder Int                         @default(0)
+  createdAt DateTime                    @default(now())
+  updatedAt DateTime                    @updatedAt
+
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  @@unique([churchId, code])
+  @@index([churchId, sortOrder])
+  @@map("automation_email_templates")
+}
+
 model Member {
   id                String         @id @default(uuid())
   churchId          String
   userId            String?        @unique
   familyId          String?
+  classificationId  String?
+  familyRoleId      String?
   firstName         String
   lastName          String
+  title             String?
+  middleName        String?
+  suffix            String?
   nickname          String?
+  gender            MemberGender   @default(UNKNOWN)
   email             String?
+  workEmail         String?
   phone             String?
+  homePhone         String?
+  workPhone         String?
+  cellPhone         String?
   dateOfBirth       DateTime?
+  hideAge           Boolean        @default(false)
+  membershipDate    DateTime?
+  friendDate        DateTime?
   status            MemberStatus   @default(VISITOR)
   roles             MemberRoleType[]
   ministryInterests String[]
   address           String?
+  address2          String?
   city              String?
+  state             String?
+  zip               String?
+  country           String?
   avatarUrl         String?
+  facebook          String?
+  twitter           String?
+  linkedIn          String?
   onboardingStep    Int            @default(0)
   notes             String?
+  specialOccasion      String?
+  specialOccasionDate  DateTime?
   bornAgain              Boolean?
   baptizedInHolySpirit Boolean?
+  /// Soft-delete timestamp; null = active. Hard delete reserved for GDPR erasure.
+  deletedAt         DateTime?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
   church            Church              @relation(fields: [churchId], references: [id], onDelete: Cascade)
   user              User?               @relation(fields: [userId], references: [id])
   family            Family?             @relation(fields: [familyId], references: [id])
+  classification    CongregantClassification? @relation(fields: [classificationId], references: [id], onDelete: SetNull)
+  familyRole        FamilyRoleDefinition?     @relation(fields: [familyRoleId], references: [id], onDelete: SetNull)
+  customFieldValues MemberCustomFieldValue[]
+  propertyAssignments MemberPropertyAssignment[]
   followUps         FollowUp[]
   pastoralNotes     PastoralNote[]
   youthMemberships  YouthGroupMember[]
@@ -635,6 +1205,7 @@ model Member {
   deptChildrenDutyAssisting      DeptChildrenDutyRoster[]    @relation("DeptChildrenAssistant")
   deptChildrenCurriculumAuthored DeptChildrenCurriculum[]    @relation("DeptChildrenCurriculumAuthor")
   deptChildrenReportsAuthored    DeptChildrenClassReport[]   @relation("DeptChildrenReportTeacher")
+  deptChildrenClassEnrollments   DeptChildrenClassEnrollment[] @relation("DeptChildrenEnrolledChild")
   deptCheckInsAsChild            DeptChildCheckIn[]   @relation("DeptCheckInChild")
   deptCheckInsAsGuardian         DeptChildCheckIn[]   @relation("DeptCheckInGuardian")
   deptPrayerAssignments          DeptPrayerItem[]     @relation("DeptPrayerAssignee")
@@ -663,21 +1234,116 @@ model Member {
   wisdom365KidsGrantsChild       Wisdom365KidsGrant[] @relation("Wisdom365KidsChild")
   wisdom365KidsLicenseAssignments Wisdom365LicenseAssignment[] @relation("Wisdom365KidsChildMember")
   cellBranchMembership           CellBranchMember?
+  cellRollCallEntries            CellRollCallEntry[]
   cellPrayerRequests             CellPrayerRequest[]
+  workforceReportingAssignments  WorkforceReportingAssignment[]
+  contactPhones                  MemberContactPhone[]
 
   @@index([churchId, status])
   @@index([churchId, lastName, firstName])
+  @@index([churchId, deletedAt])
   @@map("members")
+}
+
+/// Normalized member phone numbers for fast church-scoped contact identity checks.
+model MemberContactPhone {
+  id         String   @id @default(uuid())
+  churchId   String
+  memberId   String
+  normalized String
+  createdAt  DateTime @default(now())
+
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([churchId, normalized])
+  @@index([churchId, memberId])
+  @@map("member_contact_phones")
 }
 
 // ─── Follow-Up & Discipleship ────────────────────────────────
 
-enum FollowUpStage {
-  NEW_LEAD
-  CONTACTED
-  VISITED
-  ATTENDED
-  JOINED_GROUP
+/// System (or curated) membership-pipeline template. Phase 1 seeds `winners_default`.
+/// Phase 2: FollowUp.stage is a string key validated against the resolved pipeline.
+model PipelineTemplate {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  name        String
+  description String?
+  version     Int      @default(1)
+  isSystem    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  stages      PipelineTemplateStage[]
+  definitions PipelineDefinition[]
+
+  @@map("pipeline_templates")
+}
+
+model PipelineTemplateStage {
+  id            String  @id @default(uuid())
+  templateId    String
+  key           String
+  label         String
+  shortLabel    String
+  sortOrder     Int
+  phaseKey      String
+  phaseStep     Int
+  phaseTitle    String
+  colorToken    String?
+  isEntry       Boolean @default(false)
+  blocksArchive Boolean @default(false)
+  graduatesSla  Boolean @default(false)
+  isEnabled     Boolean @default(true)
+
+  template PipelineTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, key])
+  @@index([templateId, sortOrder])
+  @@map("pipeline_template_stages")
+}
+
+/// Church-owned fork of a pipeline template (Phase 5: POST /follow-up/pipeline/fork).
+model PipelineDefinition {
+  id                String   @id @default(uuid())
+  churchId          String
+  templateId        String?
+  name              String
+  forkedFromVersion Int?
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  church   Church            @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  template PipelineTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  stages   PipelineStage[]
+
+  @@index([churchId, isActive])
+  @@map("pipeline_definitions")
+}
+
+model PipelineStage {
+  id            String  @id @default(uuid())
+  definitionId  String
+  key           String
+  label         String
+  shortLabel    String
+  sortOrder     Int
+  phaseKey      String
+  phaseStep     Int
+  phaseTitle    String
+  colorToken    String?
+  isEntry       Boolean @default(false)
+  blocksArchive Boolean @default(false)
+  graduatesSla  Boolean @default(false)
+  isEnabled     Boolean @default(true)
+
+  definition PipelineDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+
+  @@unique([definitionId, key])
+  @@index([definitionId, sortOrder])
+  @@map("pipeline_stages")
 }
 
 model FollowUp {
@@ -687,27 +1353,78 @@ model FollowUp {
   contactName  String
   contactPhone String?
   contactEmail String?
-  stage        FollowUpStage @default(NEW_LEAD)
+  stage        String   @default("NEW_LEAD")
   assignedToId String?
+  /// When the current assignee was set (72h stage-update SLA clock).
+  assignedAt   DateTime?
+  /// Pipeline stage at assignment — overdue if still equal after 72h.
+  stageAtAssignment String?
+  /// One-shot alert when assignment SLA is breached.
+  assignmentStaleNotifiedAt DateTime?
+  /// Last assign or stage advance — drives 12–24h “Due today” window.
+  lastProgressAt DateTime?
+  /// Winners Satellite Fellowship (WSF) cell branch this contact is assigned to.
+  wsfCellBranchId String?
   dueAt        DateTime?
+  /// Short description of the next action (shown on calendar / cards).
+  nextAction   String?
   completedAt  DateTime?
   notes        String?
+  referredBy   String?
+  /// Soft-archive: lead left the membership journey (no restore; email re-contact only).
+  archivedAt              DateTime?
+  archivedById            String?
+  archiveReason           String?
+  archiveRequestedAt      DateTime?
+  archiveRequestedById    String?
+  archiveRequestReason    String?
+  /// Set when Discontinue Journey is submitted. Stays set if the leader declines, until archive.
+  journeyDiscontinuedAt   DateTime?
+  /// Day-6 leader alert for Joined Group → convert to Member (once).
+  joinedGroupDay6NotifiedAt DateTime?
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
   church     Church  @relation(fields: [churchId], references: [id], onDelete: Cascade)
   member     Member? @relation(fields: [memberId], references: [id])
   assignedTo User?   @relation("AssignedFollowUps", fields: [assignedToId], references: [id])
+  archivedBy User?   @relation("FollowUpArchivedBy", fields: [archivedById], references: [id], onDelete: SetNull)
+  archiveRequestedBy User? @relation("FollowUpArchiveRequestedBy", fields: [archiveRequestedById], references: [id], onDelete: SetNull)
+  wsfCellBranch CellBranch? @relation("FollowUpWsfBranch", fields: [wsfCellBranchId], references: [id], onDelete: SetNull)
   outreachContact OutreachContact?
   reminders  FollowUpReminder[]
   pastoralNotes PastoralNote[]
   counselingCases CounselingCase[]
   carePrayerRequests CarePrayerRequest[]
   automationRuns FollowUpAutomationRun[]
+  stageAudits FollowUpStageAudit[]
 
   @@index([churchId, stage])
+  @@index([churchId, stage, completedAt])
+  @@index([churchId, archivedAt])
   @@index([assignedToId, dueAt])
+  @@index([churchId, wsfCellBranchId])
   @@map("follow_ups")
+}
+
+/// Immutable stage-change audit (who / when / from → to). Managers read via API.
+model FollowUpStageAudit {
+  id         String   @id @default(uuid())
+  churchId   String
+  followUpId String
+  actorId    String
+  fromStage  String
+  toStage    String
+  note       String?
+  createdAt  DateTime @default(now())
+
+  church   Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  followUp FollowUp @relation(fields: [followUpId], references: [id], onDelete: Cascade)
+  actor    User     @relation("FollowUpStageAuditActor", fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([churchId, followUpId, createdAt])
+  @@index([followUpId, createdAt])
+  @@map("follow_up_stage_audits")
 }
 
 model FollowUpReminder {
@@ -746,8 +1463,15 @@ model PastoralNote {
   memberId       String?
   followUpId     String?
   authorId       String
+  /// AES-256-GCM ciphertext (v1: envelope) or legacy plaintext until backfill.
   content        String
   isConfidential Boolean  @default(true)
+  /// Pipeline stage when the note was written (for journey timeline).
+  stageAtTime    String?
+  /// NOTE | STAGE_PROGRESS | ARCHIVE_REQUEST | ARCHIVE | ARCHIVE_DECLINED | RECONTACT
+  kind           String   @default("NOTE")
+  /// Soft-delete timestamp; null = active.
+  deletedAt      DateTime?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -758,6 +1482,7 @@ model PastoralNote {
 
   @@index([memberId])
   @@index([followUpId])
+  @@index([churchId, deletedAt])
   @@map("pastoral_notes")
 }
 
@@ -772,7 +1497,7 @@ model FollowUpAutomationRule {
   churchId     String
   name         String
   trigger      FollowUpAutomationTrigger
-  stage        FollowUpStage?
+  stage        String?
   delayHours   Int                     @default(24)
   channel      String                  @default("WHATSAPP")
   message      String?
@@ -893,18 +1618,20 @@ model CarePrayerRequest {
 // ─── Evangelism & Outreach ───────────────────────────────────
 
 model EvangelistQrCode {
-  id         String   @id @default(uuid())
-  churchId   String
-  memberId   String
-  code       String   @unique
-  nfcUrl     String?
-  scanCount  Int      @default(0)
-  isActive   Boolean  @default(true)
-  createdAt  DateTime @default(now())
+  id           String   @id @default(uuid())
+  churchId     String
+  memberId     String?
+  isChurchWide Boolean  @default(false)
+  code         String   @unique
+  nfcUrl       String?
+  scanCount    Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
 
   church   Church            @relation(fields: [churchId], references: [id], onDelete: Cascade)
   contacts OutreachContact[]
 
+  @@index([churchId, isChurchWide])
   @@map("evangelist_qr_codes")
 }
 
@@ -917,23 +1644,65 @@ enum OutreachConvertStage {
   ARCHIVED
 }
 
+enum OutreachCaptureSource {
+  MANUAL
+  SYNC
+  IMPORT
+  PUBLIC_QR
+}
+
+model OutreachCampaign {
+  id          String    @id @default(uuid())
+  churchId    String
+  name        String
+  description String?
+  startsAt    DateTime?
+  endsAt      DateTime?
+  isActive    Boolean   @default(true)
+  isDefault   Boolean   @default(false)
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  church    Church            @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  createdBy User?             @relation("OutreachCampaignCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  contacts  OutreachContact[]
+
+  @@index([churchId, isActive])
+  @@map("outreach_campaigns")
+}
+
 model OutreachContact {
   id            String   @id @default(uuid())
   churchId      String
   clientId      String?  @unique
   evangelistId  String?
   qrCodeId      String?
+  campaignId    String?
+  captureSource OutreachCaptureSource @default(MANUAL)
+  capturedByUserId String?
   firstName     String
   lastName      String?
+  /// AES-GCM envelope (v1:…) when field-level encryption is on; legacy plaintext supported on read.
   phone         String?
   email         String?
   latitude      Float?
   longitude     Float?
   locationLabel String?
+  /// Structured international address (used when phone is not UK-shaped).
+  addressStreet  String?
+  addressCity    String?
+  addressState   String?
+  addressCountry String?
+  addressPostal  String?
   photoConsent  Boolean  @default(false)
+  /// UK GDPR — contact consented to store/process personal data at capture.
+  gdprConsent   Boolean  @default(false)
+  gdprConsentAt DateTime?
   photoUrl      String?
   notes         String?
   voiceNotes    String?
+  referredBy    String?
   convertStage  OutreachConvertStage @default(CAPTURED)
   needsBusPickup Boolean @default(false)
   pickupAddress String?
@@ -950,13 +1719,18 @@ model OutreachContact {
   church     Church            @relation(fields: [churchId], references: [id], onDelete: Cascade)
   evangelist Member?           @relation("EvangelistMember", fields: [evangelistId], references: [id])
   qrCode     EvangelistQrCode? @relation(fields: [qrCodeId], references: [id])
+  campaign   OutreachCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  capturedBy User?             @relation("OutreachCapturedBy", fields: [capturedByUserId], references: [id], onDelete: SetNull)
   followUp   FollowUp?         @relation(fields: [followUpId], references: [id], onDelete: SetNull)
   member     Member?           @relation("OutreachConvertedMember", fields: [memberId], references: [id], onDelete: SetNull)
   syncConflicts SyncConflict[]
+  importRows    OutreachImportJobRow[]
 
   @@index([churchId, capturedAt])
   @@index([churchId, convertStage])
+  @@index([churchId, campaignId])
   @@index([evangelistId])
+  @@index([capturedByUserId])
   @@map("outreach_contacts")
 }
 
@@ -1710,6 +2484,8 @@ model ServiceUnit {
   attendanceRecords AttendanceRecord[]
   communicationQueueItems CommunicationQueueItem[]
   weeklyReports ServiceUnitWeeklyReport[]
+  attendanceReports ServiceUnitAttendance[]
+  usheringHeadcounts  UsheringWeeklyHeadcount[]
   deptSchedules       DeptSchedule[]
   deptAssignments     DeptAssignment[]
   deptModuleReports   DeptModuleReport[]
@@ -1721,6 +2497,8 @@ model ServiceUnit {
   deptChildrenDutyRosters DeptChildrenDutyRoster[]
   deptChildrenCurriculum  DeptChildrenCurriculum[]
   deptChildrenClassReports DeptChildrenClassReport[]
+  deptChildrenClassEnrollments DeptChildrenClassEnrollment[]
+  deptChildrenClassDefinitions DeptChildrenClassDefinition[]
   deptChildCheckIns   DeptChildCheckIn[]
   deptPrayerItems     DeptPrayerItem[]
   deptPrayerAssignments DeptPrayerAssignment[]
@@ -1741,6 +2519,8 @@ model ServiceUnit {
   deptPrayerChecklists DeptPrayerChecklist[]
   deptFollowUpLogs    DeptFollowUpLog[]
   deptUnitFeedbacks   DeptUnitFeedback[]
+  rtpRequests         RtpRequest[]
+  workforceReportingAssignments WorkforceReportingAssignment[]
 
   @@index([churchId, isActive])
   @@index([churchId, departmentCode])
@@ -1763,6 +2543,117 @@ model ServiceUnitWeeklyReport {
   @@unique([serviceUnitId, weekStart])
   @@index([churchId, weekStart])
   @@map("service_unit_weekly_reports")
+}
+
+/// Demographic weekly attendance for any service unit (mirrors CellAttendance).
+model ServiceUnitAttendance {
+  id                 String   @id @default(uuid())
+  churchId           String
+  serviceUnitId      String
+  weekStart          DateTime
+  meetingDate        DateTime?
+  presentCount       Int
+  absentCount        Int?
+  maleCount          Int      @default(0)
+  femaleCount        Int      @default(0)
+  boysCount          Int      @default(0)
+  girlsCount         Int      @default(0)
+  testifiersCount    Int      @default(0)
+  firstTimersCount   Int      @default(0)
+  notes              String?
+  recordedByUserId   String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  church      Church      @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  serviceUnit ServiceUnit @relation(fields: [serviceUnitId], references: [id], onDelete: Cascade)
+  recordedBy  User        @relation("ServiceUnitAttendanceRecorder", fields: [recordedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([churchId, serviceUnitId, weekStart])
+  @@index([churchId, meetingDate])
+  @@map("service_unit_attendance")
+}
+
+/// Daily morning prayer (CHOP) headcount — one row per church per calendar day.
+model ChurchChopAttendance {
+  id               String   @id @default(uuid())
+  churchId         String
+  /// Normalized calendar day (UTC noon anchor for the church-submitted date).
+  meetingDate      DateTime
+  maleCount        Int      @default(0)
+  femaleCount      Int      @default(0)
+  childrenCount    Int      @default(0)
+  testifiersCount  Int      @default(0)
+  firstTimersCount Int      @default(0)
+  recordedByUserId String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  church     Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  recordedBy User   @relation("ChurchChopAttendanceRecorder", fields: [recordedByUserId], references: [id], onDelete: Cascade)
+
+  @@unique([churchId, meetingDate])
+  @@index([churchId, meetingDate])
+  @@map("church_chop_attendance")
+}
+
+enum ChurchChopPoolSubmissionStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+/// Member-proposed CHOP figures awaiting admin/pastor verification.
+model ChurchChopAttendancePoolSubmission {
+  id                String                        @id @default(uuid())
+  churchId          String
+  meetingDate       DateTime
+  maleCount         Int                           @default(0)
+  femaleCount       Int                           @default(0)
+  childrenCount     Int                           @default(0)
+  testifiersCount   Int                           @default(0)
+  firstTimersCount  Int                           @default(0)
+  submittedByUserId String
+  deviceKeyHash     String
+  status            ChurchChopPoolSubmissionStatus @default(PENDING)
+  reviewedByUserId  String?
+  reviewedAt        DateTime?
+  declineReason     String?
+  createdAt         DateTime                      @default(now())
+  updatedAt         DateTime                      @updatedAt
+
+  church      Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  submittedBy User   @relation("ChurchChopPoolSubmitter", fields: [submittedByUserId], references: [id], onDelete: Cascade)
+  reviewedBy  User?  @relation("ChurchChopPoolReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([churchId, status])
+  @@index([churchId, meetingDate])
+  @@index([churchId, submittedByUserId, createdAt])
+  @@index([churchId, deviceKeyHash, createdAt])
+  @@map("church_chop_attendance_pool")
+}
+
+/// Ushering service unit — weekly sanctuary headcounts (Male / Female / Babies / Children / Total)
+model UsheringWeeklyHeadcount {
+  id               String   @id @default(uuid())
+  churchId         String
+  serviceUnitId    String
+  weekStart        DateTime
+  male             Int      @default(0)
+  female           Int      @default(0)
+  babies           Int      @default(0)
+  children         Int      @default(0)
+  totalAttendees   Int      @default(0)
+  recordedByUserId String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  church      Church      @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  serviceUnit ServiceUnit @relation(fields: [serviceUnitId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceUnitId, weekStart])
+  @@index([churchId, weekStart])
+  @@map("ushering_weekly_headcounts")
 }
 
 model ServiceUnitMember {
@@ -1845,6 +2736,78 @@ model ServiceUnitMeetingSummary {
 
   @@index([serviceUnitId, meetingDate])
   @@map("service_unit_meeting_summaries")
+}
+
+enum RtpRequestStatus {
+  SUBMITTED
+  PROCESSING
+  APPROVED
+  REJECTED
+}
+
+enum RtpFieldType {
+  TEXT
+  TEXTAREA
+  NUMBER
+  DATE
+  SELECT
+  CURRENCY
+}
+
+/// Church-configurable RTP (Request to Purchase) wizard fields.
+model RtpFormFieldDefinition {
+  id           String       @id @default(uuid())
+  churchId     String
+  fieldKey     String
+  label        String
+  fieldType    RtpFieldType @default(TEXT)
+  sectionKey   String
+  sectionLabel String
+  sortOrder    Int          @default(0)
+  isRequired   Boolean      @default(false)
+  isActive     Boolean      @default(true)
+  options      Json         @default("[]")
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  @@unique([churchId, fieldKey])
+  @@index([churchId, isActive, sortOrder])
+  @@map("rtp_form_field_definitions")
+}
+
+/// Service-unit Request to Purchase with SLA tracking.
+model RtpRequest {
+  id                 String           @id @default(uuid())
+  churchId           String
+  serviceUnitId      String
+  submittedByUserId  String
+  title              String
+  status             RtpRequestStatus @default(SUBMITTED)
+  fieldValues        Json             @default("{}")
+  receivedAt         DateTime?
+  receivedByUserId   String?
+  processingNotifiedAt DateTime?
+  approvedAt         DateTime?
+  approvedByUserId   String?
+  rejectedAt         DateTime?
+  rejectionReason    String?
+  lastReminderAt     DateTime?
+  nextReminderAt     DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  church      Church      @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  serviceUnit ServiceUnit @relation(fields: [serviceUnitId], references: [id], onDelete: Cascade)
+  submittedBy User        @relation("RtpRequestSubmitter", fields: [submittedByUserId], references: [id], onDelete: Cascade)
+  receivedBy  User?       @relation("RtpRequestReceiver", fields: [receivedByUserId], references: [id], onDelete: SetNull)
+  approvedBy  User?       @relation("RtpRequestApprover", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([churchId, status, createdAt])
+  @@index([serviceUnitId, createdAt])
+  @@index([status, nextReminderAt])
+  @@map("rtp_requests")
 }
 
 model ServiceUnitMeeting {
@@ -2231,15 +3194,31 @@ model DeptChildCheckIn {
   @@map("dept_child_check_ins")
 }
 
-enum ChildrenClassGroup {
-  AGES_3_5
-  AGES_6_9
-  AGES_10_12
-}
-
 enum ChildrenCurriculumSource {
   OFFICIAL_WEEKLY
   CUSTOM_UPLOAD
+}
+
+model DeptChildrenClassDefinition {
+  id            String   @id @default(uuid())
+  churchId      String
+  serviceUnitId String
+  code          String
+  name          String
+  minAge        Int?
+  maxAge        Int?
+  sortOrder     Int      @default(0)
+  isActive      Boolean  @default(true)
+  isSystem      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  church      Church      @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  serviceUnit ServiceUnit @relation(fields: [serviceUnitId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceUnitId, code])
+  @@index([serviceUnitId, isActive, sortOrder])
+  @@map("dept_children_class_definitions")
 }
 
 model DeptChildrenDutyRoster {
@@ -2247,7 +3226,7 @@ model DeptChildrenDutyRoster {
   churchId          String
   serviceUnitId     String
   weekStart         DateTime
-  classGroup        ChildrenClassGroup
+  classGroup        String
   teacherMemberId   String
   assistantMemberId String?
   notes             String?
@@ -2274,7 +3253,7 @@ model DeptChildrenCurriculum {
   fileUrl          String?
   body             String?
   source           ChildrenCurriculumSource @default(CUSTOM_UPLOAD)
-  targetClassGroup ChildrenClassGroup?
+  targetClassGroup String?
   simplifiedLesson String?
   authorId         String?
   createdAt        DateTime                 @default(now())
@@ -2294,7 +3273,7 @@ model DeptChildrenClassReport {
   id                   String             @id @default(uuid())
   churchId             String
   serviceUnitId        String
-  classGroup           ChildrenClassGroup
+  classGroup           String
   serviceDate          DateTime
   teacherMemberId      String
   curriculumId         String?
@@ -2312,6 +3291,24 @@ model DeptChildrenClassReport {
 
   @@index([serviceUnitId, serviceDate])
   @@map("dept_children_class_reports")
+}
+
+model DeptChildrenClassEnrollment {
+  id            String             @id @default(uuid())
+  churchId      String
+  serviceUnitId String
+  childMemberId String
+  classGroup    String
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  church      Church      @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  serviceUnit ServiceUnit @relation(fields: [serviceUnitId], references: [id], onDelete: Cascade)
+  child       Member      @relation("DeptChildrenEnrolledChild", fields: [childMemberId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceUnitId, childMemberId])
+  @@index([churchId, classGroup])
+  @@map("dept_children_class_enrollments")
 }
 
 model DeptPrayerItem {
@@ -3321,6 +4318,8 @@ enum CommunicationQueueKind {
   PASTORAL_ALERT
   AUTOMATION_RECOMMENDATION
   DIRECT_ALERT
+  BIRTHDAY_GREETING
+  ANNIVERSARY_GREETING
 }
 
 enum AutomationWorkflowKind {
@@ -4430,6 +5429,132 @@ model Notification {
   @@map("notifications")
 }
 
+/// SaaS owner broadcast to one or more church tenants (in-app + optional email).
+model PlatformBroadcast {
+  id              String   @id @default(uuid())
+  title           String
+  body            String
+  /// ALL | SELECTED
+  audience        String   @default("ALL")
+  sendEmail       Boolean  @default(false)
+  createdByUserId String
+  notificationCount Int    @default(0)
+  createdAt       DateTime @default(now())
+  /// BROADCAST | RELEASE
+  kind            String   @default("BROADCAST")
+  /// FEATURE | SECURITY | IMPROVEMENT | MAINTENANCE (release notes)
+  category        String?
+  version         String?
+
+  createdBy  User                        @relation("PlatformBroadcastSender", fields: [createdByUserId], references: [id], onDelete: Cascade)
+  deliveries PlatformBroadcastDelivery[]
+
+  @@index([createdAt])
+  @@index([kind, createdAt])
+  @@map("platform_broadcasts")
+}
+
+model PlatformBroadcastDelivery {
+  id           String @id @default(uuid())
+  broadcastId  String
+  churchId     String
+
+  broadcast PlatformBroadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  church    Church            @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  @@unique([broadcastId, churchId])
+  @@index([churchId])
+  @@map("platform_broadcast_deliveries")
+}
+
+enum PlatformSupportStatus {
+  OPEN
+  PENDING_PLATFORM
+  PENDING_TENANT
+  CLOSED
+}
+
+/// Support chat thread between a church tenant and SaaS platform operators.
+model PlatformSupportThread {
+  id              String                @id @default(uuid())
+  churchId        String
+  subject         String
+  status          PlatformSupportStatus @default(OPEN)
+  createdByUserId String
+  lastMessageAt   DateTime              @default(now())
+  closedAt        DateTime?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  church    Church                   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  createdBy User                     @relation("PlatformSupportThreadCreator", fields: [createdByUserId], references: [id], onDelete: Cascade)
+  messages  PlatformSupportMessage[]
+
+  @@index([churchId, status, lastMessageAt])
+  @@index([status, lastMessageAt])
+  @@map("platform_support_threads")
+}
+
+model PlatformSupportMessage {
+  id           String   @id @default(uuid())
+  threadId     String
+  senderUserId String
+  /// PLATFORM | TENANT
+  senderSide   String
+  body         String
+  createdAt    DateTime @default(now())
+
+  thread PlatformSupportThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  sender User                  @relation("PlatformSupportMessageSender", fields: [senderUserId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt])
+  @@map("platform_support_messages")
+}
+
+/// Browser / PWA push subscription per user (Web Push).
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String
+  endpoint  String
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, endpoint])
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+enum SuggestionTopic {
+  CHURCH_SERVICE
+  EVANGELISM
+  MEMBERSHIP
+  GRIEVANCE
+  OTHER
+}
+
+/// Member-submitted suggestions / feedback for pastors and church admins.
+model MemberSuggestion {
+  id           String          @id @default(uuid())
+  churchId     String
+  authorUserId String
+  topic        SuggestionTopic
+  subject      String?
+  body         String
+  createdAt    DateTime        @default(now())
+
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  author User   @relation("MemberSuggestionAuthor", fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  @@index([churchId, createdAt])
+  @@index([churchId, topic])
+  @@map("member_suggestions")
+}
+
 // ─── Service unit email templates ───────────────────────────
 
 enum ServiceUnitEmailTemplateType {
@@ -4493,6 +5618,8 @@ model CommunityHubPost {
   description     String
   displayName     String?
   showDisplayName Boolean            @default(false)
+  /// Prayer only: member opted in to the public board (still requires pastor approval).
+  showOnBoard     Boolean            @default(true)
   status          CommunityHubStatus @default(PENDING)
   approvedById    String?
   approvedAt      DateTime?
@@ -4628,6 +5755,224 @@ model PlatformMarketingDrip {
   @@unique([userId, dripStep])
   @@index([scheduledAt, sentAt, skippedAt])
   @@map("platform_marketing_drips")
+}
+
+// ─── Platform CMS + privacy / GDPR controls ───────────────────
+
+enum PlatformCmsPageStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum PlatformCmsPageKind {
+  PRIVACY
+  TERMS
+  COOKIE
+  DPA
+  CUSTOM
+}
+
+model PlatformCmsPage {
+  id          String               @id @default(uuid())
+  slug        String               @unique
+  title       String
+  summary     String?
+  htmlBody    String               @db.Text
+  status      PlatformCmsPageStatus @default(DRAFT)
+  kind        PlatformCmsPageKind  @default(CUSTOM)
+  isSystem    Boolean              @default(false)
+  version     Int                  @default(1)
+  publishedAt DateTime?
+  updatedById String?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  updatedBy User? @relation("PlatformCmsPageUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([status, kind])
+  @@map("platform_cms_pages")
+}
+
+enum ConsentType {
+  PRIVACY
+  TERMS
+  COOKIES
+  MARKETING
+}
+
+model UserConsentRecord {
+  id              String      @id @default(uuid())
+  userId          String?
+  churchId        String?
+  email           String?
+  consentType     ConsentType
+  documentSlug    String
+  documentVersion Int         @default(1)
+  accepted        Boolean     @default(true)
+  ipAddress       String?
+  userAgent       String?
+  acceptedAt      DateTime    @default(now())
+  createdAt       DateTime    @default(now())
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  church Church? @relation(fields: [churchId], references: [id], onDelete: SetNull)
+
+  @@index([userId, consentType])
+  @@index([email])
+  @@index([churchId])
+  @@map("user_consent_records")
+}
+
+enum DsarRequestType {
+  ACCESS
+  ERASURE
+  RECTIFICATION
+}
+
+enum DsarRequestStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  REJECTED
+}
+
+model PlatformDsarRequest {
+  id             String            @id @default(uuid())
+  churchId       String?
+  userId         String?
+  requesterEmail String
+  requesterName  String?
+  type           DsarRequestType
+  status         DsarRequestStatus @default(OPEN)
+  notes          String?           @db.Text
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  completedAt    DateTime?
+  handledById    String?
+
+  church    Church? @relation(fields: [churchId], references: [id], onDelete: SetNull)
+  user      User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  handledBy User?   @relation("DsarHandler", fields: [handledById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([userId])
+  @@map("platform_dsar_requests")
+}
+
+/// Singleton platform WhatsApp gateway config (one global session for all tenants).
+model PlatformWhatsAppConfig {
+  /// Fixed singleton id — always "global".
+  id                   String   @id @default("global")
+  enabled              Boolean  @default(false)
+  /// Provider send URL, e.g. https://restapi.example.com/api/send
+  apiUrl               String?
+  /// Encrypted API key (AES-256-GCM). Never returned in API responses.
+  apiKeyEncrypted      String?  @db.Text
+  /// Provider session / instance id for the linked WhatsApp number.
+  sessionId            String?
+  /// Optional header name (default x-api-key).
+  apiKeyHeader         String   @default("x-api-key")
+  lastTestAt           DateTime?
+  lastTestOk           Boolean?
+  lastTestMessage      String?
+  lastSendAt           DateTime?
+  lastSendOk           Boolean?
+  updatedByUserId      String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  updatedBy User? @relation("PlatformWhatsAppConfigUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("platform_whatsapp_config")
+}
+
+/// Singleton public-site measurement IDs (Google Tag Manager, Analytics, Pixel, Search Console).
+model PlatformSiteTracking {
+  /// Fixed singleton id — always "global".
+  id                      String   @id @default("global")
+  gtmContainerId          String?
+  gaMeasurementId         String?
+  facebookPixelId         String?
+  googleSiteVerification  String?
+  updatedByUserId         String?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  updatedBy User? @relation("PlatformSiteTrackingUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("platform_site_tracking")
+}
+
+enum PlatformGuideKind {
+  ABOUT
+  POST
+}
+
+enum PlatformGuideStatus {
+  DRAFT
+  PUBLISHED
+}
+
+/// Public About page and marketing articles. Not church data and not the legal CMS.
+model PlatformGuidePage {
+  id               String              @id @default(uuid())
+  kind             PlatformGuideKind
+  slug             String              @unique
+  title            String
+  summary          String              @db.Text
+  seoTitle         String
+  seoDescription   String
+  coverImagePath   String
+  coverImageAlt    String
+  bodyHtml         String              @db.Text
+  faqs             Json
+  showOnHomepage   Boolean             @default(false)
+  sortOrder        Int                 @default(0)
+  status           PlatformGuideStatus @default(DRAFT)
+  publishedAt      DateTime?
+  updatedByUserId  String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  updatedBy User? @relation("PlatformGuidePageUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([kind, status, showOnHomepage])
+  @@map("platform_guide_pages")
+}
+
+enum MarketingInboundType {
+  CONTACT
+  FEEDBACK
+}
+
+enum MarketingInboundStatus {
+  NEW
+  READ
+  ARCHIVED
+}
+
+/// Public marketing site contact & feedback submissions (landing page).
+model PlatformMarketingSubmission {
+  id             String                 @id @default(uuid())
+  type           MarketingInboundType
+  status         MarketingInboundStatus @default(NEW)
+  name           String                 @db.VarChar(80)
+  email          String                 @db.VarChar(254)
+  organization   String?                @db.VarChar(120)
+  subject        String?                @db.VarChar(120)
+  message        String                 @db.VarChar(4000)
+  rating         Int?
+  internalNotes  String?                @db.Text
+  handledById    String?
+  handledAt      DateTime?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  handledBy User? @relation("MarketingSubmissionHandler", fields: [handledById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([type, createdAt])
+  @@map("platform_marketing_submissions")
 }
 
 // ─── Wisdom365+ (licensed daily wisdom journeys) ───────────────
@@ -4861,28 +6206,80 @@ enum CellPrayerStatus {
   CLOSED
 }
 
+enum CellRollCallStatus {
+  PRESENT
+  ABSENT
+  EXCUSED
+}
+
+model CellProvince {
+  id           String   @id @default(uuid())
+  churchId     String
+  name         String
+  leaderUserId String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  church    Church                 @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  leader    User                   @relation("CellProvinceLeader", fields: [leaderUserId], references: [id], onDelete: Restrict)
+  postcodes CellProvincePostcode[]
+  branches  CellBranch[]
+  deputies  CellLeadershipDeputy[]
+
+  @@unique([churchId, name])
+  @@unique([churchId, leaderUserId])
+  @@index([churchId])
+  @@map("cell_provinces")
+}
+
+/// Normalized UK postcode or outward code in a province's coverage (unique per church).
+model CellProvincePostcode {
+  id                 String @id @default(uuid())
+  churchId           String
+  provinceId         String
+  postcodeNormalized String
+
+  province CellProvince @relation(fields: [provinceId], references: [id], onDelete: Cascade)
+
+  @@unique([churchId, postcodeNormalized])
+  @@index([provinceId])
+  @@map("cell_province_postcodes")
+}
+
 model CellBranch {
   id           String   @id @default(uuid())
   churchId     String
   name         String
   location     String?
+  /// UK postcode (full preferred); used to auto-join a province by coverage.
+  postcode     String?
+  provinceId   String?
   leaderUserId String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   church     Church              @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  province   CellProvince?       @relation(fields: [provinceId], references: [id], onDelete: SetNull)
   leader     User?               @relation("CellBranchLeader", fields: [leaderUserId], references: [id], onDelete: SetNull)
   members    CellBranchMember[]
+  deputies   CellLeadershipDeputy[]
   reports    CellReport[]
   meetings   CellMeeting[]
   attendance CellAttendance[]
+  rollCallSessions CellRollCallSession[]
   incidents  CellIncident[]
   messages   CellMessage[]
   prayers    CellPrayerRequest[]
   reminders  CellReminder[]
+  teaching   CellTeachingResource[]
+  workforceContacts CellWorkforceContact[]
+  wsfInvite  CellWsfInvite?
+  establishmentFollowUps FollowUp[] @relation("FollowUpWsfBranch")
 
   @@index([churchId, name])
   @@index([churchId, leaderUserId])
+  @@index([churchId, provinceId])
+  @@index([churchId, postcode])
   @@map("cell_branches")
 }
 
@@ -4900,6 +6297,32 @@ model CellBranchMember {
   @@unique([churchId, memberId])
   @@index([branchId])
   @@map("cell_branch_members")
+}
+
+/// WSF deputies (Assistant/Secretary): operational access without assigning primary leaders.
+model CellLeadershipDeputy {
+  id         String   @id @default(uuid())
+  churchId   String
+  /// BRANCH | PROVINCE
+  scope      String
+  branchId   String?
+  provinceId String?
+  userId     String
+  /// ASSISTANT | SECRETARY
+  role       String
+  assignedAt DateTime @default(now())
+
+  church   Church        @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  branch   CellBranch?   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  province CellProvince? @relation(fields: [provinceId], references: [id], onDelete: Cascade)
+  user     User          @relation("CellLeadershipDeputyUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([branchId, role])
+  @@unique([provinceId, role])
+  @@index([churchId, userId])
+  @@index([branchId])
+  @@index([provinceId])
+  @@map("cell_leadership_deputies")
 }
 
 model CellFormDefinition {
@@ -4960,8 +6383,16 @@ model CellAttendance {
   branchId           String
   meetingId          String?
   weekStart          DateTime
+  /// Meeting / report date (defaults to weekStart when not provided).
+  meetingDate        DateTime?
   presentCount       Int
   absentCount        Int?
+  maleCount          Int      @default(0)
+  femaleCount        Int      @default(0)
+  boysCount          Int      @default(0)
+  girlsCount         Int      @default(0)
+  testifiersCount    Int      @default(0)
+  firstTimersCount   Int      @default(0)
   notes              String?
   recordedByUserId   String
   createdAt          DateTime @default(now())
@@ -4973,6 +6404,41 @@ model CellAttendance {
 
   @@index([churchId, branchId, weekStart])
   @@map("cell_attendance")
+}
+
+model CellRollCallSession {
+  id               String   @id @default(uuid())
+  churchId         String
+  branchId         String
+  meetingDate      DateTime
+  recordedByUserId String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  church     Church              @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  branch     CellBranch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  recordedBy User                @relation("CellRollCallRecorder", fields: [recordedByUserId], references: [id], onDelete: Cascade)
+  entries    CellRollCallEntry[]
+
+  @@unique([churchId, branchId, meetingDate])
+  @@index([churchId, branchId])
+  @@map("cell_roll_call_sessions")
+}
+
+model CellRollCallEntry {
+  id        String             @id @default(uuid())
+  churchId  String
+  sessionId String
+  memberId  String
+  status    CellRollCallStatus
+
+  church  Church              @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  session CellRollCallSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  member  Member              @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, memberId])
+  @@index([churchId, memberId])
+  @@map("cell_roll_call_entries")
 }
 
 model CellIncident {
@@ -4998,6 +6464,8 @@ model CellIncident {
 model CellTeachingResource {
   id          String   @id @default(uuid())
   churchId    String
+  /// Null is the church teaching outline. A value is a file this cell uploaded.
+  branchId    String?
   title       String
   description String?
   fileUrl     String?
@@ -5006,10 +6474,48 @@ model CellTeachingResource {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  church Church      @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  branch CellBranch? @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
   @@index([churchId, sortOrder])
+  @@index([churchId, branchId])
   @@map("cell_teaching_resources")
+}
+
+/// Extra people a Church Admin or Pastor adds to a cell's Connect list.
+model CellWorkforceContact {
+  id               String   @id @default(uuid())
+  churchId         String
+  branchId         String
+  userId           String
+  assignedByUserId String
+  assignedAt       DateTime @default(now())
+
+  church     Church     @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  branch     CellBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  user       User       @relation("CellWorkforceContactUser", fields: [userId], references: [id], onDelete: Cascade)
+  assignedBy User       @relation("CellWorkforceContactAssigner", fields: [assignedByUserId], references: [id], onDelete: Cascade)
+
+  @@unique([branchId, userId])
+  @@index([churchId, userId])
+  @@map("cell_workforce_contacts")
+}
+
+/// One saved invitation for every member of a WSF cell.
+model CellWsfInvite {
+  id          String    @id @default(uuid())
+  churchId    String
+  branchId    String    @unique
+  body        String    @default("")
+  scheduledAt DateTime?
+  sentAt      DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  church Church     @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  branch CellBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([scheduledAt])
+  @@map("cell_wsf_invites")
 }
 
 model CellMessage {
@@ -5070,4 +6576,274 @@ model CellReminder {
 
   @@index([churchId, remindAt, sentAt])
   @@map("cell_reminders")
+}
+
+// ─── Hybrid backups (full DB + per-tenant export) ─────────────
+
+enum BackupScope {
+  FULL_DB
+  TENANT
+}
+
+enum BackupJobStatus {
+  QUEUED
+  RUNNING
+  SUCCESS
+  PARTIAL
+  FAILED
+  CANCELLED
+}
+
+enum BackupTrigger {
+  SCHEDULED
+  MANUAL_ADMIN
+  TENANT_REQUEST
+}
+
+enum BackupArtifactType {
+  SQL_GZ
+  TENANT_JSON_GZ
+  MEDIA_ZIP
+  MANIFEST_JSON
+}
+
+enum BackupRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum BackupFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+/// Global (churchId null) or per-tenant automated backup schedule.
+model BackupSchedule {
+  id             String          @id @default(uuid())
+  /// Null = platform-wide full DB schedule; set = tenant export schedule.
+  churchId       String?
+  scope          BackupScope
+  enabled        Boolean         @default(true)
+  frequency      BackupFrequency @default(DAILY)
+  /// 0–23 hour in timezone
+  hourUtc        Int             @default(2)
+  /// 0–59
+  minuteUtc      Int             @default(0)
+  /// 0 = Sunday … 6 = Saturday (WEEKLY); day of month 1–28 (MONTHLY)
+  dayOfPeriod    Int?
+  timezone       String          @default("UTC")
+  retentionDays  Int             @default(30)
+  nextRunAt      DateTime?
+  lastRunAt      DateTime?
+  updatedById    String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  church    Church? @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  updatedBy User?   @relation("BackupScheduleUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([churchId, scope])
+  @@index([enabled, nextRunAt])
+  @@map("backup_schedules")
+}
+
+model BackupJob {
+  id              String          @id @default(uuid())
+  scope           BackupScope
+  churchId        String?
+  trigger         BackupTrigger
+  status          BackupJobStatus @default(QUEUED)
+  triggeredById   String?
+  requestId       String?         @unique
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  bytesTotal      BigInt          @default(0)
+  checksumSha256  String?
+  errorSummary    String?         @db.Text
+  warningSummary  String?         @db.Text
+  tablesExported  Int?
+  mediaFilesOk    Int?
+  mediaFilesFail  Int?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  church      Church?          @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  triggeredBy User?            @relation("BackupJobTriggeredBy", fields: [triggeredById], references: [id], onDelete: SetNull)
+  request     BackupRequest?   @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  artifacts   BackupArtifact[]
+
+  @@index([scope, status, createdAt])
+  @@index([churchId, createdAt])
+  @@index([status, createdAt])
+  @@map("backup_jobs")
+}
+
+model BackupArtifact {
+  id               String             @id @default(uuid())
+  jobId            String
+  type             BackupArtifactType
+  /// Relative path under BACKUP_STORAGE_ROOT (never absolute client paths).
+  storageKey       String
+  fileName         String
+  mimeType         String             @default("application/octet-stream")
+  byteSize         BigInt             @default(0)
+  checksumSha256   String?
+  /// HMAC download nonce hash (optional one-time assist); auth still required.
+  downloadTokenHash String?
+  expiresAt        DateTime?
+  createdAt        DateTime           @default(now())
+
+  job BackupJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+  @@map("backup_artifacts")
+}
+
+/// Tenant-initiated backup request; super admin must approve before export runs.
+model BackupRequest {
+  id              String              @id @default(uuid())
+  churchId        String
+  requestedById   String
+  reason          String?             @db.Text
+  status          BackupRequestStatus @default(PENDING)
+  reviewedById    String?
+  reviewNote      String?             @db.Text
+  reviewedAt      DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  church      Church     @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  requestedBy User       @relation("BackupRequestRequester", fields: [requestedById], references: [id], onDelete: Cascade)
+  reviewedBy  User?      @relation("BackupRequestReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  job         BackupJob?
+
+  @@index([status, createdAt])
+  @@index([churchId, createdAt])
+  @@map("backup_requests")
+}
+
+model DiscipleshipClass {
+  id                String    @id @default(uuid())
+  churchId          String
+  code              String
+  status            String    @default("CLOSED")
+  completedAt       DateTime?
+  completedByUserId String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  enrollments  DiscipleshipEnrollment[]
+  teachers     DiscipleshipTeacher[]
+  lessons      DiscipleshipLesson[]
+  outlineFiles DiscipleshipOutlineFile[]
+
+  @@unique([churchId, code])
+  @@index([churchId, status])
+  @@map("discipleship_classes")
+}
+
+model DiscipleshipEnrollment {
+  id                String    @id @default(uuid())
+  churchId          String
+  classId           String
+  memberId          String
+  status            String    @default("OPEN")
+  studentNumber     String?
+  lecturesAttended  Int       @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  class DiscipleshipClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, memberId])
+  @@index([churchId, memberId, status])
+  @@map("discipleship_enrollments")
+}
+
+model DiscipleshipTeacher {
+  id        String   @id @default(uuid())
+  churchId  String
+  classId   String
+  userId    String
+  createdAt DateTime @default(now())
+
+  class DiscipleshipClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, userId])
+  @@index([churchId, userId])
+  @@map("discipleship_teachers")
+}
+
+model DiscipleshipLesson {
+  id        String   @id @default(uuid())
+  churchId  String
+  classId   String
+  title     String
+  body      String   @db.Text
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  class DiscipleshipClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@index([classId, sortOrder])
+  @@map("discipleship_lessons")
+}
+
+model DiscipleshipOutlineFile {
+  id              String   @id @default(uuid())
+  churchId        String
+  classId         String
+  fileName        String
+  mimeType        String
+  storagePath     String
+  sizeBytes       Int
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  class DiscipleshipClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@index([churchId, classId])
+  @@map("discipleship_outline_files")
+}
+
+/// Church-scoped menu override. Does not replace role checks on Admin/Pastor routes.
+model ModuleAccessGrant {
+  id          String   @id @default(uuid())
+  churchId    String
+  subjectType String
+  subjectKey  String
+  moduleKey   String
+  effect      String
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  @@unique([churchId, subjectType, subjectKey, moduleKey])
+  @@index([churchId])
+  @@map("module_access_grants")
+}
+
+model WorkforceReportingAssignment {
+  id               String   @id @default(uuid())
+  churchId         String
+  memberId         String
+  serviceUnitId    String
+  assignedByUserId String
+  assignedAt       DateTime @default(now())
+
+  church      Church      @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  member      Member      @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  serviceUnit ServiceUnit @relation(fields: [serviceUnitId], references: [id], onDelete: Cascade)
+  assignedBy  User        @relation(fields: [assignedByUserId], references: [id], onDelete: Cascade)
+
+  @@unique([churchId, memberId, serviceUnitId])
+  @@index([churchId])
+  @@index([churchId, memberId])
+  @@map("workforce_reporting_assignments")
 }

@@ -2,22 +2,32 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { ConsentType, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
 import {
   DEFAULT_LANDING_MEMBERSHIP_FORM,
   applyTemplateVars,
   landingMembershipFormSchema,
+  optionalEmailSchema,
+  optionalPhoneSchema,
   type LandingMembershipFormConfig,
+  UK_PHONE_HINT,
+  CONTACT_IDENTITY_EXISTS_MESSAGE,
 } from '@church-hub/shared-types';
 import { PrismaService } from '../../prisma/prisma.module';
 import { MembershipService } from '../membership/membership.service';
 import { ServiceUnitsService } from '../service-units/service-units.service';
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
+import { SmsAdapter } from '../notifications/adapters/sms.adapter';
+import { trySendWhatsApp } from '../notifications/try-send-whatsapp';
+import { PlatformPrivacyService } from '../platform/platform-privacy.service';
 import { PublicMembershipRegisterDto } from './dto/public-membership-register.dto';
+import { ChurchContactIdentityService } from '../../common/identity/church-contact-identity.service';
+import { ContactIdentityProbeService } from '../../common/identity/contact-identity-probe.service';
 
 const SETTINGS_MEMBERSHIP_FORM_KEY = 'landingMembershipForm';
 
@@ -36,11 +46,17 @@ function mergeFormConfig(
 
 @Injectable()
 export class LandingMembershipService {
+  private readonly logger = new Logger(LandingMembershipService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly membershipService: MembershipService,
     private readonly serviceUnits: ServiceUnitsService,
     private readonly email: EmailAdapter,
+    private readonly privacy: PlatformPrivacyService,
+    private readonly sms: SmsAdapter,
+    private readonly contactIdentity: ChurchContactIdentityService,
+    private readonly contactProbes: ContactIdentityProbeService,
   ) {}
 
   readFormConfig(settings: unknown): LandingMembershipFormConfig {
@@ -153,7 +169,7 @@ export class LandingMembershipService {
           },
         },
       },
-      select: { id: true, email: true, firstName: true },
+      select: { id: true, email: true, phone: true, firstName: true },
     });
 
     for (const user of staff) {
@@ -175,17 +191,76 @@ export class LandingMembershipService {
           body: params.emailBody,
         });
       }
+      await trySendWhatsApp(this.sms, this.logger, {
+        to: user.phone,
+        body: `${params.emailSubject}\n\n${params.emailBody}`,
+        churchId: params.churchId,
+        label: 'Landing staff notify',
+      });
     }
   }
 
-  async registerFromLanding(slug: string, dto: PublicMembershipRegisterDto) {
+  async checkPublicContact(
+    slug: string,
+    emailRaw?: string,
+    phoneRaw?: string,
+    meta?: { ipAddress?: string | null; route?: string },
+  ) {
+    const church = await this.prisma.church.findUnique({
+      where: { slug, isActive: true },
+      select: { id: true },
+    });
+    if (!church) throw new NotFoundException('Church not found');
+    const email = emailRaw?.trim()
+      ? optionalEmailSchema.safeParse(emailRaw.trim())
+      : null;
+    const phone = phoneRaw?.trim()
+      ? optionalPhoneSchema.safeParse(phoneRaw.trim())
+      : null;
+    if ((email?.success && email.data) || (phone?.success && phone.data)) {
+      this.contactProbes.recordProbe({
+        churchId: church.id,
+        ip: meta?.ipAddress,
+        route: meta?.route ?? `GET /church-landing/${slug}/membership/check-contact`,
+      });
+    }
+    const conflicts = await this.contactIdentity.findConflicts(church.id, {
+      emails: email?.success && email.data ? [email.data] : [],
+      phones: phone?.success && phone.data ? [phone.data] : [],
+    });
+    const exists = conflicts.length > 0;
+    return {
+      available: !exists,
+      message: exists ? CONTACT_IDENTITY_EXISTS_MESSAGE : null,
+    };
+  }
+
+  async registerFromLanding(
+    slug: string,
+    dto: PublicMembershipRegisterDto,
+    meta?: { ipAddress?: string | null; userAgent?: string | null },
+  ) {
     const church = await this.prisma.church.findUnique({
       where: { slug, isActive: true },
     });
     if (!church) throw new NotFoundException('Church not found');
 
+    if (dto.acceptedTerms !== true || dto.acceptedPrivacy !== true) {
+      throw new BadRequestException('You must accept the Terms of Service and Privacy Policy');
+    }
+
     const form = this.readFormConfig(church.settings);
-    const email = dto.email?.trim().toLowerCase();
+    const emailParsed = optionalEmailSchema.safeParse(dto.email);
+    if (!emailParsed.success) {
+      throw new BadRequestException(emailParsed.error.issues[0]?.message ?? 'Enter a valid email');
+    }
+    const email = emailParsed.data;
+
+    const phoneParsed = optionalPhoneSchema.safeParse(dto.phone);
+    if (!phoneParsed.success) {
+      throw new BadRequestException(phoneParsed.error.issues[0]?.message ?? UK_PHONE_HINT);
+    }
+    const phone = phoneParsed.data ?? undefined;
 
     if (form.requireEmail && !email) {
       throw new BadRequestException('Email is required to complete registration');
@@ -195,13 +270,11 @@ export class LandingMembershipService {
       throw new BadRequestException('Email is required to create your member portal account');
     }
 
-    if (email) {
-      const existingUser = await this.prisma.user.findFirst({
-        where: { churchId: church.id, email },
+    if (email || phone) {
+      await this.contactIdentity.assertUnique(church.id, {
+        emails: email ? [email] : [],
+        phones: phone ? [phone] : [],
       });
-      if (existingUser) {
-        throw new ConflictException('An account with this email already exists. Please sign in.');
-      }
     }
 
     const unitIds = [...new Set(dto.serviceUnitIds ?? [])];
@@ -228,7 +301,7 @@ export class LandingMembershipService {
           passwordHash,
           firstName: dto.firstName.trim(),
           lastName: dto.lastName.trim(),
-          phone: dto.phone?.trim(),
+          phone: phone,
           roles: memberRole ? { create: { roleId: memberRole.id } } : undefined,
         },
       });
@@ -248,7 +321,7 @@ export class LandingMembershipService {
       firstName: dto.firstName.trim(),
       lastName: dto.lastName.trim(),
       email: email || undefined,
-      phone: dto.phone?.trim() || undefined,
+      phone: phone || undefined,
       address: dto.address?.trim() || undefined,
       city: dto.city?.trim() || undefined,
       notes: noteParts.join(' '),
@@ -258,6 +331,25 @@ export class LandingMembershipService {
       bornAgain: dto.bornAgain,
       baptizedInHolySpirit: dto.baptizedInHolySpirit,
       userId,
+    });
+
+    const consentRows: Array<{ consentType: ConsentType; documentSlug: string }> = [
+      { consentType: ConsentType.TERMS, documentSlug: 'terms-of-service' },
+      { consentType: ConsentType.PRIVACY, documentSlug: 'privacy-policy' },
+    ];
+    if (dto.acceptedMarketing === true) {
+      consentRows.push({
+        consentType: ConsentType.MARKETING,
+        documentSlug: 'privacy-policy',
+      });
+    }
+    await this.privacy.recordConsents({
+      userId: userId ?? null,
+      churchId: church.id,
+      email: email ?? null,
+      consents: consentRows,
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
     });
 
     const unitNames: string[] = [];
@@ -312,7 +404,7 @@ export class LandingMembershipService {
       emailBody: applyTemplateVars(form.staffEmailBody, templateVars),
     });
 
-    if (email) {
+    {
       const registrantSubject = tempPassword
         ? applyTemplateVars(form.registrantEmailSubject, templateVars)
         : `Thank you for registering with ${church.name}`;
@@ -320,11 +412,21 @@ export class LandingMembershipService {
         ? applyTemplateVars(form.registrantEmailBody, templateVars)
         : `Hello ${member.firstName},\n\nThank you for registering with ${church.name}. Our team will be in touch soon.\n\nBlessings,\n${church.name}`;
 
-      await this.email.send({
+      if (email) {
+        await this.email.send({
+          churchId: church.id,
+          to: email,
+          subject: registrantSubject,
+          body: registrantBody,
+          purpose: 'onboarding',
+        });
+      }
+
+      await trySendWhatsApp(this.sms, this.logger, {
+        to: phone,
+        body: `${registrantSubject}\n\n${registrantBody}`,
         churchId: church.id,
-        to: email,
-        subject: registrantSubject,
-        body: registrantBody,
+        label: 'Landing registrant welcome',
       });
 
       if (userId) {

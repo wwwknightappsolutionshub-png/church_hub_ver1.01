@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { useLoungePresence } from '@/lib/hooks/use-lounge-presence';
+import { MODULE_DESCRIPTIONS } from '@/lib/module-descriptions';
 import { DashboardModuleShell } from '@/components/layout/DashboardModuleShell';
 import { LoungeCanvas, type LoungeMember } from '@/components/lounge/LoungeCanvas';
 import { LoungeAnnouncementsPanel } from '@/components/lounge/LoungeAnnouncementsPanel';
@@ -15,7 +16,7 @@ import { Badge } from '@/components/ui/badge';
 export default function LoungePage() {
   const router = useRouter();
   const {
-    isPlatformAdmin,
+    isPlatformOperator,
     isChurchStaff,
     isLoading: accessLoading,
     memberId,
@@ -24,15 +25,15 @@ export default function LoungePage() {
   } = useModuleAccess();
 
   useEffect(() => {
-    if (!accessLoading && isPlatformAdmin) {
+    if (!accessLoading && isPlatformOperator) {
       router.replace('/dashboard/platform');
     }
-  }, [accessLoading, isPlatformAdmin, router]);
+  }, [accessLoading, isPlatformOperator, router]);
 
   const { data: members, isLoading, refetch } = useApiQuery<LoungeMember[]>(
     ['lounge-members'],
     '/lounge/members',
-    { enabled: !isPlatformAdmin && !!churchId },
+    { enabled: !isPlatformOperator && !!churchId },
   );
 
   const { onlineMemberIds } = useLoungePresence(churchId ?? undefined, memberId ?? undefined);
@@ -52,10 +53,10 @@ export default function LoungePage() {
   );
 
   const loungeDescription = churchName
-    ? `${churchName} member lounge—see who is present, request connections, and review church announcements and opportunities.`
-    : 'Member lounge—presence, governed connections, announcements, and community opportunities.';
+    ? `${churchName} member lounge — see who is online, send connection requests, and browse announcements and jobs.`
+    : MODULE_DESCRIPTIONS.lounge;
 
-  if (accessLoading || isPlatformAdmin) {
+  if (accessLoading || isPlatformOperator) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />

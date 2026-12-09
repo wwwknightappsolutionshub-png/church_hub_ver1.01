@@ -2,13 +2,14 @@
 
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Loader2, Zap } from 'lucide-react';
+import { ChevronDown, Loader2, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 interface Rule {
   id: string;
@@ -21,11 +22,17 @@ interface Rule {
   notifyAssignee: boolean;
 }
 
+/**
+ * Collapsed by default — only a compact control is visible until opened.
+ * Rules are not fetched until the panel is expanded.
+ */
 export function FollowUpAutomationPanel() {
   const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
   const { data: rules, isLoading } = useApiQuery<Rule[]>(
     ['follow-up-automation'],
     '/follow-up/automation-rules',
+    { enabled: open },
   );
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -50,21 +57,49 @@ export function FollowUpAutomationPanel() {
     }
   };
 
+  if (!open) {
+    return (
+      <div className="flex justify-end">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 gap-1.5 text-xs text-muted-foreground"
+          onClick={() => setOpen(true)}
+        >
+          <Zap className="h-3.5 w-3.5" />
+          Automation settings
+          <ChevronDown className="h-3.5 w-3.5 -rotate-90" aria-hidden />
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <Zap className="h-4 w-4 text-primary" />
-          Follow-up automation
-        </CardTitle>
-        <p className="text-xs text-muted-foreground">
-          Delayed WhatsApp/email reminders and assignee alerts. Processed every minute via
-          notification queue + fail-safe scheduler.
-        </p>
+        <button
+          type="button"
+          className="flex w-full items-start justify-between gap-3 text-left"
+          aria-expanded
+          onClick={() => setOpen(false)}
+        >
+          <div className="min-w-0">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Zap className="h-4 w-4 shrink-0 text-primary" />
+              Outreach automation
+            </CardTitle>
+            <p className="mt-1 text-xs text-muted-foreground">
+              New leads get immediate WhatsApp and email welcome (when those details exist).
+              Other rules use the notification queue + fail-safe scheduler.
+            </p>
+          </div>
+          <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+        </button>
       </CardHeader>
       <CardContent>
         {isLoading && <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />}
-        <ul className="space-y-2">
+        <ul className={cn('space-y-2', isLoading && 'opacity-60')}>
           {rules?.map((r) => (
             <li
               key={r.id}
@@ -85,7 +120,7 @@ export function FollowUpAutomationPanel() {
                   size="sm"
                   variant="outline"
                   disabled={busy === r.id}
-                  onClick={() => toggle(r)}
+                  onClick={() => void toggle(r)}
                 >
                   {busy === r.id ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Toggle'}
                 </Button>

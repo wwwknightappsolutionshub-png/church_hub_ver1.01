@@ -1,19 +1,73 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useRef, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { CheckCircle2, Loader2, Nfc, QrCode } from 'lucide-react';
+import { CheckCircle2, Loader2, Nfc, QrCode, X } from 'lucide-react';
 import { toast } from 'sonner';
 import axios from 'axios';
 import { BrandMark } from '@/components/brand/BrandMark';
+import { SpeakableField } from '@/components/outreach/SpeakableField';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  emailFormatError,
+  filterPhoneTyping,
+  parseOptionalFlexiblePhone,
+  phoneFormatError,
+  PublicOutreachRegisterSchema,
+  sanitizeEmail,
+} from '@/lib/contact-validation';
+import {
+  CONTACT_IDENTITY_EXISTS_MESSAGE,
+  checkOutreachPublicContact,
+} from '@/lib/contact-identity';
+import { cn } from '@/lib/utils';
+
+function publicApiBaseUrl() {
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    // Always hit the same host Nginx proxies to the API (works for church-hub + custom aliases).
+    return `${window.location.origin}/api/v1`;
+  }
+  return `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'}/api/v1`;
+}
 
 const publicApi = axios.create({
-  baseURL: `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'}/api/v1`,
   headers: { 'Content-Type': 'application/json' },
+  timeout: 45_000,
 });
+
+function apiErrorToastMessage(err: unknown): string {
+  if (!axios.isAxiosError(err)) return 'Registration failed — please try again';
+  const data = err.response?.data as { message?: string | string[]; code?: string } | undefined;
+  const raw = data?.message;
+  if (typeof raw === 'string' && raw.trim()) {
+    if (/^internal server error$/i.test(raw.trim())) {
+      return 'Could not save your details. Check phone/email and try again.';
+    }
+    return raw.replace(/^phone:\s*/i, '').replace(/^email:\s*/i, '');
+  }
+  if (Array.isArray(raw) && raw.length) return raw.join(', ');
+  if (err.response?.status === 400) {
+    return 'Please enter a valid UK phone number and email address.';
+  }
+  return 'Registration failed — please try again';
+}
+
+function isContactIdentityConflict(err: unknown): boolean {
+  if (!axios.isAxiosError(err) || err.response?.status !== 409) return false;
+  const data = err.response.data as
+    | { error?: string; message?: string | { message?: string } }
+    | undefined;
+  if (!data) return false;
+  if (data.error === 'ContactIdentityExists') return true;
+  const msg =
+    typeof data.message === 'string'
+      ? data.message
+      : typeof data.message === 'object' && data.message?.message
+        ? data.message.message
+        : '';
+  return msg.includes(CONTACT_IDENTITY_EXISTS_MESSAGE);
+}
 
 interface RegisterInfo {
   code: string;
@@ -29,12 +83,22 @@ function CaptureForm() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{
+    phone?: string;
+    email?: string;
+    gdprConsent?: string;
+  }>({});
+  const [contactExistsOpen, setContactExistsOpen] = useState(false);
+  const [checkingContact, setCheckingContact] = useState(false);
+  const emailInputRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState({
     firstName: '',
     lastName: '',
     phone: '',
     email: '',
+    referredBy: '',
     notes: '',
+    gdprConsent: false,
   });
 
   useEffect(() => {
@@ -43,31 +107,131 @@ function CaptureForm() {
       return;
     }
     publicApi
-      .get<RegisterInfo>(`/outreach/register/${code}`)
+      .get<RegisterInfo>(`${publicApiBaseUrl()}/outreach/register/${code}`)
       .then(({ data }) => setInfo(data))
       .catch(() => toast.error('Invalid or expired outreach link'))
       .finally(() => setLoading(false));
   }, [code]);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const validateFields = () => {
+    const phoneErr = phoneFormatError(form.phone);
+    const emailErr = emailFormatError(form.email);
+    setFieldErrors({
+      phone: phoneErr ?? undefined,
+      email: emailErr ?? undefined,
+    });
+    if (!form.phone.trim() && !form.email.trim()) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        phone: prev.phone ?? 'Enter a UK phone number or an email',
+      }));
+      return false;
+    }
+    if (!form.gdprConsent) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        gdprConsent: 'GDPR consent is required to save this contact',
+      }));
+      return false;
+    }
+    return !phoneErr && !emailErr;
+  };
+
+  const checkContactAgainstDb = async (): Promise<boolean> => {
+    if (!code) return false;
+    const email = sanitizeEmail(form.email);
+    const phone = parseOptionalFlexiblePhone(form.phone);
+    if (!email && !phone) return false;
+    if (email && emailFormatError(email)) return false;
+    setCheckingContact(true);
+    try {
+      const result = await checkOutreachPublicContact(code, {
+        email: email || undefined,
+        phone: phone || undefined,
+      });
+      return !result.available;
+    } catch {
+      return false;
+    } finally {
+      setCheckingContact(false);
+    }
+  };
+
+  const runContactBlurCheck = async () => {
+    const exists = await checkContactAgainstDb();
+    if (exists) setContactExistsOpen(true);
+  };
+
+  const performSubmit = async () => {
     if (!code || !form.firstName.trim()) return;
+
+    const parsed = PublicOutreachRegisterSchema.safeParse({
+      firstName: form.firstName.trim(),
+      lastName: form.lastName.trim() || undefined,
+      phone: form.phone.trim() || undefined,
+      email: form.email.trim() || undefined,
+      referredBy: form.referredBy.trim() || undefined,
+      notes: form.notes.trim() || undefined,
+      gdprConsent: form.gdprConsent,
+    });
+    if (!parsed.success) {
+      const first = parsed.error.issues[0];
+      const msg = first?.message ?? 'Please check your details';
+      if (first?.path[0] === 'phone') setFieldErrors((prev) => ({ ...prev, phone: msg }));
+      if (first?.path[0] === 'email') setFieldErrors((prev) => ({ ...prev, email: msg }));
+      toast.error(msg);
+      return;
+    }
+
     setSubmitting(true);
     try {
-      await publicApi.post(`/outreach/register/${code}`, {
-        firstName: form.firstName.trim(),
-        lastName: form.lastName.trim() || undefined,
-        phone: form.phone || undefined,
-        email: form.email || undefined,
-        notes: form.notes || undefined,
-      });
+      await publicApi.post(`${publicApiBaseUrl()}/outreach/register/${code}`, parsed.data);
       setDone(true);
-      toast.success('You are registered — welcome message on its way!');
-    } catch {
-      toast.error('Registration failed — please try again');
+    } catch (err) {
+      if (isContactIdentityConflict(err)) {
+        setContactExistsOpen(true);
+        return;
+      }
+
+      const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+      const data = axios.isAxiosError(err) ? err.response?.data : undefined;
+      const looksSaved =
+        (status === 409 && !isContactIdentityConflict(err)) ||
+        (data &&
+          typeof data === 'object' &&
+          ('id' in data || 'firstName' in data || 'outreachContactId' in data));
+
+      if (looksSaved) {
+        setDone(true);
+        return;
+      }
+
+      toast.error(apiErrorToastMessage(err));
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!code || !form.firstName.trim()) return;
+    if (!validateFields()) {
+      toast.error('Please fix the highlighted fields');
+      return;
+    }
+
+    const exists = await checkContactAgainstDb();
+    if (exists) {
+      setContactExistsOpen(true);
+      return;
+    }
+
+    await performSubmit();
+  };
+
+  const closeContactExistsModal = () => {
+    setContactExistsOpen(false);
+    requestAnimationFrame(() => emailInputRef.current?.focus());
   };
 
   if (loading) {
@@ -91,16 +255,7 @@ function CaptureForm() {
   }
 
   if (done) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
-        <CheckCircle2 className="h-14 w-14 text-emerald-600" />
-        <h1 className="font-heading text-2xl font-bold">Thank you, {form.firstName}!</h1>
-        <p className="max-w-md text-muted-foreground">
-          {info.church.name} has received your details. You should receive a welcome message shortly.
-          We look forward to seeing you!
-        </p>
-      </div>
-    );
+    return <ThankYouSuccess firstName={form.firstName} churchName={info.church.name} />;
   }
 
   return (
@@ -117,51 +272,251 @@ function CaptureForm() {
             </div>
             <CardTitle className="font-heading">Connect with {info.church.name}</CardTitle>
             <CardDescription>
-              Self-registration via outreach team
+              Self-registration via church outreach
               {info.evangelistName ? ` · ${info.evangelistName}` : ''}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={submit} className="space-y-3">
-              <Input
+            <form onSubmit={(e) => void submit(e)} className="space-y-3" noValidate>
+              <SpeakableField
                 placeholder="First name *"
                 value={form.firstName}
-                onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+                onChange={(firstName) => setForm((f) => ({ ...f, firstName }))}
                 required
+                autoComplete="given-name"
+                mode="replace"
               />
-              <Input
+              <SpeakableField
                 placeholder="Last name"
                 value={form.lastName}
-                onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+                onChange={(lastName) => setForm((f) => ({ ...f, lastName }))}
+                autoComplete="family-name"
+                mode="replace"
               />
-              <Input
-                placeholder="Phone"
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              <div>
+                <SpeakableField
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  placeholder="UK phone (e.g. 07123 456789)"
+                  value={form.phone}
+                  aria-invalid={!!fieldErrors.phone}
+                  controlClassName={cn(fieldErrors.phone && 'border-destructive')}
+                  transformTranscript={(t) => filterPhoneTyping(t.replace(/[^\d+]/g, ''))}
+                  onChange={(phone) => {
+                    const next = filterPhoneTyping(phone);
+                    setForm((f) => ({ ...f, phone: next }));
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      phone: phoneFormatError(next) ?? undefined,
+                    }));
+                  }}
+                  onBlur={() => {
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      phone: phoneFormatError(form.phone) ?? undefined,
+                    }));
+                    void runContactBlurCheck();
+                  }}
+                  mode="replace"
+                />
+                {fieldErrors.phone ? (
+                  <p className="mt-1 text-xs text-destructive">{fieldErrors.phone}</p>
+                ) : (
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    UK numbers only — digits, no letters
+                  </p>
+                )}
+              </div>
+              <div>
+                <SpeakableField
+                  ref={emailInputRef}
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  placeholder="Email"
+                  value={form.email}
+                  aria-invalid={!!fieldErrors.email}
+                  controlClassName={cn(fieldErrors.email && 'border-destructive')}
+                  transformTranscript={(t) =>
+                    t
+                      .toLowerCase()
+                      .replace(/\s+at\s+/gi, '@')
+                      .replace(/\s+dot\s+/gi, '.')
+                      .replace(/\s+/g, '')
+                  }
+                  onChange={(email) => {
+                    setForm((f) => ({ ...f, email }));
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      email: emailFormatError(email) ?? undefined,
+                    }));
+                  }}
+                  onBlur={() => void runContactBlurCheck()}
+                  mode="replace"
+                />
+                {fieldErrors.email ? (
+                  <p className="mt-1 text-xs text-destructive">{fieldErrors.email}</p>
+                ) : checkingContact ? (
+                  <p className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Checking contact details…
+                  </p>
+                ) : null}
+              </div>
+              <SpeakableField
+                placeholder="Minister's Name"
+                value={form.referredBy}
+                onChange={(referredBy) => setForm((f) => ({ ...f, referredBy }))}
+                autoComplete="off"
+                mode="replace"
               />
-              <Input
-                type="email"
-                placeholder="Email"
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-              />
-              <textarea
-                className="flex min-h-[72px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                placeholder="Anything you would like us to know? (optional)"
+              <SpeakableField
+                as="textarea"
                 value={form.notes}
-                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                onChange={(notes) => setForm((f) => ({ ...f, notes }))}
+                placeholder="Anything you would like us to know? (optional)"
+                mode="append"
               />
-              <p className="text-[10px] text-muted-foreground">
-                By submitting, you agree to be contacted by {info.church.name}. A welcome message
-                will be sent automatically.
-              </p>
-              <Button type="submit" className="w-full shadow-brand" disabled={submitting}>
-                {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Register with us'}
+              <label className="flex items-start gap-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 rounded"
+                  checked={form.gdprConsent}
+                  aria-invalid={!!fieldErrors.gdprConsent}
+                  onChange={(e) => {
+                    const gdprConsent = e.target.checked;
+                    setForm((f) => ({ ...f, gdprConsent }));
+                    setFieldErrors((prev) => ({ ...prev, gdprConsent: undefined }));
+                  }}
+                />
+                <span>
+                  I agree to be contacted by {info.church.name} and for my details to be stored for
+                  follow-up, in line with the{' '}
+                  <a href="/legal/privacy-policy" className="font-medium text-primary hover:underline">
+                    Privacy Policy
+                  </a>
+                  . A welcome message will be sent automatically.
+                </span>
+              </label>
+              {fieldErrors.gdprConsent ? (
+                <p className="text-xs text-destructive" role="alert">
+                  {fieldErrors.gdprConsent}
+                </p>
+              ) : null}
+              <Button
+                type="submit"
+                className="w-full shadow-brand"
+                disabled={submitting || checkingContact}
+              >
+                {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Submit'}
               </Button>
             </form>
           </CardContent>
         </Card>
       </div>
+
+      {contactExistsOpen ? (
+        <div
+          className="fixed inset-0 z-[120] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="contact-exists-title"
+          onClick={closeContactExistsModal}
+        >
+          <div
+            className="w-full rounded-t-2xl border border-border bg-card p-5 shadow-xl sm:max-w-md sm:rounded-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <h2 id="contact-exists-title" className="font-heading text-lg font-bold text-foreground">
+                {CONTACT_IDENTITY_EXISTS_MESSAGE}
+              </h2>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 shrink-0"
+                onClick={closeContactExistsModal}
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Use a different email or phone number, or sign in if you already have an account.
+            </p>
+            <div className="mt-5">
+              <Button type="button" className="w-full" onClick={closeContactExistsModal}>
+                OK
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const AUTO_CLOSE_SECONDS = 5;
+
+function tryClosePage() {
+  try {
+    window.close();
+  } catch {
+    // ignored
+  }
+  setTimeout(() => {
+    if (!document.hidden) {
+      if (window.history.length > 1) {
+        window.history.back();
+      } else {
+        window.location.replace('about:blank');
+      }
+    }
+  }, 150);
+}
+
+function ThankYouSuccess({
+  firstName,
+  churchName,
+}: {
+  firstName: string;
+  churchName: string;
+}) {
+  const [secondsLeft, setSecondsLeft] = useState(AUTO_CLOSE_SECONDS);
+
+  useEffect(() => {
+    const tick = setInterval(() => {
+      setSecondsLeft((s) => Math.max(0, s - 1));
+    }, 1000);
+
+    const closeTimer = setTimeout(() => {
+      tryClosePage();
+    }, AUTO_CLOSE_SECONDS * 1000);
+
+    return () => {
+      clearInterval(tick);
+      clearTimeout(closeTimer);
+    };
+  }, []);
+
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
+      <CheckCircle2 className="h-14 w-14 text-emerald-600" />
+      <h1 className="font-heading text-2xl font-bold">Thank you, {firstName}!</h1>
+      <p className="max-w-md text-muted-foreground">
+        {churchName} has received your details. You should receive a welcome message shortly. We look
+        forward to seeing you!
+      </p>
+      <p className="text-sm text-muted-foreground">
+        {secondsLeft > 0
+          ? `This page will close in ${secondsLeft} second${secondsLeft === 1 ? '' : 's'}…`
+          : 'Closing…'}
+      </p>
+      <Button type="button" variant="outline" onClick={tryClosePage}>
+        Done
+      </Button>
     </div>
   );
 }

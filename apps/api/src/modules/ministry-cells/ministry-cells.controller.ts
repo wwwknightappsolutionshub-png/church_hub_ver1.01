@@ -4,26 +4,77 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import {
   CellFormKind,
   CellIncidentSeverity,
   CellIncidentStatus,
   CellPrayerStatus,
 } from '@prisma/client';
+import {
+  CreateCellBranchSchema,
+  CreateCellProvinceSchema,
+  MapBranchProvinceSchema,
+  UpdateCellBranchSchema,
+  UpdateCellProvinceSchema,
+  type CreateCellBranchInput,
+  type CreateCellProvinceInput,
+  type MapBranchProvinceInput,
+  type UpdateCellBranchInput,
+  type UpdateCellProvinceInput,
+} from '@church-hub/shared-types';
+import { ZodBody } from '../../common/decorators/zod-body.decorator';
 import { MinistryCellsService } from './ministry-cells.service';
+import { WsfConnectService } from './wsf-connect.service';
 import { ChurchId, CurrentUser, AuthUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/decorators';
+import { AssignCellDeputyDto } from './dto/cell-deputy.dto';
+import { SubmitCellIncidentDto } from './dto/wsf-dashboard.dto';
+import { AssignWsfContactDto, OpenWsfThreadDto, SendWsfInviteDto, SendWsfMessageDto } from './dto/wsf-connect.dto';
+import {
+  EmailAnalyticsReportSchema,
+  type EmailAnalyticsReportInput,
+} from './dto/email-analytics-report.dto';
+import {
+  RecordCellAttendanceSchema,
+  UpdateCellAttendanceSchema,
+  type RecordCellAttendanceInput,
+  type UpdateCellAttendanceInput,
+} from './dto/cell-attendance.dto';
+import {
+  UpsertCellRollCallSchema,
+  type UpsertCellRollCallInput,
+} from './dto/cell-roll-call.dto';
+import {
+  AssignCellMinisterSchema,
+  PokeCellMemberSchema,
+  type AssignCellMinisterInput,
+  type PokeCellMemberInput,
+} from './dto/assign-cell-minister.dto';
+import {
+  DeputyRemovalRequestSchema,
+  type DeputyRemovalRequestInput,
+} from './dto/deputy-removal-request.dto';
 
 @ApiTags('ministry-cells')
 @ApiBearerAuth()
 @Controller('ministry-cells')
 export class MinistryCellsController {
-  constructor(private readonly service: MinistryCellsService) {}
+  constructor(
+    private readonly service: MinistryCellsService,
+    private readonly wsfConnect: WsfConnectService,
+  ) {}
 
   @Get('context')
   @ApiOperation({ summary: 'Current user Ministry/Cells role and permissions' })
@@ -31,17 +82,157 @@ export class MinistryCellsController {
     return this.service.getContext(user, churchId);
   }
 
+  @Get('wsf/dashboard')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  wsfDashboard(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.service.getWsfDashboard(user, churchId);
+  }
+
+  @Get('wsf/member-search')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  wsfMemberSearch(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Query('q') q = '',
+  ) {
+    return this.service.searchWsfMembers(user, churchId, q.slice(0, 80));
+  }
+
+  @Post('wsf/teaching')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 5 * 1024 * 1024 },
+    }),
+  )
+  uploadWsfTeaching(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.service.uploadCellTeaching(user, churchId, file);
+  }
+
+  @Get('wsf/connect/reply-access')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  wsfReplyAccess(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.wsfConnect.replyAccess(user, churchId);
+  }
+
+  @Get('wsf/connect/unread-count')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  wsfUnreadCount(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.wsfConnect.unreadCount(user, churchId);
+  }
+
+  @Get('wsf/connect/recipients')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  wsfRecipients(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.wsfConnect.recipients(user, churchId);
+  }
+
+  @Get('wsf/connect/threads')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  wsfThreads(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.wsfConnect.threads(user, churchId);
+  }
+
+  @Post('wsf/connect/threads')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  wsfOpenThread(@ChurchId() churchId: string, @CurrentUser() user: AuthUser, @Body() body: OpenWsfThreadDto) {
+    return this.wsfConnect.openThread(user, churchId, body.recipientUserId);
+  }
+
+  @Get('wsf/connect/threads/:id/messages')
+  wsfMessages(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.wsfConnect.messages(user, churchId, id);
+  }
+
+  @Post('wsf/connect/threads/:id/messages')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  wsfSend(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SendWsfMessageDto,
+  ) {
+    return this.wsfConnect.sendMessage(user, churchId, id, body.body);
+  }
+
+  @Get('wsf/calendar')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  wsfCalendar(@ChurchId() churchId: string, @CurrentUser() user: AuthUser, @Query('month') month = '') {
+    return this.wsfConnect.calendar(user, churchId, month);
+  }
+
+  @Get('wsf/invite')
+  wsfInvite(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.wsfConnect.invite(user, churchId);
+  }
+
+  @Post('wsf/invite')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  wsfSendInvite(@ChurchId() churchId: string, @CurrentUser() user: AuthUser, @Body() body: SendWsfInviteDto) {
+    return this.wsfConnect.sendInvite(user, churchId, body);
+  }
+
+  @Post('branches/:id/connect-contacts')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  assignWsfContact(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: AssignWsfContactDto,
+  ) {
+    return this.wsfConnect.assignContact(user, churchId, id, body.userId);
+  }
+
   @Get('branches')
   listBranches(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
     return this.service.listBranches(user, churchId);
   }
 
+  @Get('branches/unassigned')
+  @Roles('ADMIN', 'PASTOR', 'PROVINCIAL_LEADER')
+  listUnassignedBranches(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.service.listUnassignedBranches(user, churchId);
+  }
+
+  @Patch('branches/:id/assign-minister')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  assignBranchMinister(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @ZodBody(AssignCellMinisterSchema) body: AssignCellMinisterInput,
+  ) {
+    return this.service.assignBranchMinister(user, churchId, id, body);
+  }
+
+  @Get('ministers')
+  @Roles('ADMIN', 'PASTOR', 'PROVINCIAL_LEADER')
+  @ApiOperation({
+    summary: 'Cell ministers roster (assigned leaders only — no member PII)',
+  })
+  listCellMinisters(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.service.listCellMinisters(user, churchId);
+  }
+
   @Post('branches')
   @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   createBranch(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
-    @Body() body: { name: string; location?: string; leaderUserId?: string },
+    @ZodBody(CreateCellBranchSchema) body: CreateCellBranchInput,
   ) {
     return this.service.createBranch(user, churchId, body);
   }
@@ -61,9 +252,97 @@ export class MinistryCellsController {
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
-    @Body() body: { name?: string; location?: string; leaderUserId?: string | null },
+    @ZodBody(UpdateCellBranchSchema) body: UpdateCellBranchInput,
   ) {
     return this.service.updateBranch(user, churchId, id, body);
+  }
+
+  @Post('branches/:id/map-province')
+  @Roles('ADMIN', 'PASTOR')
+  mapBranchProvince(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @ZodBody(MapBranchProvinceSchema) body: MapBranchProvinceInput,
+  ) {
+    return this.service.mapBranchToProvince(user, churchId, id, body.provinceId);
+  }
+
+  @Get('provinces')
+  listProvinces(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.service.listProvinces(user, churchId);
+  }
+
+  @Post('digests/weekly')
+  @Roles('ADMIN', 'PASTOR')
+  @ApiOperation({
+    summary:
+      'Send full cell/ministry digest (all provinces, one table) to one Admin + one Pastor',
+  })
+  sendFullDigest(
+    @ChurchId() churchId: string,
+    @Body() body?: { asOf?: string },
+  ) {
+    return this.service.sendFullCellDigest(churchId, body?.asOf);
+  }
+
+  @Post('provinces')
+  @Roles('ADMIN', 'PASTOR')
+  createProvince(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @ZodBody(CreateCellProvinceSchema) body: CreateCellProvinceInput,
+  ) {
+    return this.service.createProvince(user, churchId, body);
+  }
+
+  @Patch('provinces/:id')
+  @Roles('ADMIN', 'PASTOR')
+  updateProvince(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @ZodBody(UpdateCellProvinceSchema) body: UpdateCellProvinceInput,
+  ) {
+    return this.service.updateProvince(user, churchId, id, body);
+  }
+
+  @Delete('provinces/:id')
+  @Roles('ADMIN', 'PASTOR')
+  deleteProvince(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.service.deleteProvince(user, churchId, id);
+  }
+
+  @Get('provincial-leader-candidates')
+  @Roles('ADMIN', 'PASTOR')
+  provincialLeaderCandidates(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Query('excludeProvinceId') excludeProvinceId?: string,
+  ) {
+    return this.service.listProvincialLeaderCandidates(
+      user,
+      churchId,
+      excludeProvinceId,
+    );
+  }
+
+  @Get('provinces/:id/attendance-report')
+  provinceAttendanceReport(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.service.getProvinceAttendanceReport(user, churchId, id, {
+      from,
+      to,
+    });
   }
 
   @Delete('branches/:id')
@@ -76,6 +355,112 @@ export class MinistryCellsController {
     return this.service.deleteBranch(user, churchId, id);
   }
 
+  @Get('branches/:id/deputies')
+  @ApiOperation({ summary: 'List Assistant/Secretary deputies for a cell branch' })
+  listBranchDeputies(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.service.listBranchDeputies(user, churchId, id);
+  }
+
+  @Get('branches/:id/deputy-candidates')
+  @ApiOperation({
+    summary: 'List users eligible to be Assistant/Secretary on this branch (assigners only)',
+  })
+  listBranchDeputyCandidates(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.service.listDeputyCandidates(user, churchId, { branchId: id });
+  }
+
+  @Post('branches/:id/deputies')
+  @ApiOperation({
+    summary: 'Assign Assistant or Secretary (primary cell leader or church staff)',
+  })
+  assignBranchDeputy(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: AssignCellDeputyDto,
+  ) {
+    return this.service.assignBranchDeputy(user, churchId, id, body);
+  }
+
+  @Post('branches/:id/deputies/:deputyId/removal-request')
+  @ApiOperation({
+    summary: 'Primary cell minister requests admin/pastor remove a branch deputy',
+  })
+  requestBranchDeputyRemoval(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('deputyId') deputyId: string,
+    @ZodBody(DeputyRemovalRequestSchema) body: DeputyRemovalRequestInput,
+  ) {
+    return this.service.requestBranchDeputyRemoval(user, churchId, id, deputyId, body);
+  }
+
+  @Delete('branches/:id/deputies/:deputyId')
+  @ApiOperation({ summary: 'Remove a cell branch Assistant or Secretary' })
+  removeBranchDeputy(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('deputyId') deputyId: string,
+  ) {
+    return this.service.removeBranchDeputy(user, churchId, id, deputyId);
+  }
+
+  @Get('provinces/:id/deputies')
+  @ApiOperation({ summary: 'List Assistant/Secretary deputies for a province' })
+  listProvinceDeputies(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.service.listProvinceDeputies(user, churchId, id);
+  }
+
+  @Get('provinces/:id/deputy-candidates')
+  @ApiOperation({
+    summary: 'List users eligible to be Assistant/Secretary on this province (assigners only)',
+  })
+  listProvinceDeputyCandidates(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.service.listDeputyCandidates(user, churchId, { provinceId: id });
+  }
+
+  @Post('provinces/:id/deputies')
+  @ApiOperation({
+    summary: 'Assign province Assistant or Secretary (primary provincial leader or church staff)',
+  })
+  assignProvinceDeputy(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: AssignCellDeputyDto,
+  ) {
+    return this.service.assignProvinceDeputy(user, churchId, id, body);
+  }
+
+  @Delete('provinces/:id/deputies/:deputyId')
+  @ApiOperation({ summary: 'Remove a province Assistant or Secretary' })
+  removeProvinceDeputy(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('deputyId') deputyId: string,
+  ) {
+    return this.service.removeProvinceDeputy(user, churchId, id, deputyId);
+  }
+
   @Post('branches/:id/members')
   addMember(
     @ChurchId() churchId: string,
@@ -84,6 +469,21 @@ export class MinistryCellsController {
     @Body() body: { memberId: string },
   ) {
     return this.service.addMember(user, churchId, id, body.memberId);
+  }
+
+  @Post('branches/:id/members/create')
+  createMemberAndAdd(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.service.createMemberAndAdd(user, churchId, id, body);
+  }
+
+  @Get('registry-catalog')
+  registryCatalog(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.service.getRegistryCatalog(user, churchId);
   }
 
   @Delete('branches/:branchId/members/:memberId')
@@ -182,14 +582,7 @@ export class MinistryCellsController {
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
-    @Body()
-    body: {
-      weekStart: string;
-      presentCount: number;
-      absentCount?: number;
-      notes?: string;
-      meetingId?: string;
-    },
+    @ZodBody(RecordCellAttendanceSchema) body: RecordCellAttendanceInput,
   ) {
     return this.service.recordAttendance(user, churchId, id, body);
   }
@@ -201,6 +594,99 @@ export class MinistryCellsController {
     @Param('id') id: string,
   ) {
     return this.service.listAttendance(user, churchId, id);
+  }
+
+  @Patch('branches/:id/attendance/:attendanceId')
+  updateAttendance(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('attendanceId') attendanceId: string,
+    @ZodBody(UpdateCellAttendanceSchema) body: UpdateCellAttendanceInput,
+  ) {
+    return this.service.updateAttendance(user, churchId, id, attendanceId, body);
+  }
+
+  @Get('branches/:id/roll-call/sessions')
+  listRollCallSessions(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.service.listRollCallSessions(user, churchId, id, from, to);
+  }
+
+  @Get('branches/:id/roll-call/sessions/:sessionId')
+  getRollCallSession(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('sessionId') sessionId: string,
+  ) {
+    return this.service.getRollCallSession(user, churchId, id, sessionId);
+  }
+
+  @Put('branches/:id/roll-call/sessions')
+  upsertRollCallSession(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @ZodBody(UpsertCellRollCallSchema) body: UpsertCellRollCallInput,
+  ) {
+    return this.service.upsertRollCallSession(user, churchId, id, body);
+  }
+
+  @Get('branches/:id/reminders')
+  listBranchReminders(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.service.listBranchReminders(user, churchId, id);
+  }
+
+  @Post('branches/:id/reminders/poke')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  pokeCellMember(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @ZodBody(PokeCellMemberSchema) body: PokeCellMemberInput,
+  ) {
+    return this.service.pokeCellMember(user, churchId, id, body);
+  }
+
+  @Get('branches/:id/roll-call/member-stats')
+  rollCallMemberStats(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('sessions') sessions?: string,
+  ) {
+    const limit = sessions ? Number.parseInt(sessions, 10) : 12;
+    return this.service.rollCallMemberStats(user, churchId, id, Number.isFinite(limit) ? limit : 12);
+  }
+
+  @Get('branches/:id/analytics')
+  branchAnalytics(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.service.getBranchAnalytics(user, churchId, id);
+  }
+
+  @Post('branches/:id/incidents')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  submitIncident(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: SubmitCellIncidentDto,
+  ) {
+    return this.service.submitIncident(user, churchId, id, body);
   }
 
   @Get('branches/:id/incidents')
@@ -315,6 +801,27 @@ export class MinistryCellsController {
     return this.service.createReminder(user, churchId, body);
   }
 
+  @Get('cell-minister-candidates')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({
+    summary:
+      'Search congregants eligible as cell minister (excludes assigned ministers, assistants, secretaries)',
+  })
+  listCellMinisterCandidates(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Query('search') search?: string,
+    @Query('excludeBranchId', new ParseUUIDPipe({ optional: true })) excludeBranchId?: string,
+    @Query('includeUserId', new ParseUUIDPipe({ optional: true })) includeUserId?: string,
+  ) {
+    return this.service.listCellMinisterCandidates(user, churchId, {
+      search,
+      excludeBranchId,
+      includeUserId,
+    });
+  }
+
   @Get('leader-candidates')
   @Roles('ADMIN', 'PASTOR')
   listLeaderCandidates(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
@@ -326,12 +833,13 @@ export class MinistryCellsController {
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
     @Query('branchId') branchId?: string,
+    @Query('search') search?: string,
   ) {
-    return this.service.listAvailableMembers(user, churchId, branchId);
+    return this.service.listAvailableMembers(user, churchId, branchId, search);
   }
 
   @Get('analytics')
-  @Roles('ADMIN', 'PASTOR')
+  @Roles('ADMIN', 'PASTOR', 'PROVINCIAL_LEADER')
   analytics(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
@@ -347,6 +855,25 @@ export class MinistryCellsController {
       location,
       from,
       to,
+    });
+  }
+
+  @Post('analytics/email-report')
+  @Roles('ADMIN', 'PASTOR', 'PROVINCIAL_LEADER')
+  @ApiOperation({
+    summary:
+      'Email a filtered Ministry/Cells analytics report to Admin/Pastor (and the requester)',
+  })
+  emailAnalyticsReport(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @ZodBody(EmailAnalyticsReportSchema) body: EmailAnalyticsReportInput,
+  ) {
+    return this.service.emailAnalyticsReport(user, churchId, {
+      from: body.from,
+      to: body.to,
+      branchId: body.branchId,
+      location: body.location,
     });
   }
 }

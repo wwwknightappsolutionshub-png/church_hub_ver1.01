@@ -4,7 +4,6 @@ import Link from 'next/link';
 import {
   BarChart3,
   Building2,
-  ChevronLeft,
   Loader2,
   RefreshCw,
   Sparkles,
@@ -16,7 +15,8 @@ import { useEffect } from 'react';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { apiErrorMessage } from '@/lib/api-errors';
-import { DashboardModuleShell } from '@/components/layout/DashboardModuleShell';
+import { MODULE_DESCRIPTIONS } from '@/lib/module-descriptions';
+import { PlatformConsoleShell } from '@/components/platform/PlatformConsoleShell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -96,17 +96,18 @@ function StatCard({
 
 export default function PlatformAnalyticsPage() {
   const router = useRouter();
-  const { isPlatformAdmin, isLoading: accessLoading } = useModuleAccess();
+  const { isPlatformOperator, hasPlatformPermission, isLoading: accessLoading } = useModuleAccess();
+  const canAccess = isPlatformOperator && hasPlatformPermission('platform.analytics:read');
 
   const { data, isLoading, isError, error, refetch, isFetching } = useApiQuery<AnalyticsDashboard>(
     ['platform-analytics-dashboard'],
     '/platform/analytics/dashboard',
-    { enabled: isPlatformAdmin, staleTime: 60_000, retry: 1 },
+    { enabled: canAccess, staleTime: 60_000, retry: 1 },
   );
 
   useEffect(() => {
-    if (!accessLoading && !isPlatformAdmin) router.replace('/dashboard/platform');
-  }, [accessLoading, isPlatformAdmin, router]);
+    if (!accessLoading && !canAccess) router.replace('/dashboard/platform');
+  }, [accessLoading, canAccess, router]);
 
   if (accessLoading) {
     return (
@@ -116,26 +117,14 @@ export default function PlatformAnalyticsPage() {
     );
   }
 
-  if (!isPlatformAdmin) return null;
+  if (!canAccess) return null;
 
   const maxRevenue = Math.max(...(data?.revenueByMonth.map((m) => m.revenuePence) ?? [1]), 1);
 
   return (
-    <DashboardModuleShell
+    <PlatformConsoleShell
       title="Business analytics"
-      description="SaaS performance — tenants, premium add-on revenue, Spirify adoption, and marketing drips."
-      actions={
-        <Button
-          variant="outline"
-          size="sm"
-          className="border-foreground/30 bg-background font-semibold shadow-sm"
-          asChild
-        >
-          <Link href="/dashboard/platform">
-            <ChevronLeft className="mr-1 h-4 w-4" /> Platform
-          </Link>
-        </Button>
-      }
+      description={MODULE_DESCRIPTIONS.platformAnalytics}
     >
       {isLoading && !data ? (
         <div className="flex min-h-[30vh] items-center justify-center">
@@ -335,6 +324,6 @@ export default function PlatformAnalyticsPage() {
           </p>
         </div>
       )}
-    </DashboardModuleShell>
+    </PlatformConsoleShell>
   );
 }

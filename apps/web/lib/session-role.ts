@@ -4,9 +4,28 @@ export type SessionRoleBucket = 'platform' | 'church_admin' | 'pastor' | 'member
 const ROLE_KEY = 'churchHub.sessionRole';
 const SAAS_LANDING_KEY = 'churchHub.saasLanding';
 
-export function isPlatformRole(roles: string[] | undefined, isPlatformAdmin?: boolean): boolean {
+/** True SaaS owner (PLATFORM_ADMIN only). */
+export function isPlatformAdminRole(
+  roles: string[] | undefined,
+  isPlatformAdmin?: boolean,
+): boolean {
   if (isPlatformAdmin) return true;
   return (roles ?? []).includes('PLATFORM_ADMIN');
+}
+
+/** Any platform-scoped operator (owner or custom support role). */
+export function isPlatformRole(
+  roles: string[] | undefined,
+  flags?: boolean | { isPlatformAdmin?: boolean; isPlatformOperator?: boolean },
+): boolean {
+  if (typeof flags === 'boolean') {
+    if (flags) return true;
+  } else if (flags?.isPlatformOperator || flags?.isPlatformAdmin) {
+    return true;
+  }
+  if ((roles ?? []).includes('PLATFORM_ADMIN')) return true;
+  // Custom platform roles use names other than PLATFORM_ADMIN; operator flag from /auth/me is authoritative.
+  return false;
 }
 
 export function isChurchAdminRole(roles: string[] | undefined): boolean {
@@ -14,6 +33,11 @@ export function isChurchAdminRole(roles: string[] | undefined): boolean {
 }
 
 export function isPastorRole(roles: string[] | undefined): boolean {
+  return (roles ?? []).some((r) => r === 'PASTOR' || r === 'ASSISTANT_PASTOR');
+}
+
+/** Lead church pastor only (assistant pastors are deletable by admin). */
+export function isLeadPastorRole(roles: string[] | undefined): boolean {
   return (roles ?? []).includes('PASTOR');
 }
 
@@ -22,13 +46,28 @@ export function isChurchLeadershipRole(roles: string[] | undefined): boolean {
   return isChurchAdminRole(roles) || isPastorRole(roles);
 }
 
+export function isLeaderRole(roles: string[] | undefined): boolean {
+  return (roles ?? []).includes('LEADER');
+}
+
+/** Church Pastor only — bulk unmasked PII directory export. */
+export function canExportOutreachDirectory(roles: string[] | undefined): boolean {
+  return isPastorRole(roles);
+}
+
+/** Admin / Pastor / Unit Leader may archive immediately. */
+export function canArchiveFollowUp(roles: string[] | undefined): boolean {
+  return isChurchLeadershipRole(roles) || isLeaderRole(roles);
+}
+
 export function resolveSessionRoleBucket(input: {
   userRoles?: string[];
   isPlatformAdmin?: boolean;
+  isPlatformOperator?: boolean;
   isChurchStaff?: boolean;
 }): SessionRoleBucket {
   const roles = input.userRoles ?? [];
-  if (isPlatformRole(roles, input.isPlatformAdmin)) return 'platform';
+  if (isPlatformRole(roles, input)) return 'platform';
   if (isChurchAdminRole(roles)) return 'church_admin';
   if (isPastorRole(roles)) return 'pastor';
   if (input.isChurchStaff) return 'pastor';
@@ -65,7 +104,65 @@ export function consumeSaasMarketingLanding(): boolean {
   return v;
 }
 
-export function postLoginPath(bucket: SessionRoleBucket): string {
+/** Home for unit admins / deputies (Assistant, Secretary). */
+export function unitAdminHomePath(
+  unitAdminUnitIds: string[] | undefined | null,
+  unitDeputyUnitIds?: string[] | undefined | null,
+): string {
+  const adminIds = [...new Set((unitAdminUnitIds ?? []).filter(Boolean))];
+  if (adminIds.length >= 1) return `/dashboard/service-units/${adminIds[0]}`;
+  const deputyIds = [...new Set((unitDeputyUnitIds ?? []).filter(Boolean))];
+  if (deputyIds.length === 1) return `/dashboard/service-units/${deputyIds[0]}`;
+  return '/dashboard/service-units';
+}
+
+/** Home for ordinary members — Establishment workers land on their pipeline, not Lounge. */
+export function memberHomePath(opts?: {
+  unitAdminUnitIds?: string[];
+  unitDeputyUnitIds?: string[];
+  establishmentLeaderUnitIds?: string[];
+  canAccessFollowUp?: boolean;
+  establishmentMode?: string | null;
+  isCellBranchWorkspaceUser?: boolean;
+  workforceLeaderUnitIds?: string[];
+}): string {
+  if ((opts?.establishmentLeaderUnitIds ?? []).length > 0 && opts?.establishmentMode === 'manager') {
+    return '/dashboard/establishment';
+  }
+  if (opts?.isCellBranchWorkspaceUser) {
+    return '/dashboard/cell-minister';
+  }
+  if ((opts?.workforceLeaderUnitIds ?? []).length > 0) {
+    return '/dashboard/workforce/overview';
+  }
+  if (
+    (opts?.unitAdminUnitIds ?? []).length > 0 ||
+    (opts?.unitDeputyUnitIds ?? []).length > 0
+  ) {
+    return unitAdminHomePath(opts?.unitAdminUnitIds, opts?.unitDeputyUnitIds);
+  }
+  const establishmentMode = (opts?.establishmentMode ?? '').trim();
+  if (
+    opts?.canAccessFollowUp ||
+    (establishmentMode && establishmentMode !== 'none')
+  ) {
+    return '/dashboard/establishment';
+  }
+  return '/dashboard/lounge';
+}
+
+export function postLoginPath(
+  bucket: SessionRoleBucket,
+  opts?: {
+    unitAdminUnitIds?: string[];
+    unitDeputyUnitIds?: string[];
+    establishmentLeaderUnitIds?: string[];
+    canAccessFollowUp?: boolean;
+    establishmentMode?: string | null;
+    isCellBranchWorkspaceUser?: boolean;
+    workforceLeaderUnitIds?: string[];
+  },
+): string {
   switch (bucket) {
     case 'platform':
       return '/dashboard/platform';
@@ -73,21 +170,20 @@ export function postLoginPath(bucket: SessionRoleBucket): string {
     case 'pastor':
       return '/dashboard';
     default:
-      return '/dashboard/lounge';
+      return memberHomePath(opts);
   }
 }
 
 export function postLogoutPath(
   bucket: SessionRoleBucket,
-  churchSlug: string | null | undefined,
+  _churchSlug: string | null | undefined,
 ): string {
   switch (bucket) {
     case 'platform':
       return '/';
     case 'church_admin':
     case 'pastor':
-      return churchSlug ? `/login?church=${encodeURIComponent(churchSlug)}` : '/login';
     default:
-      return churchSlug ? `/c/${encodeURIComponent(churchSlug)}` : '/login';
+      return '/login';
   }
 }

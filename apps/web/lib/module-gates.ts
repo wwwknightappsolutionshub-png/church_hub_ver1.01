@@ -1,12 +1,20 @@
-export type ModuleGateType = 'followUp' | 'serviceUnitHub' | 'departmentTools' | 'profile' | 'sermonNote' | 'ministryCells';
+export type ModuleGateType =
+  | 'followUp'
+  | 'serviceUnitHub'
+  | 'departmentTools'
+  | 'profile'
+  | 'sermonNote'
+  | 'ministryCells'
+  | 'chopAttendance';
 
 export const MODULE_GATE_LABELS: Record<ModuleGateType, string> = {
-  followUp: 'Follow-Up',
+  followUp: 'Establishment',
   serviceUnitHub: 'Service Unit Hub',
   departmentTools: 'Departments',
   profile: 'My Profile',
   sermonNote: 'Sermon Note',
   ministryCells: 'Ministry/Cells',
+  chopAttendance: 'Morning Prayer (CHOP)',
 };
 
 export interface ModuleGateAccess {
@@ -16,6 +24,7 @@ export interface ModuleGateAccess {
   canAccessMyProfile: boolean;
   canAccessSermonNote?: boolean;
   canAccessMinistryCells?: boolean;
+  canAccessChopAttendance?: boolean;
   accessLoading: boolean;
 }
 
@@ -34,6 +43,8 @@ export function canAccessGate(gate: ModuleGateType, access: ModuleGateAccess): b
       return access.canAccessSermonNote ?? false;
     case 'ministryCells':
       return access.canAccessMinistryCells ?? false;
+    case 'chopAttendance':
+      return access.canAccessChopAttendance ?? false;
   }
 }
 
@@ -47,7 +58,7 @@ export function gateRequirementHint(
 
   switch (gate) {
     case 'followUp':
-      return `Available to church staff, Follow-up / Harvesters / Prayer / Winning Foundation units, or Evangelist role. Your status: ${status}. Roles: ${roles}.`;
+      return `Available to church staff, Follow-up / Harvesters / Prayer units, WSF cell leaders, or Evangelist role. Your status: ${status}. Roles: ${roles}.`;
     case 'serviceUnitHub':
       return `Available when you are New Member, Active Member, or Discipled—or already assigned to a service unit. Your status: ${status}.`;
     case 'departmentTools':
@@ -58,5 +69,7 @@ export function gateRequirementHint(
       return 'Available to pastors only.';
     case 'ministryCells':
       return 'Available to church admin, pastor, or assigned cell branch leaders.';
+    case 'chopAttendance':
+      return 'Available to active members with Morning Prayer (CHOP) access, or church admin/pastor for review.';
   }
 }

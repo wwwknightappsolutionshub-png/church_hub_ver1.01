@@ -27,6 +27,10 @@ export const ROUTE_TENANT_MODULE: Record<string, ChurchTenantModuleId> = {
   '/dashboard/business': 'kingdomKonnect',
   '/dashboard/spirify': 'spirify',
   '/dashboard/follow-up': 'followUp',
+  '/dashboard/establishment': 'followUp',
+  '/dashboard/establishment/calendar': 'followUp',
+  '/dashboard/establishment/templates': 'followUp',
+  '/dashboard/establishment/team': 'followUp',
   '/dashboard/pastoral-care': 'followUp',
   '/dashboard/service-units': 'serviceUnitHub',
   '/dashboard/departments': 'serviceUnitHub',
@@ -46,6 +50,7 @@ export const ROUTE_TENANT_MODULE: Record<string, ChurchTenantModuleId> = {
   '/dashboard/admin-reports': 'communicationsHub',
   '/dashboard/sermon-notes': 'sermonNote',
   '/dashboard/ministry-cells': 'ministryCells',
+  '/dashboard/ministry-cells/ministers': 'ministryCells',
 };
 
 export function isTenantModuleEnabled(
@@ -61,6 +66,7 @@ export function isNavItemEnabled(
   item: DashboardNavItem,
   modules: ChurchTenantModulesMap | undefined,
 ): boolean {
+  if (item.href === '/dashboard/outreach' || item.href.startsWith('/dashboard/outreach/')) return true;
   const moduleId = ROUTE_TENANT_MODULE[item.href];
   return isTenantModuleEnabled(modules, moduleId);
 }

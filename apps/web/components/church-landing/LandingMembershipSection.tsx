@@ -22,6 +22,17 @@ import { LandingModal } from './LandingModal';
 import { churchSectionClass, landingContainer } from './church-landing-classes';
 import { LandingSectionHeader } from './LandingSectionHeader';
 import { cn } from '@/lib/utils';
+import {
+  emailFormatError,
+  filterPhoneTyping,
+  parseOptionalFlexiblePhone,
+  phoneFormatError,
+  sanitizeEmail,
+} from '@/lib/contact-validation';
+import {
+  CONTACT_IDENTITY_EXISTS_MESSAGE,
+  checkLandingPublicContact,
+} from '@/lib/contact-identity';
 
 type ServiceUnitOption = { id: string; name: string; description?: string | null };
 
@@ -36,6 +47,9 @@ type FormState = {
   bornAgain: '' | 'yes' | 'no';
   baptizedInHolySpirit: '' | 'yes' | 'no';
   serviceUnitIds: string[];
+  acceptedTerms: boolean;
+  acceptedPrivacy: boolean;
+  acceptedMarketing: boolean;
 };
 
 const emptyForm: FormState = {
@@ -49,6 +63,9 @@ const emptyForm: FormState = {
   bornAgain: '',
   baptizedInHolySpirit: '',
   serviceUnitIds: [],
+  acceptedTerms: false,
+  acceptedPrivacy: false,
+  acceptedMarketing: false,
 };
 
 function boolFromChoice(v: '' | 'yes' | 'no'): boolean | undefined {
@@ -75,6 +92,8 @@ export function LandingMembershipSection({
   const [submitted, setSubmitted] = useState(false);
   const [portalCreated, setPortalCreated] = useState(false);
   const [registrantEmail, setRegistrantEmail] = useState('');
+  const [contactExists, setContactExists] = useState(false);
+  const [contactChecking, setContactChecking] = useState(false);
 
   const effectiveConfig = useMemo(
     () => mergeLandingMembershipFormConfig(config),
@@ -107,6 +126,39 @@ export function LandingMembershipSection({
       .finally(() => setLoadingConfig(false));
   }, [open, churchSlug]);
 
+  useEffect(() => {
+    if (!open) {
+      setContactExists(false);
+      setContactChecking(false);
+      return;
+    }
+    const t = window.setTimeout(() => {
+      void (async () => {
+        const email = sanitizeEmail(form.email);
+        const phone = parseOptionalFlexiblePhone(form.phone);
+        const emailErr = email ? emailFormatError(email) : null;
+        const phoneErr = form.phone.trim() ? phoneFormatError(form.phone) : null;
+        if ((!email || emailErr) && (!phone || phoneErr)) {
+          setContactExists(false);
+          return;
+        }
+        setContactChecking(true);
+        try {
+          const result = await checkLandingPublicContact(churchSlug, {
+            email: email && !emailErr ? email : undefined,
+            phone: phone && !phoneErr ? phone : undefined,
+          });
+          setContactExists(!result.available);
+        } catch {
+          setContactExists(false);
+        } finally {
+          setContactChecking(false);
+        }
+      })();
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [open, churchSlug, form.email, form.phone]);
+
   const update = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
 
   const toggleUnit = (id: string) => {
@@ -123,6 +175,8 @@ export function LandingMembershipSection({
     setPortalCreated(false);
     setRegistrantEmail('');
     setForm(emptyForm);
+    setContactExists(false);
+    setContactChecking(false);
   };
 
   const handleClose = () => {
@@ -148,12 +202,34 @@ export function LandingMembershipSection({
       toast.error('Email is required');
       return;
     }
+    const emailErr = emailFormatError(form.email);
+    if (emailErr) {
+      toast.error(emailErr);
+      return;
+    }
+    const phoneErr = phoneFormatError(form.phone);
+    if (phoneErr) {
+      toast.error(phoneErr);
+      return;
+    }
     if (effectiveConfig.showBornAgain && !form.bornAgain) {
       toast.error('Please answer whether you are born again');
       return;
     }
     if (effectiveConfig.showBaptizedInHolySpirit && !form.baptizedInHolySpirit) {
       toast.error('Please answer whether you are baptized in the Holy Spirit');
+      return;
+    }
+    if (!form.acceptedTerms || !form.acceptedPrivacy) {
+      toast.error('Please accept the Terms of Service and Privacy Policy');
+      return;
+    }
+    if (contactExists) {
+      toast.error(CONTACT_IDENTITY_EXISTS_MESSAGE);
+      return;
+    }
+    if (contactChecking) {
+      toast.error('Still checking contact details — please wait');
       return;
     }
 
@@ -175,6 +251,9 @@ export function LandingMembershipSection({
           effectiveConfig.showServiceUnits && form.serviceUnitIds.length > 0
             ? form.serviceUnitIds
             : undefined,
+        acceptedTerms: true as const,
+        acceptedPrivacy: true as const,
+        acceptedMarketing: form.acceptedMarketing,
       };
 
       const res = await registerPublicMembership(churchSlug, payload);
@@ -185,14 +264,22 @@ export function LandingMembershipSection({
       toast.success('Registration successful!');
     } catch (err) {
       if (axios.isAxiosError(err)) {
-        const msg = err.response?.data?.message;
+        const data = err.response?.data as
+          | { message?: string | string[]; error?: string }
+          | undefined;
+        if (err.response?.status === 409 && data?.error === 'ContactIdentityExists') {
+          setContactExists(true);
+          toast.error(CONTACT_IDENTITY_EXISTS_MESSAGE);
+          return;
+        }
+        const msg = data?.message;
         const text =
           typeof msg === 'string'
             ? msg
             : Array.isArray(msg)
               ? msg.join(', ')
               : err.response?.status === 409
-                ? 'An account with this email already exists. Please sign in instead.'
+                ? CONTACT_IDENTITY_EXISTS_MESSAGE
                 : 'Registration failed';
         toast.error(text);
       } else {
@@ -324,6 +411,7 @@ export function LandingMembershipSection({
                 <Input
                   id="mem-email"
                   type="email"
+                  inputMode="email"
                   value={form.email}
                   onChange={(e) => update({ email: e.target.value })}
                   required={effectiveConfig.requireEmail}
@@ -331,16 +419,26 @@ export function LandingMembershipSection({
                 />
               </div>
               <div>
-                <Label htmlFor="mem-phone">Phone</Label>
+                <Label htmlFor="mem-phone">UK phone</Label>
                 <Input
                   id="mem-phone"
                   type="tel"
+                  inputMode="tel"
                   value={form.phone}
-                  onChange={(e) => update({ phone: e.target.value })}
+                  onChange={(e) => update({ phone: filterPhoneTyping(e.target.value) })}
                   autoComplete="tel"
+                  placeholder="07123 456789"
                 />
               </div>
             </div>
+            {contactChecking ? (
+              <p className="text-xs text-muted-foreground">Checking contact details…</p>
+            ) : null}
+            {contactExists ? (
+              <p className="text-xs font-medium text-destructive" role="alert">
+                {CONTACT_IDENTITY_EXISTS_MESSAGE}
+              </p>
+            ) : null}
             <div>
               <Label htmlFor="mem-address">Address</Label>
               <Input
@@ -469,6 +567,57 @@ export function LandingMembershipSection({
                 onChange={(e) => update({ notes: e.target.value })}
               />
             </div>
+
+            <div className="space-y-2 rounded-lg border border-border/80 bg-muted/20 p-3 text-left">
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-4 w-4"
+                  checked={form.acceptedTerms}
+                  onChange={(e) => update({ acceptedTerms: e.target.checked })}
+                />
+                <span>
+                  I agree to the{' '}
+                  <a
+                    href="/legal/terms-of-service"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-medium text-primary underline-offset-2 hover:underline"
+                  >
+                    Terms of Service
+                  </a>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-4 w-4"
+                  checked={form.acceptedPrivacy}
+                  onChange={(e) => update({ acceptedPrivacy: e.target.checked })}
+                />
+                <span>
+                  I have read the{' '}
+                  <a
+                    href="/legal/privacy-policy"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-medium text-primary underline-offset-2 hover:underline"
+                  >
+                    Privacy Policy
+                  </a>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-sm text-muted-foreground">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-4 w-4"
+                  checked={form.acceptedMarketing}
+                  onChange={(e) => update({ acceptedMarketing: e.target.checked })}
+                />
+                <span>Send me church updates by email (optional)</span>
+              </label>
+            </div>
+
             <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
               <Button
                 type="button"
@@ -479,7 +628,11 @@ export function LandingMembershipSection({
               >
                 Cancel
               </Button>
-              <Button type="submit" className="h-11 touch-manipulation" disabled={saving}>
+              <Button
+                type="submit"
+                className="h-11 touch-manipulation"
+                disabled={saving || contactChecking || contactExists}
+              >
                 {saving ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />

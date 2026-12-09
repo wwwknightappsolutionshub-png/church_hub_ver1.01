@@ -1,0 +1,24 @@
+---
+description: Production deployment — main + release tags only, preflight, VPS scripts, verify and post-deploy steps.
+globs: scripts/deploy/**,docs/deploy/**,.github/workflows/**
+alwaysApply: false
+---
+
+# Production deployment (Church Hub)
+
+Read **`docs/deploy/PRODUCTION.md`** before suggesting VPS commands or release steps.
+
+## Rules
+
+- **Production VPS deploys only from `main` via a git tag** (`church_hub_ver*` or `v*`), using `scripts/deploy/vps-deploy-release.sh <tag>` unless documented emergency `GIT_BRANCH=main` + `vps-update.sh`.
+- **Do not** instruct routine deploy from feature branches on the production host.
+- **Before tagging:** recommend `pnpm deploy:preflight` or confirm CI passed on the merge commit.
+- **VPS long builds:** `nohup` + single log file path; never `tail -f logs/deploy-*.log`.
+- **After deploy:** `scripts/deploy/vps-verify.sh`; run one-off scripts from the matching `docs/releases/*.md`, not invented commands.
+- **Do not** reintroduce `next/font/google` for primary fonts (VPS build cannot rely on fonts.gstatic.com at compile time).
+
+## Host reference
+
+- Path: `/www/wwwroot/church-hub.wazconnect.com`
+- Scripts: `vps-update.sh`, `vps-deploy-release.sh`, `preflight.sh`, `vps-verify.sh`
+- aaPanel / Nginx: `docs/deploy/AAPANEL-church-hub.wazconnect.com.md`

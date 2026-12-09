@@ -14,6 +14,8 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { UserAvatar } from '@/components/app/UserAvatar';
 import { ModuleGate } from '@/components/app/ModuleGate';
+import { MODULE_DESCRIPTIONS } from '@/lib/module-descriptions';
+import { FormSelect } from '@/components/ui/form-select';
 import {
   EnterpriseContent,
   EnterpriseHero,
@@ -58,7 +60,10 @@ function ProfilePageContent() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>('details');
   const [busy, setBusy] = useState(false);
-  const { data: profile, isLoading } = useApiQuery<Profile>(['profile-me'], '/member-profile/me');
+  const { data: profile, isLoading, isError, error, refetch } = useApiQuery<Profile>(
+    ['profile-me'],
+    '/member-profile/me',
+  );
   const { data: messages } = useApiQuery<Message[]>(
     ['profile-messages'],
     '/member-profile/messages/inbox',
@@ -87,10 +92,39 @@ function ProfilePageContent() {
     Array<{ id: string; title: string; status: string; createdAt: string }>
   >(['community-support-mine'], '/community-support/mine', { enabled: tab === 'community-support' });
 
-  if (isLoading || !profile) {
+  if (isLoading) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (isError || !profile) {
+    const apiMessage =
+      (error?.response?.data as { message?: string | string[] } | undefined)?.message;
+    const message = Array.isArray(apiMessage)
+      ? apiMessage[0]
+      : apiMessage ||
+        'No member profile is linked to this account. Ask an admin to link your user to a membership record, or open Settings.';
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center p-4">
+        <Card className="max-w-md shadow-sm">
+          <CardHeader>
+            <CardTitle className="text-lg">Profile unavailable</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm text-muted-foreground">
+            <p>{message}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => void refetch()}>
+                Try again
+              </Button>
+              <Button asChild>
+                <Link href="/dashboard/settings">Open Settings</Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -193,7 +227,7 @@ function ProfilePageContent() {
       <EnterpriseHero
         eyebrow="Member profile"
         title={`${profile.firstName} ${profile.lastName}`}
-        description="Authoritative member record—service participation, business profile, community requests, and secure messaging."
+        description={MODULE_DESCRIPTIONS.profile}
         badge={
           <UserAvatar
             user={{
@@ -216,6 +250,7 @@ function ProfilePageContent() {
         active={tab}
         onChange={(id) => setTab(id as Tab)}
         ariaLabel="Profile sections"
+        singleRow
       />
       <EnterpriseContent className="!border-0 !bg-transparent !p-0 !shadow-none">
         <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-card">
@@ -337,7 +372,7 @@ function ProfilePageContent() {
                 Submit a request for the church community. After admin and pastor approval, it appears
                 anonymously on the landing page and Kingdom Konnect Job Board.
               </p>
-              <select
+              <FormSelect
                 className="h-10 w-full rounded-md border px-3 text-sm"
                 value={supportForm.requestType}
                 onChange={(e) =>
@@ -349,7 +384,7 @@ function ProfilePageContent() {
               >
                 <option value="JOB_SEARCH">Job search</option>
                 <option value="BUSINESS_SEARCH">Business search / opportunity</option>
-              </select>
+              </FormSelect>
               <Input
                 placeholder="Title *"
                 value={supportForm.title}
@@ -420,7 +455,7 @@ function ProfilePageContent() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <select
+              <FormSelect
                 className="h-10 w-full rounded-md border px-3 text-sm"
                 value={msgForm.recipientId}
                 onChange={(e) => setMsgForm({ ...msgForm, recipientId: e.target.value })}
@@ -440,7 +475,7 @@ function ProfilePageContent() {
                     </option>
                   ))}
                 </optgroup>
-              </select>
+              </FormSelect>
               <Input
                 placeholder="Subject"
                 value={msgForm.subject}

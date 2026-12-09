@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
@@ -15,6 +16,15 @@ import {
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import {
+  emailFormatError,
+  filterPhoneTyping,
+  parseOptionalUkPhone,
+  phoneFormatError,
+} from '@/lib/contact-validation';
+import { useModuleAccess } from '@/lib/hooks/use-module-access';
+import { displayPrivacyValue } from '@/lib/member-privacy';
+import { isChurchLeadershipRole } from '@/lib/session-role';
+import {
   MEMBER_STATUSES,
   ROLE_LABELS,
   SELECTABLE_ROLES,
@@ -28,6 +38,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { MemberTimelinePanel } from '@/components/membership/MemberTimelinePanel';
+import { FormSelect } from '@/components/ui/form-select';
 
 interface MemberDetail {
   id: string;
@@ -71,6 +82,9 @@ export function MemberDetailPanel({
   onDeleted,
 }: MemberDetailPanelProps) {
   const queryClient = useQueryClient();
+  const { userRoles } = useModuleAccess();
+  const canDeleteMember = isChurchLeadershipRole(userRoles);
+  const [mounted, setMounted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [detailTab, setDetailTab] = useState<'profile' | 'timeline'>('profile');
@@ -116,13 +130,27 @@ export function MemberDetailPanel({
   };
 
   const saveProfile = async () => {
+    if (!form.firstName.trim() || !form.lastName.trim()) {
+      toast.error('First and last name are required');
+      return;
+    }
+    const emailErr = emailFormatError(form.email);
+    if (emailErr) {
+      toast.error(emailErr);
+      return;
+    }
+    const phoneErr = phoneFormatError(form.phone);
+    if (phoneErr) {
+      toast.error(phoneErr);
+      return;
+    }
     setBusy(true);
     try {
       await api.patch(`/membership/members/${member.id}`, {
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
         email: form.email || undefined,
-        phone: form.phone || undefined,
+        phone: parseOptionalUkPhone(form.phone),
         notes: form.notes || undefined,
         roles: form.roles,
       });
@@ -137,6 +165,7 @@ export function MemberDetailPanel({
   };
 
   const deleteMember = async () => {
+    if (!canDeleteMember) return;
     if (!window.confirm(`Remove ${formatMemberName(member)} from membership?`)) return;
     setBusy(true);
     try {
@@ -145,7 +174,7 @@ export function MemberDetailPanel({
       onDeleted?.();
       onClose();
     } catch {
-      toast.error('Could not delete — Member Admin permission required');
+      toast.error('Could not delete — Pastor or Admin permission required');
     } finally {
       setBusy(false);
     }
@@ -190,65 +219,95 @@ export function MemberDetailPanel({
   const progress = onboardingProgress(member.onboardingStep);
   const inOnboarding = member.onboardingStep > 0 && member.onboardingStep < 6;
 
-  return (
-    <div className="fixed inset-y-0 right-0 z-40 flex w-full max-w-md flex-col border-l border-border bg-card shadow-elevated">
-      <div className="flex items-center justify-between border-b border-border px-5 py-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <User className="h-5 w-5" />
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
+
+  if (!mounted) return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-0 sm:items-start sm:justify-center sm:px-4 sm:pb-8 sm:pt-10 md:pt-14"
+      role="dialog"
+      aria-modal
+      aria-labelledby="member-detail-title"
+      data-testid="member-detail-panel"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-border bg-background shadow-xl sm:max-h-[calc(100dvh-5rem)] sm:max-w-2xl sm:rounded-xl lg:max-w-3xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <User className="h-6 w-6" />
+            </div>
+            <div className="min-w-0">
+              <p id="member-detail-title" className="truncate font-heading text-lg font-semibold">
+                {formatMemberName(member)}
+              </p>
+              <Badge variant={STATUS_VARIANT[member.status] ?? 'outline'} className="mt-1">
+                {STATUS_LABELS[member.status]}
+              </Badge>
+            </div>
           </div>
-          <div>
-            <p className="font-heading font-semibold">{formatMemberName(member)}</p>
-            <Badge variant={STATUS_VARIANT[member.status] ?? 'outline'}>
-              {STATUS_LABELS[member.status]}
-            </Badge>
-          </div>
-        </div>
-        <div className="flex gap-1">
-          {canManageMembers && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setEditing((v) => !v)}
-              title={editing ? 'Cancel edit' : 'Edit member'}
-            >
-              <Pencil className="h-5 w-5" />
+          <div className="flex shrink-0 gap-1">
+            {canManageMembers && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setEditing((v) => !v)}
+                title={editing ? 'Cancel edit' : 'Edit member'}
+              >
+                <Pencil className="h-5 w-5" />
+              </Button>
+            )}
+            <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close">
+              <X className="h-5 w-5" />
             </Button>
-          )}
-          <Button variant="ghost" size="icon" onClick={onClose}>
-            <X className="h-5 w-5" />
-          </Button>
+          </div>
         </div>
-      </div>
 
-      <div className="flex gap-1 border-b border-border px-5">
-        <button
-          type="button"
-          className={cn(
-            'border-b-2 px-3 py-2 text-sm font-medium transition',
-            detailTab === 'profile'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-muted-foreground',
-          )}
-          onClick={() => setDetailTab('profile')}
-        >
-          Profile
-        </button>
-        <button
-          type="button"
-          className={cn(
-            'border-b-2 px-3 py-2 text-sm font-medium transition',
-            detailTab === 'timeline'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-muted-foreground',
-          )}
-          onClick={() => setDetailTab('timeline')}
-        >
-          Service history
-        </button>
-      </div>
+        <div className="flex justify-center gap-1 border-b border-border px-4 sm:px-6">
+          <button
+            type="button"
+            className={cn(
+              'border-b-2 px-4 py-2.5 text-sm font-medium transition',
+              detailTab === 'profile'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
+            onClick={() => setDetailTab('profile')}
+          >
+            Profile
+          </button>
+          <button
+            type="button"
+            className={cn(
+              'border-b-2 px-4 py-2.5 text-sm font-medium transition',
+              detailTab === 'timeline'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
+            onClick={() => setDetailTab('timeline')}
+          >
+            Service history
+          </button>
+        </div>
 
-      <div className="flex-1 space-y-6 overflow-y-auto p-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+          <div className="mx-auto w-full max-w-xl space-y-6">
         {detailTab === 'timeline' && <MemberTimelinePanel memberId={member.id} />}
 
         {detailTab === 'profile' && (
@@ -280,9 +339,11 @@ export function MemberDetailPanel({
               onChange={(e) => setForm({ ...form, email: e.target.value })}
             />
             <Input
-              placeholder="Phone"
+              type="tel"
+              inputMode="tel"
+              placeholder="Phone (e.g. 07123 456789)"
               value={form.phone}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              onChange={(e) => setForm({ ...form, phone: filterPhoneTyping(e.target.value) })}
             />
             <textarea
               className="flex min-h-[72px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
@@ -350,13 +411,13 @@ export function MemberDetailPanel({
         <section>
           <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Contact</h3>
           <dl className="mt-2 space-y-1 text-sm">
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-3">
               <dt className="text-muted-foreground">Email</dt>
-              <dd>{member.email ?? '—'}</dd>
+              <dd className="text-right">{displayPrivacyValue(member.email)}</dd>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-3">
               <dt className="text-muted-foreground">Phone</dt>
-              <dd>{member.phone ?? '—'}</dd>
+              <dd className="text-right">{displayPrivacyValue(member.phone)}</dd>
             </div>
             {(member.address || member.city) && (
               <div className="flex justify-between">
@@ -439,7 +500,7 @@ export function MemberDetailPanel({
             </div>
           )}
           <div className="mt-3 flex gap-2">
-            <select
+            <FormSelect
               className="flex h-9 flex-1 rounded-md border border-input bg-background px-2 text-sm"
               value={linkChildId}
               onChange={(e) => setLinkChildId(e.target.value)}
@@ -452,7 +513,7 @@ export function MemberDetailPanel({
                     {m.firstName} {m.lastName}
                   </option>
                 ))}
-            </select>
+            </FormSelect>
             <Button
               type="button"
               size="sm"
@@ -533,7 +594,7 @@ export function MemberDetailPanel({
           </section>
         )}
 
-        {canManageMembers && (
+        {canDeleteMember && (
           <section className="border-t border-border pt-4">
             <Button
               variant="destructive"
@@ -555,7 +616,10 @@ export function MemberDetailPanel({
         )}
           </>
         )}
+          </div>
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

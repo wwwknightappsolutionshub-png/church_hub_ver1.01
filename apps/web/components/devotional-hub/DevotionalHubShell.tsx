@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BookOpen } from 'lucide-react';
+import { useModuleHeroStickyTitle } from '@/components/layout/useStickyModuleTitle';
 import { DEVOTIONAL_HUB_ROUTES } from '@/lib/devotional-hub';
 import { cn } from '@/lib/utils';
 
@@ -50,8 +51,14 @@ export function DevotionalHubHero({
   description: string;
   badge?: React.ReactNode;
 }) {
+  const headerRef = useModuleHeroStickyTitle(title);
+
   return (
-    <header className="relative overflow-hidden border-b border-slate-200/80 bg-slate-900 text-white dark:border-slate-800">
+    <header
+      ref={headerRef}
+      className="relative overflow-hidden border-b border-slate-200/80 bg-slate-900 text-white dark:border-slate-800"
+      data-module-hero
+    >
       <div
         className="pointer-events-none absolute inset-0 opacity-50"
         style={{
@@ -60,7 +67,7 @@ export function DevotionalHubHero({
         }}
         aria-hidden
       />
-      <div className="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-10 md:px-8">
+      <div className="relative w-full px-4 py-8 sm:px-6 md:py-10 md:px-8">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-300/90">
           Devotional Hub
         </p>

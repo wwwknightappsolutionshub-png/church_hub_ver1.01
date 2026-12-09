@@ -10,9 +10,12 @@ import {
   Send,
   Users,
 } from 'lucide-react';
+import { BranchAnalyticsPanel } from '@/components/ministry-cells/BranchAnalyticsPanel';
 import { BranchLeaderSelect } from '@/components/ministry-cells/BranchLeaderSelect';
 import { BranchMembersPanel } from '@/components/ministry-cells/BranchMembersPanel';
+import { BranchWeeklyAttendancePanel } from '@/components/ministry-cells/BranchWeeklyAttendancePanel';
 import { CellBranchMembersSheet } from '@/components/ministry-cells/CellBranchMembersSheet';
+import { CellDeputyAssignPanel } from '@/components/ministry-cells/CellDeputyAssignPanel';
 import { CellPrayerPanel } from '@/components/ministry-cells/CellPrayerPanel';
 import type { BranchDetail, FormDef, MinistryCellsContext, TeachingResource } from '@/components/ministry-cells/types';
 import { Badge } from '@/components/ui/badge';
@@ -22,8 +25,19 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { FormSelect } from '@/components/ui/form-select';
 
-type WorkspaceSection = 'overview' | 'members' | 'weekly' | 'connect';
+type WorkspaceSection = 'overview' | 'members' | 'weekly' | 'connect' | 'analytics';
+
+export type WeeklyAttendanceForm = {
+  meetingDate: string;
+  maleCount: string;
+  femaleCount: string;
+  boysCount: string;
+  girlsCount: string;
+  testifiersCount: string;
+  firstTimersCount: string;
+};
 
 export function CellBranchDetailPanel({
   ctx,
@@ -35,20 +49,19 @@ export function CellBranchDetailPanel({
   editBranchOpen,
   editName,
   editLocation,
+  editPostcode,
   editLeaderId,
   branchSaving,
-  attendanceCount,
   reportFormId,
   messageBody,
   onClose,
   onEditToggle,
   onEditName,
   onEditLocation,
+  onEditPostcode,
   onEditLeaderId,
   onSaveBranch,
-  onAttendanceChange,
   onReportFormId,
-  onRecordAttendance,
   onSubmitReport,
   onMessageBody,
   onSendMessage,
@@ -71,20 +84,19 @@ export function CellBranchDetailPanel({
   editBranchOpen: boolean;
   editName: string;
   editLocation: string;
+  editPostcode: string;
   editLeaderId: string;
   branchSaving: boolean;
-  attendanceCount: string;
   reportFormId: string;
   messageBody: string;
   onClose?: () => void;
   onEditToggle: () => void;
   onEditName: (v: string) => void;
   onEditLocation: (v: string) => void;
+  onEditPostcode: (v: string) => void;
   onEditLeaderId: (v: string) => void;
   onSaveBranch: (e: React.FormEvent) => void;
-  onAttendanceChange: (v: string) => void;
   onReportFormId: (v: string) => void;
-  onRecordAttendance: () => void;
   onSubmitReport: () => void;
   onMessageBody: (v: string) => void;
   onSendMessage: () => void;
@@ -104,11 +116,19 @@ export function CellBranchDetailPanel({
       })
     : null;
 
+  const canAssignDeputies =
+    !!ctx.canAssignDeputies &&
+    (ctx.canManage ||
+      (ctx.role === 'cellLeader' &&
+        !ctx.isDeputy &&
+        ctx.leaderBranchId === selectedBranchId));
+
   const sections: { id: WorkspaceSection; label: string }[] = [
     { id: 'overview', label: 'Overview' },
-    { id: 'members', label: 'Members' },
-    { id: 'weekly', label: 'Weekly' },
+    { id: 'weekly', label: 'Submit Attendance' },
+    { id: 'analytics', label: 'Cell Performance' },
     { id: 'connect', label: 'Connect' },
+    { id: 'members', label: 'Membership Directory' },
   ];
 
   const stats = [
@@ -122,7 +142,12 @@ export function CellBranchDetailPanel({
   ];
 
   return (
-    <div className={cn('space-y-4', onClose && 'pb-[env(safe-area-inset-bottom)]')}>
+    <div
+      className={cn(
+        'space-y-4',
+        onClose && 'pb-[calc(3rem+env(safe-area-inset-bottom))] md:pb-[env(safe-area-inset-bottom)]',
+      )}
+    >
       <div className="overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white shadow-lg">
         <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5">
           <div className="min-w-0 space-y-2">
@@ -142,6 +167,8 @@ export function CellBranchDetailPanel({
               <h2 className="font-heading text-xl font-bold tracking-tight sm:text-2xl">{branchDetail.name}</h2>
               <p className="mt-1 text-sm text-slate-400">
                 {branchDetail.location ?? 'No location'}
+                {branchDetail.postcode ? ` · ${branchDetail.postcode}` : ''}
+                {branchDetail.province?.name ? ` · ${branchDetail.province.name}` : ''}
                 {branchDetail.leader ? ` · ${branchDetail.leader.name}` : ''}
                 {createdLabel ? ` · Since ${createdLabel}` : ''}
               </p>
@@ -165,7 +192,7 @@ export function CellBranchDetailPanel({
           <div className="flex shrink-0 flex-col gap-2 sm:items-end">
             {branchOptions.length > 1 && onSwitchBranch && (
               <div className="relative w-full sm:w-48">
-                <select
+                <FormSelect
                   className="h-9 w-full appearance-none rounded-lg border border-white/20 bg-white/10 pl-3 pr-8 text-sm text-white"
                   value={selectedBranchId}
                   onChange={(e) => onSwitchBranch(e.target.value)}
@@ -176,7 +203,7 @@ export function CellBranchDetailPanel({
                       {b.name}
                     </option>
                   ))}
-                </select>
+                </FormSelect>
                 <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               </div>
             )}
@@ -195,7 +222,7 @@ export function CellBranchDetailPanel({
         </div>
 
         <nav
-          className="flex gap-1 overflow-x-auto border-t border-white/10 px-2 pb-2 pt-1 sm:px-4"
+          className="flex flex-wrap gap-1.5 border-t border-white/10 px-2 pb-2 pt-1 sm:px-4"
           aria-label="Branch workspace sections"
         >
           {sections.map(({ id, label }) => (
@@ -204,7 +231,7 @@ export function CellBranchDetailPanel({
               type="button"
               onClick={() => setSection(id)}
               className={cn(
-                'shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition sm:text-sm',
+                'rounded-lg px-3 py-1.5 text-xs font-medium transition sm:text-sm',
                 section === id
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-400 hover:bg-white/10 hover:text-white',
@@ -225,6 +252,15 @@ export function CellBranchDetailPanel({
                 <Input id="edit-name" value={editName} onChange={(e) => onEditName(e.target.value)} required />
               </div>
               <div>
+                <Label htmlFor="edit-postcode">Postcode</Label>
+                <Input
+                  id="edit-postcode"
+                  value={editPostcode}
+                  onChange={(e) => onEditPostcode(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
                 <Label htmlFor="edit-location">Location</Label>
                 <Input id="edit-location" value={editLocation} onChange={(e) => onEditLocation(e.target.value)} />
               </div>
@@ -234,6 +270,7 @@ export function CellBranchDetailPanel({
                   value={editLeaderId}
                   onChange={onEditLeaderId}
                   enabled={ctx.canManage}
+                  excludeBranchId={selectedBranchId}
                 />
               </div>
               <div className="sm:col-span-2">
@@ -260,6 +297,11 @@ export function CellBranchDetailPanel({
               {branchDetail.leader?.email && (
                 <Badge variant="secondary">{branchDetail.leader.email}</Badge>
               )}
+              {(branchDetail.deputies ?? []).map((d) => (
+                <Badge key={d.id} variant="outline">
+                  {d.role === 'ASSISTANT' ? 'Assistant' : 'Secretary'}: {d.user.name}
+                </Badge>
+              ))}
               {branchDetail.openIncidents > 0 && (
                 <Badge variant="destructive">
                   {branchDetail.openIncidents} open incident{branchDetail.openIncidents === 1 ? '' : 's'}
@@ -272,6 +314,16 @@ export function CellBranchDetailPanel({
                 </Badge>
               )}
             </div>
+            <CellDeputyAssignPanel
+              scope="branch"
+              scopeId={selectedBranchId}
+              branchLeaderUserId={branchDetail.leader?.id ?? null}
+              canAssignCellPastorRole={!!ctx.canManage}
+              canAssign={canAssignDeputies}
+              canRemove={!!ctx.canRemoveDeputies}
+              canRequestRemoval={!!ctx.canRequestDeputyRemoval && ctx.leaderBranchId === selectedBranchId}
+              onChanged={onChanged}
+            />
           </CardContent>
         </Card>
       </div>
@@ -291,50 +343,45 @@ export function CellBranchDetailPanel({
       </div>
 
       <div className={cn(section !== 'weekly' && 'hidden')} aria-hidden={section !== 'weekly'}>
-        <Card className="shadow-sm">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Weekly reporting</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="w-28">
-                <Label htmlFor="attendance-count">Attendance</Label>
-                <Input
-                  id="attendance-count"
-                  type="number"
-                  inputMode="numeric"
-                  className="mt-1 h-10"
-                  value={attendanceCount}
-                  onChange={(e) => onAttendanceChange(e.target.value)}
-                  min={0}
-                />
-              </div>
-              <Button type="button" variant="outline" className="h-10" onClick={onRecordAttendance}>
-                Record attendance
-              </Button>
-            </div>
-            {forms.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  className="h-10 min-w-0 flex-1 rounded-md border border-border bg-background px-3 text-sm sm:max-w-xs"
-                  value={reportFormId}
-                  onChange={(e) => onReportFormId(e.target.value)}
-                  aria-label="Report form"
-                >
-                  <option value="">Select report form</option>
-                  {forms.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                    </option>
-                  ))}
-                </select>
-                <Button type="button" className="h-10" onClick={onSubmitReport} disabled={!reportFormId}>
-                  Send report
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        <div className="space-y-4">
+          <BranchWeeklyAttendancePanel
+            branchId={selectedBranchId}
+            canManage={ctx.canManage || ctx.role === 'cellLeader'}
+            onChanged={onChanged}
+          />
+          {forms.length > 0 && (
+            <Card className="shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold">Extra report form</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="flex flex-wrap items-center gap-2">
+                  <FormSelect
+                    className="h-10 min-w-0 flex-1 rounded-md border border-border bg-background px-3 text-sm sm:max-w-xs"
+                    value={reportFormId}
+                    onChange={(e) => onReportFormId(e.target.value)}
+                    aria-label="Report form"
+                  >
+                    <option value="">Select report form</option>
+                    {forms.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </FormSelect>
+                  <Button
+                    type="button"
+                    className="h-10"
+                    onClick={onSubmitReport}
+                    disabled={!reportFormId}
+                  >
+                    Send report
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
       </div>
 
       <div className={cn(section !== 'connect' && 'hidden')} aria-hidden={section !== 'connect'}>
@@ -411,6 +458,10 @@ export function CellBranchDetailPanel({
             </CardContent>
           </Card>
         )}
+      </div>
+
+      <div className={cn(section !== 'analytics' && 'hidden')} aria-hidden={section !== 'analytics'}>
+        {section === 'analytics' ? <BranchAnalyticsPanel branchId={selectedBranchId} /> : null}
       </div>
 
       {rosterOpen && (

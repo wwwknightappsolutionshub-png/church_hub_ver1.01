@@ -1,4 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Church Hub">
-  <rect width="512" height="512" rx="96" fill="#3d4fbf"/>
-  <path fill="#ffffff" d="M256 88c-44 0-80 32-80 72v24h-48v64h48v200h160V248h48v-64h-48v-24c0-40-36-72-80-72zm0 48c22 0 40 14 40 32v24H216v-24c0-18 18-32 40-32z"/>
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="45%" stop-color="#312e81"/>
+      <stop offset="100%" stop-color="#4338ca"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e8c878"/>
+      <stop offset="100%" stop-color="#d4a853"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect width="512" height="256" rx="112" fill="url(#shine)"/>
+  <!-- Hub ring -->
+  <circle cx="256" cy="256" r="118" fill="none" stroke="#ffffff" stroke-width="14" opacity="0.92"/>
+  <!-- Cardinal nodes -->
+  <circle cx="256" cy="118" r="26" fill="url(#gold)"/>
+  <circle cx="256" cy="394" r="22" fill="#ffffff" opacity="0.92"/>
+  <circle cx="118" cy="256" r="22" fill="#ffffff" opacity="0.92"/>
+  <circle cx="394" cy="256" r="22" fill="#ffffff" opacity="0.92"/>
+  <!-- Center -->
+  <circle cx="256" cy="256" r="42" fill="url(#gold)"/>
+  <!-- Spokes -->
+  <path d="M256 168v52M256 292v52M168 256h52M292 256h52"
+        stroke="#ffffff" stroke-width="14" stroke-linecap="round" opacity="0.88"/>
 </svg>

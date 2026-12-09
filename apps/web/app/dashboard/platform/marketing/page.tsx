@@ -1,15 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Mail, Save, Sparkles } from 'lucide-react';
+import { Inbox, Loader2, Mail, Save, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
-import { DashboardModuleShell } from '@/components/layout/DashboardModuleShell';
+import { MODULE_DESCRIPTIONS } from '@/lib/module-descriptions';
+import { PlatformConsoleShell } from '@/components/platform/PlatformConsoleShell';
+import { PlatformMarketingSubmissionsPanel } from '@/components/platform/PlatformMarketingSubmissionsPanel';
 import { HtmlRichEditor } from '@/components/ui/HtmlRichEditor';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -43,13 +45,17 @@ const CATEGORY_LABEL: Record<string, string> = {
 
 export default function PlatformMarketingPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const activeTab = searchParams.get('tab') === 'submissions' ? 'submissions' : 'templates';
   const qc = useQueryClient();
-  const { isPlatformAdmin, isLoading: accessLoading } = useModuleAccess();
+  const { isPlatformOperator, hasPlatformPermission, isLoading: accessLoading } = useModuleAccess();
+  const canAccess = isPlatformOperator && hasPlatformPermission('platform.marketing:read');
+  const canWrite = hasPlatformPermission('platform.marketing:write');
 
   const { data: templates = [], isLoading } = useApiQuery<EmailTemplate[]>(
     ['platform-marketing-templates'],
     '/platform/marketing/templates',
-    { enabled: isPlatformAdmin },
+    { enabled: canAccess },
   );
 
   const [slug, setSlug] = useState<string>('');
@@ -78,8 +84,8 @@ export default function PlatformMarketingPage() {
   const missingCount = Math.max(0, EXPECTED_TEMPLATE_COUNT - templates.length);
 
   useEffect(() => {
-    if (!accessLoading && !isPlatformAdmin) router.replace('/dashboard/platform');
-  }, [accessLoading, isPlatformAdmin, router]);
+    if (!accessLoading && !canAccess) router.replace('/dashboard/platform');
+  }, [accessLoading, canAccess, router]);
 
   useEffect(() => {
     if (active && slug !== active.slug) {
@@ -117,7 +123,7 @@ export default function PlatformMarketingPage() {
     onError: (e) => toast.error(apiErrorMessage(e, 'Could not save template')),
   });
 
-  if (accessLoading || !isPlatformAdmin) {
+  if (accessLoading || !canAccess) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center text-sm text-muted-foreground">
         Loading…
@@ -126,10 +132,35 @@ export default function PlatformMarketingPage() {
   }
 
   return (
-    <DashboardModuleShell
+    <PlatformConsoleShell
       title="Marketing"
-      description="Church_Hub branded email templates for tenant onboarding and campaigns. Customize with the WYSIWYG editor."
+      description={MODULE_DESCRIPTIONS.platformMarketing}
     >
+      <div className="mb-4 flex flex-wrap gap-2 border-b border-border pb-3">
+        <Button
+          type="button"
+          size="sm"
+          variant={activeTab === 'templates' ? 'default' : 'outline'}
+          onClick={() => router.replace('/dashboard/platform/marketing')}
+        >
+          <Mail className="mr-2 h-4 w-4" />
+          Email templates
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={activeTab === 'submissions' ? 'default' : 'outline'}
+          onClick={() => router.replace('/dashboard/platform/marketing?tab=submissions')}
+        >
+          <Inbox className="mr-2 h-4 w-4" />
+          Contact & feedback
+        </Button>
+      </div>
+
+      {activeTab === 'submissions' ? (
+        <PlatformMarketingSubmissionsPanel canWrite={canWrite} />
+      ) : (
+        <>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Badge variant="outline" className="font-normal">
           {templates.length} / {EXPECTED_TEMPLATE_COUNT} templates
@@ -244,7 +275,7 @@ export default function PlatformMarketingPage() {
                 dangerouslySetInnerHTML={{ __html: htmlBody }}
               />
             </div>
-            <Button disabled={!slug || saveMutation.isPending} onClick={() => saveMutation.mutate()}>
+            <Button disabled={!canWrite || !slug || saveMutation.isPending} onClick={() => saveMutation.mutate()}>
               {saveMutation.isPending ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : (
@@ -255,6 +286,8 @@ export default function PlatformMarketingPage() {
           </CardContent>
         </Card>
       </div>
-    </DashboardModuleShell>
+        </>
+      )}
+    </PlatformConsoleShell>
   );
 }

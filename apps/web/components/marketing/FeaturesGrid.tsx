@@ -19,7 +19,7 @@ const modules = [
   },
   {
     icon: HeartHandshake,
-    title: 'Follow-Up & Discipleship',
+    title: 'Outreach & Discipleship',
     description: 'Automated pipeline stages, team assignments, SMS reminders, and confidential pastoral notes.',
     tags: ['Pipeline', 'Reminders', 'Notes'],
   },
@@ -68,11 +68,11 @@ export function FeaturesGrid() {
         <div className="mx-auto max-w-2xl text-center">
           <Badge variant="secondary" className="mb-4">8 integrated modules</Badge>
           <h2 className="font-heading text-3xl font-bold sm:text-4xl">
-            Every ministry. One platform.
+            One Platform - Needed By Every Denomination
           </h2>
           <p className="mt-4 text-lg text-muted-foreground">
             Replace scattered spreadsheets and disconnected apps with a unified system
-            built for how churches actually operate.
+            built for how churches actually operate, from first visit to lifelong discipleship.
           </p>
         </div>
 

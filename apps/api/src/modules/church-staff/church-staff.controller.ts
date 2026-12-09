@@ -4,12 +4,18 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { ChurchStaffService } from './church-staff.service';
-import { CreateChurchStaffDto, UpdateChurchStaffDto } from './dto/church-staff.dto';
+import {
+  CreateChurchStaffDto,
+  CreatePastoralOfficerDto,
+  UpdateChurchStaffDto,
+} from './dto/church-staff.dto';
 import { ChurchId, CurrentUser, AuthUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/decorators';
 
@@ -26,7 +32,7 @@ export class ChurchStaffController {
   }
 
   @Get(':id')
-  getOne(@ChurchId() churchId: string, @Param('id') id: string) {
+  getOne(@ChurchId() churchId: string, @Param('id', ParseUUIDPipe) id: string) {
     return this.staff.findOne(churchId, id);
   }
 
@@ -39,21 +45,32 @@ export class ChurchStaffController {
     return this.staff.create(churchId, user.userId, body);
   }
 
+  @Post('pastoral-officers')
+  @Roles('ADMIN')
+  createPastoralOfficer(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() body: CreatePastoralOfficerDto,
+  ) {
+    return this.staff.createPastoralOfficer(churchId, user.userId, body);
+  }
+
   @Patch(':id')
   update(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() body: UpdateChurchStaffDto,
   ) {
     return this.staff.update(churchId, id, user.userId, body);
   }
 
   @Delete(':id')
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   remove(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.staff.remove(churchId, id, user.userId);
   }

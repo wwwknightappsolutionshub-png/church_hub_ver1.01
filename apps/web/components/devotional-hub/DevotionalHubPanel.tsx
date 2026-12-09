@@ -51,7 +51,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { MODULE_DESCRIPTIONS } from '@/lib/module-descriptions';
 import { cn } from '@/lib/utils';
+import { FormSelect } from '@/components/ui/form-select';
 
 interface PaginatedPlans {
   items: DevotionalPlanDto[];
@@ -189,7 +191,7 @@ export function DevotionalHubPanel() {
     <>
       <DevotionalHubHero
         title="Devotional Hub"
-        description="Enterprise-grade daily scripture, study plans, prayer, journals, and groups — optimized for mobile and offline use."
+        description={MODULE_DESCRIPTIONS.devotionalHub}
         badge={
           <Badge className="gap-1 border-emerald-700/50 bg-emerald-900/40 text-emerald-100">
             <BookOpen className="h-3 w-3" aria-hidden />
@@ -200,8 +202,7 @@ export function DevotionalHubPanel() {
 
       <DevotionalHubTabs tab={tab} onTabChange={markTab} />
 
-      <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 pb-24 sm:px-6 md:px-8 md:pb-8">
-        <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-card">
+      <div className="w-full space-y-5 p-4 pb-24 md:p-6 md:pb-8">
         {ctx && !ctx.memberId && (
           <Card className="border-amber-200/60 bg-amber-50/30 dark:bg-amber-950/20">
             <CardContent className="py-3 text-sm text-muted-foreground">
@@ -216,7 +217,7 @@ export function DevotionalHubPanel() {
             <label htmlFor="devotional-plan-select" className="sr-only">
               Active reading plan
             </label>
-            <select
+            <FormSelect
               id="devotional-plan-select"
               className="h-10 w-full max-w-md rounded-md border border-input bg-background px-3 text-sm"
               value={activePlanId ?? ''}
@@ -227,7 +228,7 @@ export function DevotionalHubPanel() {
                   {p.title}
                 </option>
               ))}
-            </select>
+            </FormSelect>
 
             {showTodayLoading && (
               <div className="space-y-3" aria-busy="true" aria-label="Loading today&apos;s reading">
@@ -377,7 +378,6 @@ export function DevotionalHubPanel() {
               ))}
           </DevotionalTabPanel>
         ))}
-        </div>
       </div>
     </>
   );

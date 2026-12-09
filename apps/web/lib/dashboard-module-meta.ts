@@ -1,6 +1,7 @@
 /**
- * In-page module headers (EnterpriseHero / DashboardModuleShell / YouthHubHero).
- * When true, the mobile app bar shows only the church name — not a duplicate page title.
+ * Routes that render an in-page module hero (EnterpriseHero / YouthHubHero / etc.).
+ * Suppresses a duplicate mobile app-bar page title; the sticky bar shows the church
+ * name until the hero scrolls away, then the module title.
  */
 const MODULE_PAGE_CHROME_PREFIXES = [
   '/dashboard',
@@ -18,6 +19,7 @@ const MODULE_PAGE_CHROME_PREFIXES = [
   '/dashboard/admin-reports',
   '/dashboard/business',
   '/dashboard/follow-up',
+  '/dashboard/establishment',
   '/dashboard/outreach',
   '/dashboard/service-units',
   '/dashboard/departments',
@@ -29,11 +31,16 @@ const MODULE_PAGE_CHROME_PREFIXES = [
   '/dashboard/platform',
   '/dashboard/prayer-hub',
   '/dashboard/testimony-hub',
+  '/dashboard/suggestions',
   '/dashboard/devotional-hub',
   '/dashboard/wisdom365',
   '/dashboard/spirify',
   '/dashboard/sermon-notes',
   '/dashboard/ministry-cells',
+  '/dashboard/workforce',
+  '/dashboard/discipleship',
+  '/dashboard/wsf',
+  '/dashboard/cell-minister',
   '/dashboard/platform/marketing',
 ];
 
@@ -48,9 +55,10 @@ export function hasModulePageChrome(pathname: string): boolean {
 export const MOBILE_ROUTE_TITLES: Record<string, string> = {
   '/dashboard/lounge': 'Lounge',
   '/dashboard/prayer-hub': 'Prayer Hub',
+  '/dashboard/suggestions': 'Suggestions',
   '/dashboard/devotional-hub': 'Devotional Hub',
   '/dashboard/testimony-hub': 'Testimony Hub',
-  '/dashboard/outreach/field': 'Field capture',
+  '/dashboard/outreach/field': 'Lead capture',
   '/dashboard/change-password': 'Change password',
 };
 

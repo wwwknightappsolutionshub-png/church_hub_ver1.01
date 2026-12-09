@@ -1,51 +1,97 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
+import { useApiQuery } from '@/lib/hooks/use-api-query';
 import {
   MEMBER_NAV,
+  OPEN_MEMBER_NAV,
+  OUTREACH_NAV_ITEM,
   STAFF_LEADERSHIP_NAV,
   STAFF_COMMUNITY_NAV,
+  UNIT_ADMIN_LEADERSHIP_NAV,
+  ESTABLISHMENT_UNIT_LEADER_NAV,
+  visibleDiscipleshipNav,
+  canSeeDiscipleshipMenu,
+  applyModuleGrantNav,
   buildVisibleMemberNav,
+  buildVisibleMemberCommunityNav,
+  buildVisibleMemberWorkNav,
   filterStaffNav,
+  withChopPoolNavBadges,
   type DashboardNavItem,
 } from '@/lib/member-nav';
-import { isChurchAdminRole, isPastorRole } from '@/lib/session-role';
+import { isChurchAdminRole, isPastorRole, memberHomePath } from '@/lib/session-role';
+import { isEstablishmentVolunteerManager } from '@/lib/establishment-leader';
+import { resolveOversightMenu } from '@/lib/oversight-nav';
+import {
+  ActiveServiceUnitProvider,
+  CELL_MINISTER_SWITCHER_VALUE,
+  useActiveServiceUnit,
+  volunteerSwitchableUnitIds,
+} from '@/lib/active-service-unit';
+import { ServiceUnitSwitcher } from '@/components/dashboard/ServiceUnitSwitcher';
+import { filterNavByTenantModules } from '@/lib/tenant-modules';
 import { getAppRouteTitle, hasModulePageChrome } from '@/lib/app-route-meta';
 import { memberInitials } from '@/lib/member-initials';
 import { accountAvatarUrl, userDisplayName } from '@/lib/user-display';
 import { UserAvatar } from '@/components/app/UserAvatar';
 import { LogoutButton } from '@/components/app/LogoutButton';
+import { NotificationBell } from '@/components/app/NotificationBell';
+import { WhatsNewBanner } from '@/components/security/WhatsNewBanner';
+import { WorkforceReplyModal } from '@/components/oversight/WorkforcePhaseThree';
+import { WsfReplyModal } from '@/components/oversight/WsfPhaseFive';
 import { MobileTabBar } from '@/components/app/MobileTabBar';
 import { MobileMoreMenu } from '@/components/app/MobileMoreMenu';
 import {
-  Bell,
   Building2,
   BarChart3,
+  BookOpen,
+  ChevronDown,
+  FileText,
   Mail,
+  MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plug,
+  Shield,
+  Sparkles,
+  Users,
 } from 'lucide-react';
-import { BrandMark } from '@/components/brand/BrandMark';
+import { BrandIcon, BrandMark } from '@/components/brand/BrandMark';
 import { SkipToMain } from '@/components/accessibility/SkipToMain';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { ModuleChromeProvider, useModuleChrome } from '@/components/layout/ModuleChromeContext';
 
-const platformNav: DashboardNavItem[] = [
-  { href: '/dashboard/platform', label: 'Platform console', icon: Building2, exact: false },
-  { href: '/dashboard/platform/analytics', label: 'Analytics', icon: BarChart3, exact: false },
-  { href: '/dashboard/platform/marketing', label: 'Marketing', icon: Mail, exact: false },
+const platformNavAll: (DashboardNavItem & { permission?: string })[] = [
+  { href: '/dashboard/platform', label: 'Tenants', icon: Building2, exact: true, permission: 'platform.tenants:read' },
+  { href: '/dashboard/platform/team', label: 'Team', icon: Users, exact: false, permission: 'platform.team:read' },
+  { href: '/dashboard/platform/inbox', label: 'Messaging', icon: MessageSquare, exact: false, permission: 'platform.messaging:read' },
+  { href: '/dashboard/platform/analytics', label: 'Analytics', icon: BarChart3, exact: false, permission: 'platform.analytics:read' },
+  { href: '/dashboard/platform/marketing', label: 'Marketing', icon: Mail, exact: false, permission: 'platform.marketing:read' },
+  { href: '/dashboard/platform/integrations', label: 'Integrations', icon: Plug, exact: false, permission: 'platform.integrations:read' },
+  { href: '/dashboard/platform/content', label: 'Legal & CMS', icon: FileText, exact: false, permission: 'platform.content:read' },
+  { href: '/dashboard/platform/privacy', label: 'Privacy', icon: Shield, exact: false, permission: 'platform.privacy:read' },
+  { href: '/dashboard/platform/security', label: 'Security Audit', icon: Shield, exact: false, permission: 'platform.privacy:read' },
+  { href: '/dashboard/platform/wisdom365', label: 'Wisdom365+', icon: Sparkles, exact: false, permission: 'platform.wisdom365:read' },
 ];
+
+const SIDEBAR_EXPANDED_KEY = 'churchhub.desktopSidebarExpanded';
 
 function NavLink({
   item,
   pathname,
   onNavigate,
+  collapsed,
 }: {
   item: DashboardNavItem;
   pathname: string;
   onNavigate?: () => void;
+  collapsed?: boolean;
 }) {
   const { href, label, icon: Icon, exact } = item;
   const active = exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
@@ -54,20 +100,123 @@ function NavLink({
     <Link
       href={href}
       onClick={onNavigate}
+      title={collapsed ? label : undefined}
+      aria-label={label}
+      aria-current={active ? 'page' : undefined}
       className={cn(
-        'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all',
+        'relative flex items-center rounded-lg text-sm transition-colors',
+        collapsed ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2.5',
         active
-          ? 'bg-sidebar-accent/20 text-sidebar-accent'
-          : 'text-sidebar-foreground/70 hover:bg-sidebar-muted hover:text-sidebar-foreground',
+          ? cn(
+              'bg-sidebar-accent/20 font-semibold text-white shadow-[inset_0_0_0_1px_hsl(var(--sidebar-accent)/0.45)]',
+              'before:absolute before:left-0 before:top-1/2 before:h-6 before:w-1 before:-translate-y-1/2 before:rounded-r-full before:bg-sidebar-accent',
+            )
+          : 'font-medium text-sidebar-foreground/60 hover:bg-white/8 hover:text-sidebar-foreground',
       )}
     >
-      <Icon className="h-4 w-4 shrink-0" />
-      <span className="flex-1">{label}</span>
+      <Icon
+        className={cn(
+          'h-4 w-4 shrink-0',
+          active ? 'text-sidebar-accent' : 'text-sidebar-foreground/55',
+        )}
+        strokeWidth={active ? 2.5 : 2}
+        aria-hidden
+      />
+      {!collapsed ? <span className="flex-1 truncate">{label}</span> : null}
+      {!collapsed && (item.navBadge ?? 0) > 0 ? (
+        <span className="ml-auto rounded-full bg-amber-500/90 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white">
+          {item.navBadge}
+        </span>
+      ) : null}
     </Link>
   );
 }
 
-function DesktopSidebar({ onNavigate }: { onNavigate?: () => void }) {
+function DiscipleshipToggle({
+  collapsed,
+  open,
+  pathname,
+  onToggle,
+}: {
+  collapsed?: boolean;
+  open: boolean;
+  pathname: string;
+  onToggle: () => void;
+}) {
+  const active = pathname.startsWith('/dashboard/discipleship');
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      title={collapsed ? 'Discipleship' : undefined}
+      aria-label="Discipleship"
+      aria-expanded={open}
+      className={cn(
+        'relative flex w-full items-center rounded-lg text-sm transition-colors',
+        collapsed ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2.5',
+        active
+          ? cn(
+              'bg-sidebar-accent/20 font-semibold text-white shadow-[inset_0_0_0_1px_hsl(var(--sidebar-accent)/0.45)]',
+              'before:absolute before:left-0 before:top-1/2 before:h-6 before:w-1 before:-translate-y-1/2 before:rounded-r-full before:bg-sidebar-accent',
+            )
+          : 'font-medium text-sidebar-foreground/60 hover:bg-white/8 hover:text-sidebar-foreground',
+      )}
+    >
+      <BookOpen
+        className={cn('h-4 w-4 shrink-0', active ? 'text-sidebar-accent' : 'text-sidebar-foreground/55')}
+        strokeWidth={active ? 2.5 : 2}
+        aria-hidden
+      />
+      {!collapsed ? <span className="flex-1 truncate text-left">Discipleship</span> : null}
+      {!collapsed ? (
+        <ChevronDown
+          className={cn('h-3.5 w-3.5 shrink-0 transition-transform', open ? 'rotate-0' : '-rotate-90')}
+          aria-hidden
+        />
+      ) : null}
+    </button>
+  );
+}
+
+function useResolvedOversight(
+  pathname: string,
+  access: {
+    isChurchStaff: boolean;
+    isEstablishmentLeader: boolean;
+    isCellBranchWorkspaceUser: boolean;
+    workforceLeaderUnitIds: string[];
+    otherServiceUnitIds: string[];
+    unitAdminUnitIds: string[];
+    unitDeputyUnitIds: string[];
+    establishmentLeaderUnitIds: string[];
+  },
+) {
+  const { staffSidebarMode, activeUnitId, unitsById, allActiveUnits } = useActiveServiceUnit();
+  const activeUnitName =
+    activeUnitId && unitsById[activeUnitId] ? unitsById[activeUnitId].name : null;
+  return useMemo(
+    () =>
+      resolveOversightMenu({
+        pathname,
+        ...access,
+        activeUnitId,
+        activeUnitName,
+        staffSidebarMode: access.isChurchStaff ? staffSidebarMode : undefined,
+        allActiveUnitCount: allActiveUnits.length,
+      }),
+    [pathname, access, activeUnitId, activeUnitName, staffSidebarMode, allActiveUnits.length],
+  );
+}
+
+function DesktopSidebar({
+  onNavigate,
+  expanded,
+  onToggleExpanded,
+}: {
+  onNavigate?: () => void;
+  expanded: boolean;
+  onToggleExpanded: () => void;
+}) {
   const pathname = usePathname();
   const {
     canAccessFollowUp,
@@ -76,30 +225,105 @@ function DesktopSidebar({ onNavigate }: { onNavigate?: () => void }) {
     canAccessMyProfile,
     canAccessSermonNote,
     canAccessMinistryCells,
+    isCellBranchWorkspaceUser,
     canManageStaff,
     userRoles,
-    isPlatformAdmin,
+    isPlatformOperator,
+    hasPlatformPermission,
     isChurchStaff,
+    unitAdminUnitIds,
+    unitDeputyUnitIds,
+    establishmentLeaderUnitIds,
+    workforceLeaderUnitIds,
+    otherServiceUnitIds,
+    isProvincialPastor,
+    establishmentAccess,
     churchName,
     user,
     member,
     enabledModules,
     isLoading: accessLoading,
+    canAccessChopAttendance,
+    canReviewChopPool,
   } = useModuleAccess();
 
-  const memberNav = useMemo(
+  const moduleGrants = useApiQuery<{ allow: string[]; deny: string[] }>(
+    ['module-grants-mine'],
+    '/access/module-grants/mine',
+    { enabled: Boolean(user) && !isPlatformOperator, retry: false, staleTime: 30_000 },
+  );
+
+  const chopPoolSummary = useApiQuery<{ pendingCount: number }>(
+    ['chop-pool-summary'],
+    '/membership/chop-attendance/pool/summary',
+    {
+      enabled: Boolean(user) && !isPlatformOperator && canReviewChopPool,
+      staleTime: 60_000,
+      refetchInterval: 60_000,
+      retry: false,
+    },
+  );
+  const chopPendingNav = chopPoolSummary.data?.pendingCount ?? 0;
+  const chopNavEligible = canAccessChopAttendance || canReviewChopPool;
+
+  const isEstablishmentLeader = isEstablishmentVolunteerManager(
+    establishmentAccess,
+    isChurchStaff,
+    establishmentLeaderUnitIds,
+  );
+  const oversight = useResolvedOversight(pathname, {
+    isChurchStaff,
+    isEstablishmentLeader,
+    isCellBranchWorkspaceUser,
+    workforceLeaderUnitIds,
+    otherServiceUnitIds,
+    unitAdminUnitIds,
+    unitDeputyUnitIds,
+    establishmentLeaderUnitIds,
+  });
+
+  const platformNav = useMemo(
     () =>
-      buildVisibleMemberNav(
-        {
-          canAccessFollowUp,
-          canAccessServiceUnitHub,
-          canAccessDepartmentTools,
-          canAccessMyProfile,
-          canAccessSermonNote,
-          canAccessMinistryCells,
-          accessLoading,
-        },
-        enabledModules,
+      platformNavAll.filter(
+        (item) => !item.permission || hasPlatformPermission(item.permission),
+      ),
+    [hasPlatformPermission],
+  );
+
+  const memberGateAccess = {
+    canAccessFollowUp,
+    canAccessServiceUnitHub,
+    canAccessDepartmentTools,
+    canAccessMyProfile,
+    canAccessSermonNote,
+    canAccessMinistryCells,
+    canAccessChopAttendance: chopNavEligible,
+    accessLoading,
+  };
+  const memberWorkNav = useMemo(
+    () =>
+      applyModuleGrantNav(buildVisibleMemberWorkNav(memberGateAccess, enabledModules), moduleGrants.data),
+    [
+      canAccessFollowUp,
+      canAccessServiceUnitHub,
+      canAccessDepartmentTools,
+      canAccessMyProfile,
+      canAccessSermonNote,
+      canAccessMinistryCells,
+      chopNavEligible,
+      accessLoading,
+      enabledModules,
+      moduleGrants.data,
+    ],
+  );
+  const memberCommunityNav = useMemo(
+    () =>
+      withChopPoolNavBadges(
+        applyModuleGrantNav(
+          buildVisibleMemberCommunityNav(memberGateAccess, enabledModules),
+          moduleGrants.data,
+        ),
+        chopPendingNav,
       ),
     [
       canAccessFollowUp,
@@ -108,16 +332,64 @@ function DesktopSidebar({ onNavigate }: { onNavigate?: () => void }) {
       canAccessMyProfile,
       canAccessSermonNote,
       canAccessMinistryCells,
+      chopNavEligible,
       accessLoading,
       enabledModules,
+      moduleGrants.data,
+      chopPendingNav,
     ],
   );
   const isChurchLeadership =
     isChurchAdminRole(userRoles) || isPastorRole(userRoles) || isChurchStaff;
   const isPastor = isPastorRole(userRoles);
   const isChurchAdmin = isChurchAdminRole(userRoles);
-  const staffNav = useMemo(
-    () =>
+  /** Unit Leader / Assistant / Secretary — not full church ADMIN/PASTOR. */
+  const isUnitAdminOnly =
+    !isChurchStaff &&
+    !isEstablishmentLeader &&
+    (unitAdminUnitIds.length > 0 || unitDeputyUnitIds.length > 0);
+  const useStaffStyleNav =
+    isChurchStaff ||
+    oversight.mode === 'workforce' ||
+    oversight.mode === 'wsf' ||
+    oversight.mode === 'cell-minister' ||
+    oversight.mode === 'establishment' ||
+    oversight.mode === 'unit-leader' ||
+    (oversight.mode === 'passthrough' && (isUnitAdminOnly || isEstablishmentLeader));
+  /** Community accordion starts collapsed for staff and members. */
+  const [communityOpen, setCommunityOpen] = useState(false);
+  const [discipleshipOpen, setDiscipleshipOpen] = useState(false);
+
+  useEffect(() => {
+    setDiscipleshipOpen(pathname.startsWith('/dashboard/discipleship'));
+  }, [pathname]);
+
+  const staffNav = useMemo(() => {
+    const finish = (items: DashboardNavItem[]) =>
+      withChopPoolNavBadges(applyModuleGrantNav(items, moduleGrants.data), chopPendingNav);
+    if (
+      oversight.mode === 'workforce' ||
+      oversight.mode === 'wsf' ||
+      oversight.mode === 'cell-minister'
+    ) {
+      const items = oversight.leadership ?? [];
+      return finish(enabledModules ? filterNavByTenantModules(items, enabledModules) : items);
+    }
+    if (oversight.mode === 'establishment' || (isEstablishmentLeader && oversight.mode === 'passthrough')) {
+      return finish(
+        enabledModules
+          ? filterNavByTenantModules(ESTABLISHMENT_UNIT_LEADER_NAV, enabledModules)
+          : ESTABLISHMENT_UNIT_LEADER_NAV,
+      );
+    }
+    if (oversight.mode === 'unit-leader' || (isUnitAdminOnly && oversight.mode === 'passthrough')) {
+      return finish(
+        enabledModules
+          ? filterNavByTenantModules(UNIT_ADMIN_LEADERSHIP_NAV, enabledModules)
+          : UNIT_ADMIN_LEADERSHIP_NAV,
+      );
+    }
+    return finish(
       filterStaffNav(
         STAFF_LEADERSHIP_NAV,
         {
@@ -128,98 +400,333 @@ function DesktopSidebar({ onNavigate }: { onNavigate?: () => void }) {
         },
         enabledModules,
       ),
-    [canManageStaff, isChurchLeadership, isPastor, isChurchAdmin, enabledModules],
+    );
+  }, [
+    oversight,
+    isEstablishmentLeader,
+    isUnitAdminOnly,
+    canManageStaff,
+    isChurchLeadership,
+    isPastor,
+    isChurchAdmin,
+    enabledModules,
+    moduleGrants.data,
+    chopPendingNav,
+  ]);
+  const discipleshipDenied = (moduleGrants.data?.deny ?? []).some(
+    (key) => key === '/dashboard/discipleship' || key.startsWith('/dashboard/discipleship/'),
   );
-  const staffCommunityNav = useMemo(
-    () =>
+  const discipleshipNav = discipleshipDenied
+    ? []
+    : visibleDiscipleshipNav(
+        (moduleGrants.data?.allow ?? []).some(
+          (key) => key === '/dashboard/discipleship' || key.startsWith('/dashboard/discipleship/'),
+        ) ||
+          canSeeDiscipleshipMenu({
+            isChurchStaff,
+            isEstablishmentLeader,
+            workforceLeaderUnitIds,
+            isProvincialPastor,
+          }),
+        [],
+      );
+  const staffCommunityNav = useMemo(() => {
+    const establishmentCommunity =
+      oversight.mode === 'establishment' ||
+      (oversight.mode === 'passthrough' && isEstablishmentLeader);
+    if (establishmentCommunity) return [];
+    const base = applyModuleGrantNav(
       filterStaffNav(
         STAFF_COMMUNITY_NAV,
         {
           canManageStaff,
-          isChurchLeadership,
+          isChurchLeadership:
+            isChurchLeadership ||
+            isUnitAdminOnly ||
+            oversight.mode === 'workforce' ||
+            oversight.mode === 'wsf' ||
+            oversight.mode === 'cell-minister' ||
+            oversight.mode === 'unit-leader',
           isPastor,
           isChurchAdmin,
           canAccessDepartmentTools,
         },
         enabledModules,
       ),
-    [
-      canManageStaff,
-      isChurchLeadership,
-      isPastor,
-      isChurchAdmin,
-      canAccessDepartmentTools,
-      enabledModules,
-    ],
-  );
-  const homeHref = isPlatformAdmin
+      moduleGrants.data,
+    );
+    const wrap = (items: DashboardNavItem[]) =>
+      withChopPoolNavBadges(items, chopPendingNav);
+    if (
+      !isUnitAdminOnly &&
+      oversight.mode !== 'workforce' &&
+      oversight.mode !== 'wsf' &&
+      oversight.mode !== 'cell-minister' &&
+      oversight.mode !== 'unit-leader'
+    ) {
+      return wrap(base);
+    }
+    return wrap(base.filter((item) => item.href !== '/dashboard/service-units'));
+  }, [
+    oversight,
+    canManageStaff,
+    isChurchLeadership,
+    isEstablishmentLeader,
+    isUnitAdminOnly,
+    isPastor,
+    isChurchAdmin,
+    canAccessDepartmentTools,
+    enabledModules,
+    moduleGrants.data,
+    chopPendingNav,
+  ]);
+  const homeHref = isPlatformOperator
     ? '/dashboard/platform'
     : isChurchStaff
       ? '/dashboard'
-      : '/dashboard/lounge';
+      : memberHomePath({
+          unitAdminUnitIds,
+          unitDeputyUnitIds,
+          establishmentLeaderUnitIds,
+          workforceLeaderUnitIds,
+          canAccessFollowUp,
+          establishmentMode: establishmentAccess.mode,
+          isCellBranchWorkspaceUser,
+        });
+
+  const collapsed = !expanded;
 
   return (
     <>
-      <div className="flex h-16 items-center border-b border-sidebar-muted px-5">
-        <Link href={homeHref} onClick={onNavigate}>
-          <BrandMark variant="light" />
+      <div
+        className={cn(
+          'flex flex-col border-b border-sidebar-muted',
+          collapsed ? 'items-center gap-1 px-1 py-2' : 'h-16 flex-row items-center justify-between gap-2 px-3',
+        )}
+      >
+        <Link
+          href={homeHref}
+          onClick={onNavigate}
+          className={cn('min-w-0', collapsed && 'flex justify-center')}
+          title="Church Hub home"
+        >
+          {collapsed ? (
+            <span className="flex h-9 w-9 items-center justify-center">
+              <BrandIcon variant="light" className="h-8 w-8" />
+            </span>
+          ) : (
+            <BrandMark variant="light" />
+          )}
         </Link>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 shrink-0 text-sidebar-foreground/80 hover:bg-sidebar-muted hover:text-sidebar-foreground"
+          onClick={onToggleExpanded}
+          aria-label={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
+          title={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
+        >
+          {expanded ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
+        </Button>
       </div>
-      <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-        {isPlatformAdmin ? (
+      <nav className="sidebar-scroll flex-1 space-y-1 overflow-y-auto p-2">
+        {isPlatformOperator ? (
           platformNav.map((item) => (
-            <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} />
+            <NavLink
+              key={item.href}
+              item={item}
+              pathname={pathname}
+              onNavigate={onNavigate}
+              collapsed={collapsed}
+            />
           ))
-        ) : isChurchStaff ? (
+        ) : useStaffStyleNav ? (
           <>
             {staffNav.length > 0 && (
               <>
-                <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
-                  Leadership
-                </p>
-                {staffNav.map((item) => (
-                  <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} />
+                {!collapsed ? (
+                  <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
+                    Leadership
+                  </p>
+                ) : null}
+                {staffNav
+                  .slice(
+                    0,
+                    (staffNav.findIndex((item) => item.href === '/dashboard/establishment') + 1) ||
+                      staffNav.length,
+                  )
+                  .map((item) => (
+                  <NavLink
+                    key={item.href}
+                    item={item}
+                    pathname={pathname}
+                    onNavigate={onNavigate}
+                    collapsed={collapsed}
+                  />
                 ))}
               </>
             )}
+            {discipleshipNav.length > 0 && (
+              <div>
+                <DiscipleshipToggle
+                  collapsed={collapsed}
+                  open={discipleshipOpen}
+                  pathname={pathname}
+                  onToggle={() => {
+                    if (collapsed) onToggleExpanded();
+                    setDiscipleshipOpen((o) => (collapsed ? true : !o));
+                    setCommunityOpen(false);
+                  }}
+                />
+                {!collapsed && discipleshipOpen
+                  ? discipleshipNav.map((item) => (
+                      <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} collapsed={collapsed} />
+                    ))
+                  : null}
+              </div>
+            )}
+            {staffNav
+              .slice(
+                (staffNav.findIndex((item) => item.href === '/dashboard/establishment') + 1) ||
+                  staffNav.length,
+              )
+              .map((item) => (
+              <NavLink
+                key={item.href}
+                item={item}
+                pathname={pathname}
+                onNavigate={onNavigate}
+                collapsed={collapsed}
+              />
+            ))}
             {staffCommunityNav.length > 0 && (
-              <>
-                <p className="mb-2 mt-4 px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
-                  Community
-                </p>
-                {staffCommunityNav.map((item) => (
-                  <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} />
-                ))}
-              </>
+              <div className={cn(!collapsed && 'mt-4')}>
+                {!collapsed ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCommunityOpen((o) => !o);
+                      setDiscipleshipOpen(false);
+                    }}
+                    className="mb-2 flex w-full items-center justify-between px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40 hover:text-sidebar-foreground/70"
+                    aria-expanded={communityOpen}
+                  >
+                    <span>Community</span>
+                    <ChevronDown
+                      className={cn(
+                        'h-3.5 w-3.5 shrink-0 transition-transform',
+                        communityOpen ? 'rotate-0' : '-rotate-90',
+                      )}
+                      aria-hidden
+                    />
+                  </button>
+                ) : null}
+                {(collapsed || communityOpen)
+                  ? staffCommunityNav.map((item) => (
+                      <NavLink
+                        key={item.href}
+                        item={item}
+                        pathname={pathname}
+                        onNavigate={onNavigate}
+                        collapsed={collapsed}
+                      />
+                    ))
+                  : null}
+              </div>
             )}
           </>
         ) : (
           <>
-            <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
-              Community
-            </p>
-            {memberNav.map((item) => (
-              <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} />
+            {memberWorkNav.map((item) => (
+              <NavLink
+                key={item.href}
+                item={item}
+                pathname={pathname}
+                onNavigate={onNavigate}
+                collapsed={collapsed}
+              />
             ))}
+            {discipleshipNav.length > 0 && (
+              <div>
+                <DiscipleshipToggle
+                  collapsed={collapsed}
+                  open={discipleshipOpen}
+                  pathname={pathname}
+                  onToggle={() => {
+                    if (collapsed) onToggleExpanded();
+                    setDiscipleshipOpen((o) => (collapsed ? true : !o));
+                    setCommunityOpen(false);
+                  }}
+                />
+                {!collapsed && discipleshipOpen
+                  ? discipleshipNav.map((item) => (
+                      <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} collapsed={collapsed} />
+                    ))
+                  : null}
+              </div>
+            )}
+            {memberCommunityNav.length > 0 && (
+              <div className={cn(memberWorkNav.length > 0 && !collapsed && 'mt-4')}>
+                {!collapsed ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCommunityOpen((o) => !o);
+                      setDiscipleshipOpen(false);
+                    }}
+                    className="mb-2 flex w-full items-center justify-between px-3 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40 hover:text-sidebar-foreground/70"
+                    aria-expanded={communityOpen}
+                  >
+                    <span>Community</span>
+                    <ChevronDown
+                      className={cn(
+                        'h-3.5 w-3.5 shrink-0 transition-transform',
+                        communityOpen ? 'rotate-0' : '-rotate-90',
+                      )}
+                      aria-hidden
+                    />
+                  </button>
+                ) : null}
+                {(collapsed || communityOpen)
+                  ? memberCommunityNav.map((item) => (
+                      <NavLink
+                        key={item.href}
+                        item={item}
+                        pathname={pathname}
+                        onNavigate={onNavigate}
+                        collapsed={collapsed}
+                      />
+                    ))
+                  : null}
+              </div>
+            )}
           </>
         )}
       </nav>
-      {!isPlatformAdmin && (user || member) && (
-        <div className="space-y-2 border-t border-sidebar-muted px-3 py-3">
-          <div className="px-1">
-            <p className="truncate text-xs font-medium text-sidebar-foreground">
-              {userDisplayName(user, member)}
-            </p>
-            {churchName && (
-              <p className="truncate text-[10px] text-sidebar-foreground/50">{churchName}</p>
-            )}
-          </div>
-          <LogoutButton variant="sidebar" />
+      {!isPlatformOperator && (user || member) && (
+        <div
+          className={cn(
+            'space-y-2 border-t border-sidebar-muted py-3',
+            collapsed ? 'px-1' : 'px-3',
+          )}
+        >
+          {!collapsed ? (
+            <div className="px-1">
+              <p className="truncate text-xs font-medium text-sidebar-foreground">
+                {userDisplayName(user, member)}
+              </p>
+              {churchName && (
+                <p className="truncate text-[10px] text-sidebar-foreground/50">{churchName}</p>
+              )}
+            </div>
+          ) : null}
+          <LogoutButton variant="sidebar" iconOnly={collapsed} />
         </div>
       )}
-      {isPlatformAdmin && (
-        <div className="border-t border-sidebar-muted p-3">
-          <LogoutButton variant="sidebar" />
+      {isPlatformOperator && (
+        <div className={cn('border-t border-sidebar-muted', collapsed ? 'p-1' : 'p-3')}>
+          <LogoutButton variant="sidebar" iconOnly={collapsed} />
         </div>
       )}
     </>
@@ -227,8 +734,82 @@ function DesktopSidebar({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
+  return (
+    <ModuleChromeProvider>
+      <DashboardShellInner>{children}</DashboardShellInner>
+    </ModuleChromeProvider>
+  );
+}
+
+function DashboardShellInner({ children }: { children: React.ReactNode }) {
+  const {
+    isChurchStaff,
+    isPlatformOperator,
+    isCellBranchWorkspaceUser,
+    canUseDashboardUnitSwitcher,
+    unitAdminUnitIds,
+    unitDeputyUnitIds,
+    workforceLeaderUnitIds,
+    establishmentLeaderUnitIds,
+    otherServiceUnitIds,
+  } = useModuleAccess();
+  const volunteerUnitIds = useMemo(
+    () =>
+      volunteerSwitchableUnitIds({
+        unitAdminUnitIds,
+        unitDeputyUnitIds,
+        workforceLeaderUnitIds,
+        establishmentLeaderUnitIds,
+        otherServiceUnitIds,
+        isCellBranchWorkspaceUser,
+      }),
+    [
+      unitAdminUnitIds,
+      unitDeputyUnitIds,
+      workforceLeaderUnitIds,
+      establishmentLeaderUnitIds,
+      otherServiceUnitIds,
+      isCellBranchWorkspaceUser,
+    ],
+  );
+  const unitChoicesQueryEnabled =
+    !isPlatformOperator &&
+    (isChurchStaff ||
+      (canUseDashboardUnitSwitcher && volunteerUnitIds.length > 1) ||
+      (isCellBranchWorkspaceUser && volunteerUnitIds.length > 1));
+  const unitChoices = useApiQuery<Array<{ id: string; name: string }>>(
+    ['unit-switcher'],
+    '/service-units/switcher',
+    { enabled: unitChoicesQueryEnabled, staleTime: 60_000, retry: false },
+  );
+  const switcherUnits = useMemo(() => unitChoices.data ?? [], [unitChoices.data]);
+  const allowedUnitIds = useMemo(() => {
+    if (isChurchStaff) return new Set(switcherUnits.map((unit) => unit.id));
+    const apiIds = new Set(switcherUnits.map((unit) => unit.id));
+    const allowed = volunteerUnitIds.filter(
+      (id) => id === CELL_MINISTER_SWITCHER_VALUE || apiIds.has(id),
+    );
+    return new Set(allowed);
+  }, [switcherUnits, isChurchStaff, volunteerUnitIds]);
+  return (
+    <ActiveServiceUnitProvider
+      isChurchStaff={isChurchStaff}
+      units={switcherUnits}
+      allowedUnitIds={allowedUnitIds}
+      includeCellMinisterWorkspace={isCellBranchWorkspaceUser}
+    >
+      <DashboardShellFrame>{children}</DashboardShellFrame>
+    </ActiveServiceUnitProvider>
+  );
+}
+
+function DashboardShellFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
+  /** Desktop nav starts collapsed; user can expand via the panel icon. */
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const { stickyModuleTitle } = useModuleChrome();
   const {
     canAccessFollowUp,
     canAccessServiceUnitHub,
@@ -236,30 +817,82 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     canAccessMyProfile,
     canAccessSermonNote,
     canAccessMinistryCells,
+    isCellBranchWorkspaceUser,
     canManageStaff,
     userRoles,
-    isPlatformAdmin,
+    isPlatformOperator,
     isChurchStaff,
+    unitAdminUnitIds,
+    unitDeputyUnitIds,
+    establishmentLeaderUnitIds,
+    workforceLeaderUnitIds,
+    otherServiceUnitIds,
+    isProvincialPastor,
+    establishmentAccess,
     churchName,
     user,
     member,
     enabledModules,
     isLoading: accessLoading,
+    canAccessChopAttendance,
+    canReviewChopPool,
   } = useModuleAccess();
+
+  const moduleGrants = useApiQuery<{ allow: string[]; deny: string[] }>(
+    ['module-grants-mine'],
+    '/access/module-grants/mine',
+    { enabled: Boolean(user) && !isPlatformOperator, retry: false, staleTime: 30_000 },
+  );
+
+  const chopPoolSummary = useApiQuery<{ pendingCount: number }>(
+    ['chop-pool-summary'],
+    '/membership/chop-attendance/pool/summary',
+    {
+      enabled: Boolean(user) && !isPlatformOperator && canReviewChopPool,
+      staleTime: 60_000,
+      refetchInterval: 60_000,
+      retry: false,
+    },
+  );
+  const chopPendingNav = chopPoolSummary.data?.pendingCount ?? 0;
+  const chopNavEligible = canAccessChopAttendance || canReviewChopPool;
+
+  const isEstablishmentLeader = isEstablishmentVolunteerManager(
+    establishmentAccess,
+    isChurchStaff,
+    establishmentLeaderUnitIds,
+  );
+  const oversight = useResolvedOversight(pathname, {
+    isChurchStaff,
+    isEstablishmentLeader,
+    isCellBranchWorkspaceUser,
+    workforceLeaderUnitIds,
+    otherServiceUnitIds,
+    unitAdminUnitIds,
+    unitDeputyUnitIds,
+    establishmentLeaderUnitIds,
+  });
 
   const memberNav = useMemo(
     () =>
-      buildVisibleMemberNav(
-        {
-          canAccessFollowUp,
-          canAccessServiceUnitHub,
-          canAccessDepartmentTools,
-          canAccessMyProfile,
-          canAccessSermonNote,
-          canAccessMinistryCells,
-          accessLoading,
-        },
-        enabledModules,
+      withChopPoolNavBadges(
+        applyModuleGrantNav(
+          buildVisibleMemberNav(
+            {
+              canAccessFollowUp,
+              canAccessServiceUnitHub,
+              canAccessDepartmentTools,
+              canAccessMyProfile,
+              canAccessSermonNote,
+              canAccessMinistryCells,
+              canAccessChopAttendance: chopNavEligible,
+              accessLoading,
+            },
+            enabledModules,
+          ),
+          moduleGrants.data,
+        ),
+        chopPendingNav,
       ),
     [
       canAccessFollowUp,
@@ -268,16 +901,55 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       canAccessMyProfile,
       canAccessSermonNote,
       canAccessMinistryCells,
+      chopNavEligible,
       accessLoading,
       enabledModules,
+      moduleGrants.data,
+      chopPendingNav,
     ],
   );
   const isChurchLeadership =
     isChurchAdminRole(userRoles) || isPastorRole(userRoles) || isChurchStaff;
   const isPastor = isPastorRole(userRoles);
   const isChurchAdmin = isChurchAdminRole(userRoles);
-  const staffNav = useMemo(
-    () =>
+  const isUnitAdminOnly =
+    !isChurchStaff &&
+    !isEstablishmentLeader &&
+    (unitAdminUnitIds.length > 0 || unitDeputyUnitIds.length > 0);
+  const useStaffStyleNav =
+    isChurchStaff ||
+    oversight.mode === 'workforce' ||
+    oversight.mode === 'wsf' ||
+    oversight.mode === 'cell-minister' ||
+    oversight.mode === 'establishment' ||
+    oversight.mode === 'unit-leader' ||
+    (oversight.mode === 'passthrough' && (isUnitAdminOnly || isEstablishmentLeader));
+  const staffNav = useMemo(() => {
+    const finish = (items: DashboardNavItem[]) =>
+      withChopPoolNavBadges(applyModuleGrantNav(items, moduleGrants.data), chopPendingNav);
+    if (
+      oversight.mode === 'workforce' ||
+      oversight.mode === 'wsf' ||
+      oversight.mode === 'cell-minister'
+    ) {
+      const items = oversight.leadership ?? [];
+      return finish(enabledModules ? filterNavByTenantModules(items, enabledModules) : items);
+    }
+    if (oversight.mode === 'establishment' || (isEstablishmentLeader && oversight.mode === 'passthrough')) {
+      return finish(
+        enabledModules
+          ? filterNavByTenantModules(ESTABLISHMENT_UNIT_LEADER_NAV, enabledModules)
+          : ESTABLISHMENT_UNIT_LEADER_NAV,
+      );
+    }
+    if (oversight.mode === 'unit-leader' || (isUnitAdminOnly && oversight.mode === 'passthrough')) {
+      return finish(
+        enabledModules
+          ? filterNavByTenantModules(UNIT_ADMIN_LEADERSHIP_NAV, enabledModules)
+          : UNIT_ADMIN_LEADERSHIP_NAV,
+      );
+    }
+    return finish(
       filterStaffNav(
         STAFF_LEADERSHIP_NAV,
         {
@@ -288,30 +960,86 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         },
         enabledModules,
       ),
-    [canManageStaff, isChurchLeadership, isPastor, isChurchAdmin, enabledModules],
+    );
+  }, [
+    oversight,
+    isEstablishmentLeader,
+    isUnitAdminOnly,
+    canManageStaff,
+    isChurchLeadership,
+    isPastor,
+    isChurchAdmin,
+    enabledModules,
+    moduleGrants.data,
+    chopPendingNav,
+  ]);
+  const discipleshipDenied = (moduleGrants.data?.deny ?? []).some(
+    (key) => key === '/dashboard/discipleship' || key.startsWith('/dashboard/discipleship/'),
   );
-  const staffCommunityNav = useMemo(
-    () =>
+  const discipleshipNav = discipleshipDenied
+    ? []
+    : visibleDiscipleshipNav(
+        (moduleGrants.data?.allow ?? []).some(
+          (key) => key === '/dashboard/discipleship' || key.startsWith('/dashboard/discipleship/'),
+        ) ||
+          canSeeDiscipleshipMenu({
+            isChurchStaff,
+            isEstablishmentLeader,
+            workforceLeaderUnitIds,
+            isProvincialPastor,
+          }),
+        [],
+      );
+  const staffCommunityNav = useMemo(() => {
+    const establishmentCommunity =
+      oversight.mode === 'establishment' ||
+      (oversight.mode === 'passthrough' && isEstablishmentLeader);
+    if (establishmentCommunity) return [];
+    const base = applyModuleGrantNav(
       filterStaffNav(
         STAFF_COMMUNITY_NAV,
         {
           canManageStaff,
-          isChurchLeadership,
+          isChurchLeadership:
+            isChurchLeadership ||
+            isUnitAdminOnly ||
+            oversight.mode === 'workforce' ||
+            oversight.mode === 'wsf' ||
+            oversight.mode === 'cell-minister' ||
+            oversight.mode === 'unit-leader',
           isPastor,
           isChurchAdmin,
           canAccessDepartmentTools,
         },
         enabledModules,
       ),
-    [
-      canManageStaff,
-      isChurchLeadership,
-      isPastor,
-      isChurchAdmin,
-      canAccessDepartmentTools,
-      enabledModules,
-    ],
-  );
+      moduleGrants.data,
+    );
+    const wrap = (items: DashboardNavItem[]) =>
+      withChopPoolNavBadges(items, chopPendingNav);
+    if (
+      !isUnitAdminOnly &&
+      oversight.mode !== 'workforce' &&
+      oversight.mode !== 'wsf' &&
+      oversight.mode !== 'cell-minister' &&
+      oversight.mode !== 'unit-leader'
+    ) {
+      return wrap(base);
+    }
+    return wrap(base.filter((item) => item.href !== '/dashboard/service-units'));
+  }, [
+    oversight,
+    canManageStaff,
+    isChurchLeadership,
+    isEstablishmentLeader,
+    isUnitAdminOnly,
+    isPastor,
+    isChurchAdmin,
+    canAccessDepartmentTools,
+    enabledModules,
+    moduleGrants.data,
+    chopPendingNav,
+  ]);
 
   const displayName = userDisplayName(user, member);
   const initials = memberInitials(displayName);
@@ -327,80 +1055,150 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         }
       : null;
   const pageTitle = getAppRouteTitle(pathname);
-  const showMobileApp = !isPlatformAdmin;
+  const showMobileApp = !isPlatformOperator;
   const showMobilePageTitle = showMobileApp && pageTitle && !hasModulePageChrome(pathname);
-  const homeHref = isPlatformAdmin
+  const mobilePrimaryNav = useMemo(
+    () => (useStaffStyleNav ? [...staffNav, ...discipleshipNav] : memberNav).slice(0, 4),
+    [useStaffStyleNav, staffNav, discipleshipNav, memberNav],
+  );
+  const mobileOverflowHrefs = useMemo(() => {
+    const primary = new Set(mobilePrimaryNav.map((item) => item.href));
+    const pool = useStaffStyleNav
+      ? [...staffNav, ...discipleshipNav, ...staffCommunityNav, OUTREACH_NAV_ITEM, ...OPEN_MEMBER_NAV]
+      : memberNav;
+    return [...new Set(pool.map((item) => item.href))].filter((href) => !primary.has(href));
+  }, [mobilePrimaryNav, useStaffStyleNav, staffNav, discipleshipNav, staffCommunityNav, memberNav]);
+  const homeHref = isPlatformOperator
     ? '/dashboard/platform'
     : isChurchStaff
       ? '/dashboard'
-      : '/dashboard/lounge';
+      : memberHomePath({
+          unitAdminUnitIds,
+          unitDeputyUnitIds,
+          establishmentLeaderUnitIds,
+          workforceLeaderUnitIds,
+          canAccessFollowUp,
+          establishmentMode: establishmentAccess.mode,
+          isCellBranchWorkspaceUser,
+        });
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_EXPANDED_KEY, '0');
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const toggleSidebarExpanded = () => {
+    setSidebarExpanded((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_EXPANDED_KEY, next ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
   return (
     <div className="app-root min-h-[100dvh] bg-[hsl(var(--muted))]">
       <div className="app-frame relative mx-auto flex min-h-[100dvh] w-full max-w-[100%] flex-col bg-background xl:max-w-none">
-        {/* Desktop sidebar */}
-        <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col bg-sidebar xl:flex">
-          <DesktopSidebar />
+        {/* Desktop sidebar — collapsed by default (icon rail) */}
+        <aside
+          className={cn(
+            'fixed inset-y-0 left-0 z-40 hidden max-w-64 flex-col overflow-hidden bg-sidebar transition-[width] duration-200 xl:flex',
+            sidebarExpanded ? 'w-64' : 'w-16',
+          )}
+        >
+          <DesktopSidebar
+            expanded={sidebarExpanded}
+            onToggleExpanded={toggleSidebarExpanded}
+          />
         </aside>
 
-        <div className="flex min-h-[100dvh] flex-1 flex-col xl:pl-64">
+        <div
+          className={cn(
+            'flex min-h-[100dvh] min-w-0 flex-1 flex-col transition-[padding] duration-200',
+            sidebarExpanded ? 'xl:pl-64' : 'xl:pl-16',
+          )}
+        >
           {/* Mobile / tablet app header */}
-          <header className="app-top-bar sticky top-0 z-40 flex h-[calc(3rem+env(safe-area-inset-top))] shrink-0 items-end border-b border-border/80 bg-card/90 px-4 pb-2 backdrop-blur-xl xl:h-16 xl:items-center xl:px-6">
-            <div className="flex w-full items-center gap-2 pt-[env(safe-area-inset-top)] xl:pt-0">
+          <header className="app-top-bar sticky top-0 z-40 shrink-0 border-b border-border/80 bg-card/90 px-2 pb-2 pt-[calc(0.375rem+env(safe-area-inset-top))] backdrop-blur-xl sm:px-3 xl:flex xl:min-h-16 xl:items-center xl:px-6 xl:pb-2.5 xl:pt-3">
+            <div className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2 xl:min-h-[2.5rem]">
+              <Link
+                href={homeHref}
+                className="shrink-0 xl:hidden"
+                aria-label="Church Hub home"
+                title="Church Hub"
+              >
+                <BrandIcon variant="dark" className="h-7 w-7 sm:h-8 sm:w-8" />
+              </Link>
               {showMobileApp ? (
-                <>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                      {churchName ?? 'Church Hub'}
-                    </p>
-                    {showMobilePageTitle ? (
-                      <h1 className="truncate font-heading text-lg font-bold leading-tight">{pageTitle}</h1>
-                    ) : null}
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    type="button"
-                    className="relative h-10 w-10 shrink-0 rounded-full p-0"
-                    aria-label="Notifications"
-                    asChild
+                <div className="min-w-0 flex-1 overflow-hidden xl:max-w-none">
+                  <p
+                    className="truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
+                    title={stickyModuleTitle ?? churchName ?? 'Church Hub'}
                   >
-                    <Link href="/dashboard/communications">
-                      <Bell className="h-5 w-5" />
-                      <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-destructive" />
-                    </Link>
-                  </Button>
+                    {stickyModuleTitle ?? churchName ?? 'Church Hub'}
+                  </p>
+                  {showMobilePageTitle && !stickyModuleTitle ? (
+                    <h1 className="truncate font-heading text-base font-bold leading-tight sm:text-lg">
+                      {pageTitle}
+                    </h1>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="min-w-0 flex-1 xl:hidden" />
+              )}
+              <div className="ml-auto flex max-w-[58%] shrink-0 items-center justify-end gap-0.5 sm:max-w-none sm:gap-1.5">
+                <ServiceUnitSwitcher
+                  isChurchStaff={isChurchStaff}
+                  isCellBranchWorkspaceUser={isCellBranchWorkspaceUser}
+                  unitAdminUnitIds={unitAdminUnitIds}
+                  unitDeputyUnitIds={unitDeputyUnitIds}
+                  workforceLeaderUnitIds={workforceLeaderUnitIds}
+                  establishmentLeaderUnitIds={establishmentLeaderUnitIds}
+                  otherServiceUnitIds={otherServiceUnitIds}
+                />
+                {!pathname.startsWith('/dashboard/wsf') &&
+                !pathname.startsWith('/dashboard/cell-minister') ? (
+                  <WsfReplyModal />
+                ) : null}
+                {(isChurchStaff || (unitAdminUnitIds.length > 0 && workforceLeaderUnitIds.length === 0)) &&
+                !pathname.startsWith('/dashboard/workforce') ? (
+                  <WorkforceReplyModal />
+                ) : null}
+                <NotificationBell />
+                {showMobileApp ? (
                   <Link
                     href="/dashboard/settings"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-2 ring-border"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full ring-2 ring-border sm:h-10 sm:w-10"
                     aria-label="Account settings"
                   >
                     {avatarUser ? (
-                      <UserAvatar user={avatarUser} className="h-9 w-9" fallbackClassName="text-[10px]" />
+                      <UserAvatar user={avatarUser} className="h-8 w-8 sm:h-9 sm:w-9" fallbackClassName="text-[10px]" />
                     ) : (
-                      <Avatar className="h-9 w-9">
+                      <Avatar className="h-8 w-8 sm:h-9 sm:w-9">
                         <AvatarFallback className="bg-primary text-[10px] text-primary-foreground">
                           {initials}
                         </AvatarFallback>
                       </Avatar>
                     )}
                   </Link>
-                  <LogoutButton variant="header" />
-                </>
-              ) : (
-                <>
-                  <Link href={homeHref} className="xl:hidden">
-                    <BrandMark variant="dark" />
-                  </Link>
-                  <div className="ml-auto flex items-center gap-2">
-                    <LogoutButton variant="header" className="h-9 w-9 px-0" />
-                  </div>
-                </>
-              )}
+                ) : null}
+                <LogoutButton
+                  variant="header"
+                  className={cn(
+                    showMobileApp ? 'hidden xl:inline-flex' : 'h-9 w-9 px-0',
+                  )}
+                />
+              </div>
             </div>
           </header>
 
           <SkipToMain />
+          {!isPlatformOperator ? <WhatsNewBanner /> : null}
           <main
             id="main-content"
             tabIndex={-1}
@@ -415,15 +1213,21 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
         {showMobileApp && (
           <>
-            <MobileTabBar onMoreOpen={() => setMoreOpen(true)} />
+            <MobileTabBar
+              onMoreOpen={() => setMoreOpen(true)}
+              primaryItems={mobilePrimaryNav}
+              overflowHrefs={mobileOverflowHrefs}
+            />
             <MobileMoreMenu
               open={moreOpen}
               onClose={() => setMoreOpen(false)}
-              memberNav={memberNav}
+              memberNav={useStaffStyleNav ? memberNav : [...memberNav, ...discipleshipNav]}
               allMemberNav={MEMBER_NAV}
-              staffNav={staffNav}
+              staffNav={[...staffNav, ...discipleshipNav]}
               staffCommunityNav={staffCommunityNav}
-              isChurchStaff={isChurchStaff}
+              isChurchStaff={useStaffStyleNav}
+              primaryHrefs={mobilePrimaryNav.map((item) => item.href)}
+              communityCollapsedByDefault
             />
           </>
         )}

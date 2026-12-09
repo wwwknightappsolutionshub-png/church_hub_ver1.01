@@ -2,201 +2,208 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useModuleAccess } from '@/lib/hooks/use-module-access';
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import {
-  Bus,
-  HeartHandshake,
-  Megaphone,
-  Sparkles,
-  Users,
-} from 'lucide-react';
+import { Bus, HeartHandshake, Megaphone, Users } from 'lucide-react';
 import { api } from '@/lib/api';
-import { DEMO_ACTIVITY } from '@/lib/demo-data';
 import { normalizeDashboardMetrics, type DashboardMetrics } from '@/lib/dashboard-metrics';
+import { personalGreeting } from '@/lib/greeting';
 import { DASHBOARD_QUICK_ACTIONS } from '@/lib/quick-actions';
-import { DashboardModuleShell } from '@/components/layout/DashboardModuleShell';
-import { QuickActionsList, QuickActionsMenu } from '@/components/dashboard/QuickActionsMenu';
+import { MODULE_DESCRIPTIONS } from '@/lib/module-descriptions';
+import { DashboardChurchCalendar } from '@/components/dashboard/DashboardChurchCalendar';
+import { QuickActionsMenu } from '@/components/dashboard/QuickActionsMenu';
 import { StatCard } from '@/components/dashboard/StatCard';
+import { LeadershipOverview, type LeadershipOverviewData } from '@/components/oversight/LeadershipOverview';
+import { useApiQuery } from '@/lib/hooks/use-api-query';
+import { DashboardModuleShell } from '@/components/layout/DashboardModuleShell';
+import { DashboardPageSkeleton } from '@/components/dashboard/DashboardPageSkeleton';
+import {
+  UnifiedAdminHub,
+  type UnifiedAdminHubDto,
+} from '@/components/admin/UnifiedAdminHub';
+import { CelebrationColumnsPanel } from '@/components/membership/CelebrationColumnsPanel';
+import { useModuleAccess } from '@/lib/hooks/use-module-access';
+import { memberHomePath } from '@/lib/session-role';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
-const chartTick = { fontSize: 12, fontFamily: 'Montserrat' };
-const chartTickSm = { fontSize: 11, fontFamily: 'Montserrat' };
+const STAT_TONES = [
+  'border-l-4 border-l-sky-600',
+  'border-l-4 border-l-violet-600',
+  'border-l-4 border-l-amber-500',
+  'border-l-4 border-l-emerald-600',
+] as const;
 
-const growthData = [
-  { month: 'Jan', members: 2100, outreach: 820 },
-  { month: 'Feb', members: 2250, outreach: 910 },
-  { month: 'Mar', members: 2380, outreach: 980 },
-  { month: 'Apr', members: 2510, outreach: 1050 },
-  { month: 'May', members: 2680, outreach: 1180 },
-  { month: 'Jun', members: 2847, outreach: 1248 },
-];
-
+/** Merged church home: Overview metrics + Admin Centre modules (no duplicated KPIs). */
 export default function DashboardPage() {
   const router = useRouter();
-  const { isPlatformAdmin, isChurchStaff, isLoading: accessLoading } = useModuleAccess();
-  const [metrics, setMetrics] = useState<DashboardMetrics>(() =>
-    normalizeDashboardMetrics(null),
-  );
-  const [isDemo, setIsDemo] = useState(true);
+  const {
+    isPlatformOperator,
+    isChurchStaff,
+    unitAdminUnitIds,
+    unitDeputyUnitIds,
+    canAccessFollowUp,
+    establishmentAccess,
+    isLoading: accessLoading,
+    user,
+    member,
+  } = useModuleAccess();
+  const overview = useApiQuery<LeadershipOverviewData>(['church-overview'], '/admin/overview', {
+    enabled: isChurchStaff && !isPlatformOperator,
+  });
+  const [hub, setHub] = useState<UnifiedAdminHubDto | null>(null);
+  const [metrics, setMetrics] = useState<DashboardMetrics>(() => normalizeDashboardMetrics(null));
+  const [metricsLoaded, setMetricsLoaded] = useState(false);
+  const [metricsError, setMetricsError] = useState(false);
+  const [greeting, setGreeting] = useState(() => personalGreeting(user, member));
+
+  useEffect(() => {
+    setGreeting(personalGreeting(user, member));
+  }, [user, member]);
 
   useEffect(() => {
     if (accessLoading) return;
-    if (isPlatformAdmin) {
+    if (isPlatformOperator) {
       router.replace('/dashboard/platform');
       return;
     }
     if (!isChurchStaff) {
-      router.replace('/dashboard/lounge');
+      router.replace(
+        memberHomePath({
+          unitAdminUnitIds,
+          unitDeputyUnitIds,
+          canAccessFollowUp,
+          establishmentMode: establishmentAccess.mode,
+        }),
+      );
     }
-  }, [accessLoading, isPlatformAdmin, isChurchStaff, router]);
+  }, [
+    accessLoading,
+    isPlatformOperator,
+    isChurchStaff,
+    unitAdminUnitIds,
+    unitDeputyUnitIds,
+    canAccessFollowUp,
+    establishmentAccess.mode,
+    router,
+  ]);
 
   useEffect(() => {
-    if (isPlatformAdmin) return;
+    if (isPlatformOperator || accessLoading || !isChurchStaff) return;
+    let cancelled = false;
+    setMetricsLoaded(false);
     api
-      .get('/admin/dashboard')
+      .get<UnifiedAdminHubDto>('/admin/hub')
       .then((r) => {
-        setMetrics(normalizeDashboardMetrics(r.data));
-        setIsDemo(false);
+        if (cancelled) return;
+        setHub(r.data);
+        setMetrics(normalizeDashboardMetrics(r.data.metrics));
+        setMetricsLoaded(true);
+        setMetricsError(false);
       })
-      .catch(() => {});
-  }, [isPlatformAdmin]);
-
-  const chartData = metrics.membership.byStatus.map((s) => ({
-    name: s.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-    count: s._count,
-  }));
+      .catch(() => {
+        if (cancelled) return;
+        // Fallback: metrics-only endpoint if hub is unavailable
+        return api
+          .get('/admin/dashboard')
+          .then((r) => {
+            if (cancelled) return;
+            setHub(null);
+            setMetrics(normalizeDashboardMetrics(r.data));
+            setMetricsLoaded(true);
+            setMetricsError(false);
+          })
+          .catch(() => {
+            if (cancelled) return;
+            setHub(null);
+            setMetrics(normalizeDashboardMetrics(null));
+            setMetricsLoaded(true);
+            setMetricsError(true);
+          });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isPlatformOperator, accessLoading, isChurchStaff]);
 
   return (
     <DashboardModuleShell
-      eyebrow="Executive overview"
-      title="Good morning, Pastor"
-      description="Operational snapshot of membership, outreach, communications, and automation across your organization."
-      badge={isDemo ? <Badge variant="gold">Demo data</Badge> : undefined}
-      actions={
-        <QuickActionsMenu actions={DASHBOARD_QUICK_ACTIONS} scrollTargetId="quick-actions" />
+      eyebrow="Leadership"
+      title="Dashboard"
+      description={`${greeting} — ${MODULE_DESCRIPTIONS.dashboard}`}
+      badge={
+        metricsError ? (
+          <Badge variant="destructive">Could not load live metrics</Badge>
+        ) : metricsLoaded ? (
+          <Badge className="border-emerald-400/40 bg-emerald-500/20 text-emerald-50">Live</Badge>
+        ) : undefined
       }
+      actions={<QuickActionsMenu actions={DASHBOARD_QUICK_ACTIONS} />}
     >
       <div className="space-y-6">
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label="Total Members" value={metrics.membership.total.toLocaleString()} change={12} changeLabel="vs last month" icon={Users} />
-          <StatCard label="Outreach Contacts" value={metrics.evangelism.totalContacts.toLocaleString()} change={24} changeLabel="89 this month" icon={Megaphone} />
-          <StatCard label="Follow-up Rate" value={`${Math.round(metrics.followUp.completionRate * 100)}%`} change={5} changeLabel="34 pending" icon={HeartHandshake} />
-          <StatCard label="Active Rides" value={metrics.bus.activeRides} change={-3} changeLabel="41 completed today" icon={Bus} />
-        </div>
+        {!metricsLoaded ? (
+          <DashboardPageSkeleton cards={4} />
+        ) : (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard
+                className={cn(STAT_TONES[0], 'bg-gradient-to-br from-sky-500/5 to-transparent')}
+                label="Total Members"
+                value={metrics.membership.total.toLocaleString()}
+                change={metrics.membership.changePct}
+                changeLabel={
+                  metrics.membership.addedThisMonth === 1
+                    ? '1 added this month'
+                    : `${metrics.membership.addedThisMonth} added this month`
+                }
+                icon={Users}
+                href="/dashboard/membership/members"
+              />
+              <StatCard
+                className={cn(STAT_TONES[1], 'bg-gradient-to-br from-violet-500/5 to-transparent')}
+                label="Outreach Contacts"
+                value={metrics.evangelism.totalContacts.toLocaleString()}
+                change={metrics.evangelism.changePct}
+                changeLabel={
+                  metrics.evangelism.thisMonth === 1
+                    ? '1 this month'
+                    : `${metrics.evangelism.thisMonth} this month`
+                }
+                icon={Megaphone}
+                href="/dashboard/establishment"
+              />
+              <StatCard
+                className={cn(STAT_TONES[2], 'bg-gradient-to-br from-amber-500/5 to-transparent')}
+                label="Outreach Rate"
+                value={`${Math.round(metrics.followUp.completionRate * 100)}%`}
+                changeLabel={
+                  metrics.followUp.pending === 1
+                    ? '1 pending'
+                    : `${metrics.followUp.pending} pending`
+                }
+                icon={HeartHandshake}
+                href="/dashboard/analytics"
+              />
+              <StatCard
+                className={cn(STAT_TONES[3], 'bg-gradient-to-br from-emerald-500/5 to-transparent')}
+                label="Active Rides"
+                value={metrics.bus.activeRides}
+                changeLabel={
+                  metrics.bus.completedToday === 1
+                    ? '1 completed today'
+                    : `${metrics.bus.completedToday} completed today`
+                }
+                icon={Bus}
+              />
+            </div>
 
-        <div className="grid gap-6 lg:grid-cols-3">
-          <Card className="lg:col-span-2">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-base">Growth Overview</CardTitle>
-                <CardDescription>Members & outreach over 6 months</CardDescription>
-              </div>
-              <Badge variant="outline">{isDemo ? 'Sample' : 'Live'}</Badge>
-            </CardHeader>
-            <CardContent className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={growthData}>
-                  <defs>
-                    <linearGradient id="memberGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={0.3} />
-                      <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis dataKey="month" tick={chartTick} stroke="hsl(var(--muted-foreground))" />
-                  <YAxis tick={chartTick} stroke="hsl(var(--muted-foreground))" />
-                  <Tooltip
-                    contentStyle={{
-                      borderRadius: 8,
-                      border: '1px solid hsl(var(--border))',
-                      fontFamily: 'Montserrat',
-                    }}
-                  />
-                  <Area type="monotone" dataKey="members" stroke="hsl(var(--primary))" fill="url(#memberGrad)" strokeWidth={2} />
-                  <Area type="monotone" dataKey="outreach" stroke="hsl(var(--gold))" fill="transparent" strokeWidth={2} strokeDasharray="4 4" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
+            <DashboardChurchCalendar />
 
-          <Card id="quick-actions">
-            <CardHeader>
-              <CardTitle className="text-base">Quick Actions</CardTitle>
-              <CardDescription>Jump to common ministry tasks</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <QuickActionsList actions={DASHBOARD_QUICK_ACTIONS} />
-            </CardContent>
-          </Card>
-        </div>
+            {overview.data ? <LeadershipOverview data={overview.data} layout="dashboard" /> : null}
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Members by Status</CardTitle>
-            </CardHeader>
-            <CardContent className="h-64">
-              {chartData.length === 0 ? (
-                <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                  No membership data yet.
-                </p>
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData} barSize={32}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                    <XAxis dataKey="name" tick={chartTickSm} stroke="hsl(var(--muted-foreground))" />
-                    <YAxis tick={chartTick} stroke="hsl(var(--muted-foreground))" />
-                    <Tooltip
-                      contentStyle={{
-                        borderRadius: 8,
-                        border: '1px solid hsl(var(--border))',
-                        fontFamily: 'Montserrat',
-                      }}
-                    />
-                    <Bar dataKey="count" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </CardContent>
-          </Card>
+            {hub ? <UnifiedAdminHub hub={hub} hideCelebrations /> : null}
 
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-base">Recent Activity</CardTitle>
-              <Sparkles className="h-4 w-4 text-gold" />
-            </CardHeader>
-            <CardContent>
-              <ul className="space-y-4">
-                {DEMO_ACTIVITY.map((item) => (
-                  <li key={item.id} className="flex gap-3">
-                    <div className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium leading-snug">{item.message}</p>
-                      <div className="mt-1 flex items-center gap-2">
-                        <Badge variant="outline" className="text-[10px]">
-                          {item.module}
-                        </Badge>
-                        <span className="text-xs text-muted-foreground">{item.time}</span>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-        </div>
+            <CelebrationColumnsPanel compact />
+          </>
+        )}
       </div>
     </DashboardModuleShell>
   );

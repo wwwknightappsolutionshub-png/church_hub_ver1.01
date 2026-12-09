@@ -8,9 +8,10 @@ test.describe('Membership primary flows (Phase 10)', () => {
     await seedAuth(page, request);
   });
 
-  test('membership hub loads', async ({ page }) => {
+  test('congregants hub loads members list', async ({ page }) => {
     await page.goto('/dashboard/membership');
-    await expect(page.getByRole('heading', { name: /Membership/i })).toBeVisible({
+    await expect(page).toHaveURL(/\/dashboard\/membership\/members/, { timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: /Congregants/i })).toBeVisible({
       timeout: 20_000,
     });
   });
@@ -36,9 +37,9 @@ test.describe('Membership primary flows (Phase 10)', () => {
     });
   });
 
-  test('follow-up board loads', async ({ page }) => {
-    await page.goto('/dashboard/follow-up');
-    await expect(page.getByText(/Follow-Up|Follow up/i).first()).toBeVisible({
+  test('establishment board loads', async ({ page }) => {
+    await page.goto('/dashboard/establishment');
+    await expect(page.getByText(/Establishment|Pipeline/i).first()).toBeVisible({
       timeout: 20_000,
     });
   });

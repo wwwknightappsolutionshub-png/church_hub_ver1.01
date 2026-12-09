@@ -6,16 +6,29 @@ import {
   NotFoundException,
   Patch,
   Post,
+  Req,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import type { Request } from 'express';
 import { AuthService } from './auth.service';
 import { UpdateAccountDto } from './dto/update-account.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ProfileAvatarDataDto } from './dto/profile-avatar-data.dto';
+import {
+  ForgotPasswordDto,
+  RequestMagicLinkDto,
+  ResetPasswordDto,
+  ConsumeMagicLinkDto,
+  PasswordResetTokenDto,
+} from './dto/auth-link.dto';
+import { LoginDto, Login2faVerifyDto, RegisterStartDto, RegisterVerifyDto } from './dto/register.dto';
+import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { Public } from './decorators';
 import { TEST_ACCOUNTS, TEST_PASSWORD } from './test-accounts';
 import { CurrentUser, AuthUser } from './current-user.decorator';
@@ -27,9 +40,17 @@ import {
   parseTenantModulesFromSettings,
 } from '@church-hub/shared-types';
 import { parseDepartmentModuleSettings } from '../../common/department-module-settings';
+import { AuthAccessGuard } from './auth-access.guard';
+import { AuthAccessScope } from './auth-access-scope.decorator';
+import { clientIpFromRequest } from './auth-client-ip.util';
+
+function authCtx(req: Request) {
+  return { clientIp: clientIpFromRequest(req) };
+}
 
 @ApiTags('auth')
 @Controller('auth')
+@UseGuards(AuthAccessGuard)
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
@@ -52,41 +73,137 @@ export class AuthController {
   }
 
   @Public()
+  @AuthAccessScope('register-start')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('register/start')
+  @ApiOperation({ summary: 'Start tenant signup — emails a 6-digit OTP' })
+  registerStart(@Body() body: RegisterStartDto) {
+    return this.authService.startRegistration(body);
+  }
+
+  @Public()
+  @AuthAccessScope('register-verify')
+  @Throttle({ default: { limit: 8, ttl: 60000 } })
+  @Post('register/verify')
+  @ApiOperation({ summary: 'Verify signup OTP and create church workspace' })
+  registerVerify(@Req() req: Request, @Body() body: RegisterVerifyDto) {
+    return this.authService.verifyRegistration(body.registrationId, body.otp, authCtx(req));
+  }
+
+  @Public()
+  @AuthAccessScope('register-start')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('register')
-  @ApiOperation({ summary: 'Register a new church and admin user' })
-  register(
-    @Body()
-    body: {
-      churchName: string;
-      churchSlug: string;
-      email: string;
-      password: string;
-      firstName: string;
-      lastName: string;
-    },
-  ) {
-    return this.authService.register(body);
+  @ApiOperation({
+    summary: 'Start registration (OTP required — same as /register/start)',
+    deprecated: true,
+  })
+  register(@Body() body: RegisterStartDto) {
+    return this.authService.startRegistration(body);
   }
 
   @Public()
+  @AuthAccessScope('login')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('login')
-  @ApiOperation({ summary: 'Login with email and password' })
-  login(@Body() body: { email: string; password: string }) {
-    return this.authService.login(body.email, body.password);
+  @ApiOperation({
+    summary:
+      'Login with email and password (ADMIN/PASTOR/PLATFORM_ADMIN receive email OTP challenge)',
+  })
+  login(@Req() req: Request, @Body() body: LoginDto) {
+    return this.authService.login(body.email, body.password, authCtx(req));
   }
 
   @Public()
+  @AuthAccessScope('login-2fa')
+  @Throttle({ default: { limit: 8, ttl: 60000 } })
+  @Post('login/2fa')
+  @ApiOperation({
+    summary: 'Verify login email OTP for ADMIN/PASTOR/PLATFORM_ADMIN and issue tokens',
+  })
+  login2fa(@Req() req: Request, @Body() body: Login2faVerifyDto) {
+    return this.authService.verifyLogin2fa(body.challengeId, body.otp, authCtx(req));
+  }
+
+  @Public()
+  @AuthAccessScope('forgot-password')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('forgot-password')
+  @ApiOperation({ summary: 'Email a one-time password reset link' })
+  forgotPassword(@Body() body: ForgotPasswordDto) {
+    return this.authService.requestPasswordReset(body.email);
+  }
+
+  @Public()
+  @AuthAccessScope('reset-password')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('reset-password')
+  @ApiOperation({ summary: 'Set a new password using a reset token from email' })
+  resetPassword(@Req() req: Request, @Body() body: ResetPasswordDto) {
+    return this.authService.resetPasswordWithToken(body.token, body.newPassword, authCtx(req));
+  }
+
+  @Public()
+  @AuthAccessScope('reset-validate')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('reset-password/validate')
+  @ApiOperation({ summary: 'Validate a password reset/setup token without consuming it' })
+  validateResetPassword(@Req() req: Request, @Body() body: PasswordResetTokenDto) {
+    return this.authService.validatePasswordResetToken(body.token, authCtx(req));
+  }
+
+  @Public()
+  @AuthAccessScope('reset-resend')
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  @Post('reset-password/resend')
+  @ApiOperation({
+    summary: 'Request a new set-password link from an expired or used reset token',
+  })
+  resendResetPassword(@Body() body: PasswordResetTokenDto) {
+    return this.authService.resendPasswordSetupFromToken(body.token);
+  }
+
+  @Public()
+  @AuthAccessScope('magic-link')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('magic-link')
+  @ApiOperation({ summary: 'Email a one-time magic sign-in link' })
+  requestMagicLink(@Body() body: RequestMagicLinkDto) {
+    return this.authService.requestMagicLink(body.email);
+  }
+
+  @Public()
+  @AuthAccessScope('magic-consume')
+  @Throttle({ default: { limit: 8, ttl: 60000 } })
+  @Post('magic-link/consume')
+  @ApiOperation({
+    summary:
+      'Exchange a magic sign-in token for session tokens (or email OTP challenge for ADMIN/PASTOR/PLATFORM_ADMIN)',
+  })
+  consumeMagicLink(@Req() req: Request, @Body() body: ConsumeMagicLinkDto) {
+    return this.authService.consumeMagicLink(body.token, authCtx(req));
+  }
+
+  @Public()
+  @AuthAccessScope('refresh')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   @Post('refresh')
   @ApiOperation({ summary: 'Refresh access token' })
-  refresh(@Body() body: { refreshToken: string }) {
-    return this.authService.refresh(body.refreshToken);
+  refresh(@Req() req: Request, @Body() body: RefreshTokenDto) {
+    return this.authService.refresh(body.refreshToken, authCtx(req));
   }
 
   @Public()
+  @AuthAccessScope('logout')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   @Post('logout')
   @ApiOperation({ summary: 'Revoke refresh token' })
-  logout(@Body() body: { refreshToken: string }) {
-    return this.authService.logout(body.refreshToken);
+  logout(@Req() req: Request, @Body() body: RefreshTokenDto) {
+    const authorization = req.headers.authorization;
+    return this.authService.logout(
+      body.refreshToken,
+      typeof authorization === 'string' ? authorization : undefined,
+    );
   }
 
   @Post('change-password')
@@ -160,24 +277,24 @@ export class AuthController {
           }
         : baseUser;
 
-    const isPlatformAdmin = access.isPlatformAdmin;
+    const isPlatformOperator = access.isPlatformOperator || access.isPlatformAdmin;
 
-    const enabledModules = isPlatformAdmin
+    const enabledModules = isPlatformOperator
       ? defaultTenantModules()
       : church
         ? parseTenantModulesFromSettings(church.settings)
         : defaultTenantModules();
     const departmentModuleSettings =
-      isPlatformAdmin || !church ? parseDepartmentModuleSettings({}) : parseDepartmentModuleSettings(church.settings);
+      isPlatformOperator || !church ? parseDepartmentModuleSettings({}) : parseDepartmentModuleSettings(church.settings);
 
     return {
       ...membership,
       ...access,
-      user: isPlatformAdmin ? membership.user : mergedUser,
-      member: isPlatformAdmin ? null : member,
-      churchId: isPlatformAdmin ? null : user.churchId,
-      churchName: isPlatformAdmin ? null : (church?.name ?? null),
-      churchSlug: isPlatformAdmin ? null : (church?.slug ?? null),
+      user: isPlatformOperator ? membership.user : mergedUser,
+      member: isPlatformOperator ? null : member,
+      churchId: isPlatformOperator ? null : user.churchId,
+      churchName: isPlatformOperator ? null : (church?.name ?? null),
+      churchSlug: isPlatformOperator ? null : (church?.slug ?? null),
       enabledModules,
       departmentModuleSettings,
       mustChangePassword: accountUser?.mustChangePassword ?? false,

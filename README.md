@@ -20,7 +20,7 @@ Production-ready church community management platform.
 | API | NestJS, Prisma, PostgreSQL, Redis, BullMQ |
 | Web | Next.js 14, Tailwind CSS, shadcn/ui, PWA |
 | Mobile | Expo React Native |
-| Infra | Docker, Kubernetes, Terraform, GitHub Actions |
+| Infra | PM2, aaPanel Nginx, PostgreSQL, Redis, GitHub Actions |
 
 ## Getting Started
 
@@ -29,8 +29,7 @@ Production-ready church community management platform.
 cd ChurchApp
 cp .env.example .env
 
-# Start Postgres, Redis, MinIO
-docker compose up -d
+# Prerequisites: PostgreSQL (and optional Redis) running locally
 
 # Install dependencies
 pnpm install
@@ -44,6 +43,8 @@ pnpm --filter @church-hub/api prisma:seed
 pnpm dev
 ```
 
+**Production (VPS):** policy [docs/deploy/PRODUCTION.md](docs/deploy/PRODUCTION.md) · aaPanel setup [docs/deploy/AAPANEL-church-hub.wazconnect.com.md](docs/deploy/AAPANEL-church-hub.wazconnect.com.md)
+
 | Service | URL |
 |---------|-----|
 | Web app | http://localhost:3001 |
@@ -51,6 +52,8 @@ pnpm dev
 | API docs | http://localhost:4000/api/docs |
 
 **Demo login:** `admin@demo.church` / `ChurchHub123!`
+
+**Product tour:** `/demo/tour` — full-screen guided walkthrough (signup intro → auto demo login → leadership sidebar modules on the live dashboard).
 
 ## Mobile App
 
@@ -69,9 +72,9 @@ apps/
 packages/
   shared-types/   Shared Zod schemas
 infra/
-  docker/         Dockerfiles
-  kubernetes/     K8s manifests
-  terraform/      AWS provisioning
+  pm2/            PM2 ecosystem config
+  nginx/          aaPanel Nginx examples
+  kubernetes/     K8s manifests (optional)
 docs/             Architecture & module docs
 postman/          API collection
 ```

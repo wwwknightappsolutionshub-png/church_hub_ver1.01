@@ -39,13 +39,50 @@ export const LazyMemberOnboardingWizard = dynamic(
   { loading: panelFallback },
 );
 
+export const LazyCongregantEditorForm = dynamic(
+  () => import('@/components/membership/CongregantEditorForm').then((m) => m.CongregantEditorForm),
+  { loading: panelFallback },
+);
+
+export const LazyFamilyEditorDialog = dynamic(
+  () => import('@/components/membership/FamilyEditorDialog').then((m) => m.FamilyEditorDialog),
+  { loading: panelFallback },
+);
+
+export const LazyMembershipRegistrySettingsPanel = dynamic(
+  () =>
+    import('@/components/membership/MembershipRegistrySettingsPanel').then(
+      (m) => m.MembershipRegistrySettingsPanel,
+    ),
+  { loading: panelFallback },
+);
+
 const AnalyticsCharts = dynamic(
   () => import('@/components/membership/AnalyticsChartsSection').then((m) => m.AnalyticsChartsSection),
   { loading: () => <DashboardPageSkeleton cards={4} />, ssr: false },
 );
 
+const AnalyticsGrowthChartsLazy = dynamic(
+  () =>
+    import('@/components/membership/AnalyticsChartsSection').then((m) => m.AnalyticsGrowthCharts),
+  { loading: () => <DashboardPageSkeleton cards={3} />, ssr: false },
+);
+
+const AnalyticsOpsChartsLazy = dynamic(
+  () => import('@/components/membership/AnalyticsChartsSection').then((m) => m.AnalyticsOpsCharts),
+  { loading: () => <DashboardPageSkeleton cards={4} />, ssr: false },
+);
+
 export function LazyAnalyticsCharts({ dash }: { dash: MembershipAnalyticsDashboardDto }) {
   return <AnalyticsCharts dash={dash} />;
+}
+
+export function LazyAnalyticsGrowthCharts({ dash }: { dash: MembershipAnalyticsDashboardDto }) {
+  return <AnalyticsGrowthChartsLazy dash={dash} />;
+}
+
+export function LazyAnalyticsOpsCharts({ dash }: { dash: MembershipAnalyticsDashboardDto }) {
+  return <AnalyticsOpsChartsLazy dash={dash} />;
 }
 
 export const LazyMembershipAutomationHub = dynamic(

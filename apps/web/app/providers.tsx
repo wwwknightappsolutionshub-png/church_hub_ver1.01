@@ -6,6 +6,8 @@ import { Toaster } from 'sonner';
 import { useEffect, useState } from 'react';
 import { AppErrorBoundary } from '@/components/app/AppErrorBoundary';
 import { ChurchPwaRegister } from '@/components/church-landing/ChurchPwaRegister';
+import { PwaInstallGate } from '@/components/pwa/PwaInstallGate';
+import { CookieConsentBanner } from '@/components/privacy/CookieConsentBanner';
 import { attachAuthRefreshInterceptor } from '@/lib/auth-refresh';
 
 let refreshAttached = false;
@@ -37,6 +39,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
         <AppErrorBoundary>
           <ChurchPwaRegister />
+          <PwaInstallGate />
+          <CookieConsentBanner />
           {children}
         </AppErrorBoundary>
         <Toaster
@@ -46,7 +50,18 @@ export function Providers({ children }: { children: React.ReactNode }) {
           expand
           visibleToasts={4}
           offset="calc(3.5rem + env(safe-area-inset-top))"
-          toastOptions={{ duration: 5000 }}
+          gap={10}
+          toastOptions={{
+            duration: 4500,
+            classNames: {
+              toast: 'churchhub-toast group',
+              title: 'churchhub-toast-title',
+              description: 'churchhub-toast-description',
+              success: 'churchhub-toast-success',
+              error: 'churchhub-toast-error',
+              closeButton: 'churchhub-toast-close',
+            },
+          }}
           style={{ zIndex: 9999 }}
         />
       </ThemeProvider>

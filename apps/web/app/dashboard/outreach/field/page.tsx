@@ -15,7 +15,9 @@ export default function OutreachFieldPage() {
   const queryClient = useQueryClient();
   const refresh = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['outreach'] });
-    queryClient.invalidateQueries({ queryKey: ['outreach-pipeline'] });
+    queryClient.invalidateQueries({ queryKey: ['outreach-stats'] });
+    queryClient.invalidateQueries({ queryKey: ['follow-up'] });
+    queryClient.invalidateQueries({ queryKey: ['follow-up-stats'] });
   }, [queryClient]);
 
   const { pendingCount, online, syncing, syncNow } = useOfflineSync(refresh);
@@ -29,7 +31,7 @@ export default function OutreachFieldPage() {
             Outreach
           </Link>
         </Button>
-        <span className="font-heading text-sm font-semibold">Field capture</span>
+        <span className="font-heading text-sm font-semibold">Lead capture</span>
         {!online ? (
           <Badge variant="outline" className="gap-1 text-amber-700">
             <WifiOff className="h-3 w-3" />

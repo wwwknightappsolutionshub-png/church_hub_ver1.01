@@ -25,6 +25,7 @@ test.describe('Ministry/Cells API smoke', () => {
       '/ministry-cells/forms',
       '/ministry-cells/teaching',
       '/ministry-cells/leader-candidates',
+      '/ministry-cells/cell-minister-candidates?search=aa',
       '/ministry-cells/reminders',
     ]) {
       const res = await request.get(`${API_URL}${path}`, { headers });
@@ -32,10 +33,28 @@ test.describe('Ministry/Cells API smoke', () => {
     }
   });
 
+  test('POST branch rejects invalid postcode and missing name → 400', async ({ request }) => {
+    const badPostcode = await request.post(`${API_URL}/ministry-cells/branches`, {
+      headers,
+      data: { name: 'Validation Cell', postcode: 'NOTAPOSTCODE' },
+    });
+    expect(badPostcode.status()).toBe(400);
+
+    const missingName = await request.post(`${API_URL}/ministry-cells/branches`, {
+      headers,
+      data: { name: '  ', postcode: 'N1 1AA' },
+    });
+    expect(missingName.status()).toBe(400);
+  });
+
   test('POST branch, forms seed, teaching, reminder', async ({ request }) => {
     const branchRes = await request.post(`${API_URL}/ministry-cells/branches`, {
       headers,
-      data: { name: `API Smoke Branch ${Date.now()}`, location: 'Smoke test' },
+      data: {
+        name: `API Smoke Branch ${Date.now()}`,
+        location: 'Smoke test',
+        postcode: 'N1 1AA',
+      },
     });
     expect(branchRes.ok()).toBeTruthy();
     const branch = await branchRes.json();
@@ -94,12 +113,24 @@ test.describe('Ministry/Cells API smoke', () => {
     });
     expect(detailRes.ok()).toBeTruthy();
 
-    const weekStart = new Date();
-    weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+    const saturday = new Date();
+    const day = saturday.getDay();
+    const diff = day === 6 ? 0 : day === 0 ? -1 : -(day + 1);
+    saturday.setDate(saturday.getDate() + diff);
+    saturday.setHours(12, 0, 0, 0);
+
+    const badAtt = await request.post(`${API_URL}/ministry-cells/branches/${branchId}/attendance`, {
+      headers,
+      data: {
+        meetingDate: new Date('2020-06-03T12:00:00.000Z').toISOString(),
+        presentCount: 5,
+      },
+    });
+    expect(badAtt.status()).toBe(400);
 
     const attRes = await request.post(`${API_URL}/ministry-cells/branches/${branchId}/attendance`, {
       headers,
-      data: { weekStart: weekStart.toISOString(), presentCount: 5 },
+      data: { meetingDate: saturday.toISOString(), presentCount: 5 },
     });
     expect(attRes.ok()).toBeTruthy();
 
@@ -170,5 +201,83 @@ test.describe('Ministry/Cells API smoke', () => {
       });
       expect(delBranch.ok()).toBeTruthy();
     }
+  });
+});
+
+function nearestSaturdayUtc(): string {
+  const d = new Date();
+  const day = d.getDay();
+  const diff = day === 6 ? 0 : day === 0 ? -1 : -(day + 1);
+  d.setDate(d.getDate() + diff);
+  d.setHours(12, 0, 0, 0);
+  return d.toISOString();
+}
+
+test.describe('Cell minister assign, roll-call, reminders', () => {
+  let headers: Record<string, string>;
+
+  test.beforeAll(async ({ request }) => {
+    headers = await assertLogin(request);
+    const ctx = await request.get(`${API_URL}/ministry-cells/context`, { headers });
+    if (!ctx.ok()) test.skip(true, `Ministry/Cells API unavailable (${ctx.status()})`);
+  });
+
+  test('unassigned list, assign minister, roll-call, reminders', async ({ request }) => {
+    const unassignedRes = await request.get(`${API_URL}/ministry-cells/branches/unassigned`, {
+      headers,
+    });
+    expect(unassignedRes.ok()).toBeTruthy();
+
+    const shellRes = await request.post(`${API_URL}/ministry-cells/branches`, {
+      headers,
+      data: { name: `API Cell Minister ${Date.now()}`, postcode: 'N1 1AA' },
+    });
+    expect(shellRes.ok()).toBeTruthy();
+    const shell = await shellRes.json();
+    expect(shell.leader).toBeFalsy();
+
+    const leadersRes = await request.get(`${API_URL}/ministry-cells/leader-candidates`, { headers });
+    expect(leadersRes.ok()).toBeTruthy();
+    const leader = (await leadersRes.json())[0];
+    expect(leader?.id).toBeTruthy();
+
+    const assignRes = await request.patch(
+      `${API_URL}/ministry-cells/branches/${shell.id}/assign-minister`,
+      { headers, data: { leaderUserId: leader.id } },
+    );
+    expect(assignRes.ok()).toBeTruthy();
+
+    const meetingDate = nearestSaturdayUtc();
+    const rollBad = await request.put(
+      `${API_URL}/ministry-cells/branches/${shell.id}/roll-call/sessions`,
+      {
+        headers,
+        data: {
+          meetingDate: new Date('2020-06-03T12:00:00.000Z').toISOString(),
+          entries: [],
+        },
+      },
+    );
+    expect(rollBad.status()).toBe(400);
+
+    const statsRes = await request.get(
+      `${API_URL}/ministry-cells/branches/${shell.id}/roll-call/member-stats`,
+      { headers },
+    );
+    expect(statsRes.ok()).toBeTruthy();
+
+    const remindersRes = await request.get(
+      `${API_URL}/ministry-cells/branches/${shell.id}/reminders`,
+      { headers },
+    );
+    expect(remindersRes.ok()).toBeTruthy();
+
+    const rollOk = await request.put(
+      `${API_URL}/ministry-cells/branches/${shell.id}/roll-call/sessions`,
+      { headers, data: { meetingDate, entries: [] } },
+    );
+    expect(rollOk.ok()).toBeTruthy();
+
+    await request.delete(`${API_URL}/ministry-cells/branches/${shell.id}`, { headers });
   });
 });

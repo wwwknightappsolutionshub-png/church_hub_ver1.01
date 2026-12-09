@@ -3,16 +3,17 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.module';
 import { DepartmentAccessService } from './department-access.service';
 import { CommunicationsQueueService } from '../communications/communications-queue.service';
+import { brandPlainUpdate, loadChurchMailBrand } from '../communications/operational-email';
 import { PastoralCareService } from '../pastoral-care/pastoral-care.service';
 import { UploadsService } from '../uploads/uploads.service';
 import { resolveDeptModuleCode } from '../../../prisma/dept-module-catalog';
 import {
-  CHILDREN_CLASS_GROUPS,
   type ChildrenClassGroup,
   isoWeekKey,
   parseWeekStartInput,
   simplifyLessonForChildren,
 } from './children.constants';
+import { ChildrenClassDefinitionsService } from './children-class-definitions.service';
 
 const memberSelect = {
   id: true,
@@ -33,21 +34,17 @@ export class ChildrenDepartmentService {
     private readonly commQueue: CommunicationsQueueService,
     private readonly pastoral: PastoralCareService,
     private readonly uploads: UploadsService,
+    private readonly classDefinitions: ChildrenClassDefinitionsService,
   ) {}
 
-  getCatalog() {
-    return { classGroups: CHILDREN_CLASS_GROUPS };
+  async getCatalog(userId: string, churchId: string, serviceUnitId: string) {
+    await this.requireChildrenUnit(userId, churchId, serviceUnitId);
+    const classGroups = await this.classDefinitions.listActive(churchId, serviceUnitId);
+    return { classGroups };
   }
 
   private async requireChildrenUnit(userId: string, churchId: string, serviceUnitId: string) {
-    const { ctx, unit } = await this.access.requireView(userId, churchId, serviceUnitId);
-    const code = resolveDeptModuleCode(unit.departmentCode, unit.name);
-    if (code !== 'CHILDREN') {
-      throw new BadRequestException(
-        "Children's ministry tools are only available for the Children's Church Teachers department",
-      );
-    }
-    return { ctx, unit };
+    return this.access.requireChildrenMinistryLeadership(userId, churchId, serviceUnitId);
   }
 
   private parseWeekStart(weekStart?: string): Date {
@@ -76,6 +73,7 @@ export class ChildrenDepartmentService {
   ) {
     await this.requireChildrenUnit(userId, churchId, serviceUnitId);
     const ws = this.parseWeekStart(weekStart);
+    const classGroups = await this.classDefinitions.listActive(churchId, serviceUnitId);
     const rows = await this.prisma.deptChildrenDutyRoster.findMany({
       where: { churchId, serviceUnitId, weekStart: ws },
       include: {
@@ -87,12 +85,12 @@ export class ChildrenDepartmentService {
     return {
       weekStart: ws.toISOString(),
       weekKey: isoWeekKey(ws),
-      classGroups: CHILDREN_CLASS_GROUPS,
+      classGroups,
       assignments: rows,
-      distribution: CHILDREN_CLASS_GROUPS.map((g) => ({
-        classGroup: g.value,
-        label: g.label,
-        assigned: rows.some((r: { classGroup: string }) => r.classGroup === g.value),
+      distribution: classGroups.map((g) => ({
+        classGroup: g.code,
+        label: g.name,
+        assigned: rows.some((r: { classGroup: string }) => r.classGroup === g.code),
       })),
     };
   }
@@ -103,7 +101,7 @@ export class ChildrenDepartmentService {
     serviceUnitId: string,
     body: {
       weekStart?: string;
-      classGroup: ChildrenClassGroup;
+      classGroup: string;
       teacherMemberId: string;
       assistantMemberId?: string | null;
       notes?: string;
@@ -111,6 +109,7 @@ export class ChildrenDepartmentService {
   ) {
     await this.access.requireParticipate(userId, churchId, serviceUnitId);
     await this.requireChildrenUnit(userId, churchId, serviceUnitId);
+    await this.classDefinitions.assertActiveClassCode(churchId, serviceUnitId, body.classGroup);
     const ws = this.parseWeekStart(body.weekStart);
 
     for (const id of [body.teacherMemberId, body.assistantMemberId].filter(Boolean) as string[]) {
@@ -191,6 +190,7 @@ export class ChildrenDepartmentService {
       },
     });
 
+    const brand = await loadChurchMailBrand(this.prisma, churchId);
     let sent = 0;
     for (const row of rows) {
       const targets = [row.teacher, row.assistant].filter(Boolean) as Array<{
@@ -200,7 +200,8 @@ export class ChildrenDepartmentService {
         userId: string | null;
       }>;
       const groupLabel =
-        CHILDREN_CLASS_GROUPS.find((g) => g.value === row.classGroup)?.label ?? row.classGroup;
+        (await this.classDefinitions.resolveLabel(churchId, serviceUnitId, row.classGroup)) ??
+        row.classGroup;
       const msg = [
         `Children's ministry teaching duty — week of ${weekLabel}`,
         `Class: ${groupLabel}`,
@@ -214,15 +215,27 @@ export class ChildrenDepartmentService {
       for (const member of targets) {
         if (!member.userId) continue;
         const role = member.id === row.teacherMemberId ? 'Lead teacher' : 'Assistant';
+        const dutyBody = msg.replace('{{role}}', role);
         await this.commQueue.enqueue(churchId, {
           kind: 'DIRECT_ALERT',
           title: "Children's ministry — teaching duty",
-          body: msg.replace('{{role}}', role),
-          channels: ['IN_APP', 'EMAIL'],
+          body: dutyBody,
+          channels: ['IN_APP', 'EMAIL', 'WHATSAPP'],
           serviceUnitId,
           targetUserId: member.userId,
           targetMemberId: member.id,
-          metadata: { rosterId: row.id, classGroup: row.classGroup, weekKey: weekLabel },
+          metadata: {
+            rosterId: row.id,
+            classGroup: row.classGroup,
+            weekKey: weekLabel,
+            emailHtml: brandPlainUpdate({
+              churchName: brand.name,
+              eyebrow: 'Department message',
+              headline: 'Teaching duty',
+              subhead: groupLabel,
+              plain: dutyBody,
+            }),
+          },
         });
         await this.prisma.notification.create({
           data: {
@@ -280,13 +293,16 @@ export class ChildrenDepartmentService {
       fileUrl?: string;
       body?: string;
       source?: 'OFFICIAL_WEEKLY' | 'CUSTOM_UPLOAD';
-      targetClassGroup?: ChildrenClassGroup;
+      targetClassGroup?: string;
       authorMemberId?: string;
     },
   ) {
     const { ctx } = await this.access.requireParticipate(userId, churchId, serviceUnitId);
     await this.requireChildrenUnit(userId, churchId, serviceUnitId);
     if (!body.title?.trim()) throw new BadRequestException('Title is required');
+    if (body.targetClassGroup) {
+      await this.classDefinitions.assertActiveClassCode(churchId, serviceUnitId, body.targetClassGroup);
+    }
 
     const authorId = body.authorMemberId ?? ctx.memberId ?? null;
 
@@ -315,7 +331,7 @@ export class ChildrenDepartmentService {
     churchId: string,
     serviceUnitId: string,
     file: Express.Multer.File,
-    meta?: { title?: string; weekStart?: string; targetClassGroup?: ChildrenClassGroup },
+    meta?: { title?: string; weekStart?: string; targetClassGroup?: string },
   ) {
     const { ctx } = await this.access.requireParticipate(userId, churchId, serviceUnitId);
     await this.requireChildrenUnit(userId, churchId, serviceUnitId);
@@ -335,7 +351,7 @@ export class ChildrenDepartmentService {
     churchId: string,
     serviceUnitId: string,
     curriculumId: string,
-    body: { classGroup: ChildrenClassGroup },
+    body: { classGroup: string },
   ) {
     await this.access.requireParticipate(userId, churchId, serviceUnitId);
     await this.requireChildrenUnit(userId, churchId, serviceUnitId);
@@ -345,6 +361,7 @@ export class ChildrenDepartmentService {
     if (!item) throw new NotFoundException('Curriculum item not found');
     const sourceText = item.body?.trim() || item.title;
     if (!sourceText) throw new BadRequestException('Add lesson text or title before simplifying');
+    await this.classDefinitions.assertActiveClassCode(churchId, serviceUnitId, body.classGroup);
 
     const simplified = simplifyLessonForChildren(sourceText, body.classGroup);
     return this.prisma.deptChildrenCurriculum.update({
@@ -383,7 +400,7 @@ export class ChildrenDepartmentService {
     churchId: string,
     serviceUnitId: string,
     body: {
-      classGroup: ChildrenClassGroup;
+      classGroup: string;
       serviceDate?: string;
       teacherMemberId: string;
       curriculumId?: string;
@@ -397,6 +414,7 @@ export class ChildrenDepartmentService {
     await this.access.requireParticipate(userId, churchId, serviceUnitId);
     await this.requireChildrenUnit(userId, churchId, serviceUnitId);
     if (!body.lessonTaught?.trim()) throw new BadRequestException('Lesson taught is required');
+    await this.classDefinitions.assertActiveClassCode(churchId, serviceUnitId, body.classGroup);
 
     const teacher = await this.prisma.member.findFirst({
       where: { id: body.teacherMemberId, churchId },
@@ -454,7 +472,8 @@ export class ChildrenDepartmentService {
     pastoralSummary?: string,
   ) {
     const groupLabel =
-      CHILDREN_CLASS_GROUPS.find((g) => g.value === report.classGroup)?.label ?? report.classGroup;
+      (await this.classDefinitions.resolveLabel(churchId, serviceUnitId, report.classGroup)) ??
+      report.classGroup;
     const summary = [
       pastoralSummary,
       `Class: ${groupLabel}`,
@@ -483,22 +502,31 @@ export class ChildrenDepartmentService {
 
     const alertBody = [
       "Children's class report flagged for pastoral care.",
-      groupLabel,
+      `Class: ${groupLabel}`,
       report.attentionNotes ? `Attention: ${report.attentionNotes}` : '',
       'Review in Pastoral Care dashboard.',
     ]
       .filter(Boolean)
       .join('\n');
+    const externalBody = `A children's class report for ${groupLabel} needs pastoral care. Open Pastoral Care in Church Hub. Do not forward details about the children.`;
+    const brand = await loadChurchMailBrand(this.prisma, churchId);
+    const emailHtml = brandPlainUpdate({
+      churchName: brand.name,
+      eyebrow: 'Department alert',
+      headline: "Children's ministry escalation",
+      subhead: groupLabel,
+      plain: externalBody,
+    });
 
     for (const staff of staffUsers) {
       await this.commQueue.enqueue(churchId, {
         kind: 'DIRECT_ALERT',
         title: "Children's ministry — pastoral escalation",
         body: alertBody,
-        channels: ['IN_APP', 'EMAIL'],
+        channels: ['IN_APP', 'EMAIL', 'WHATSAPP'],
         serviceUnitId,
         targetUserId: staff.id,
-        metadata: { classReportId: report.id },
+        metadata: { classReportId: report.id, emailHtml, externalBody },
       });
       await this.prisma.notification.create({
         data: {

@@ -3,10 +3,15 @@ import { MemberStatus, OutreachConvertStage } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.module';
 import { BusService } from '../bus/bus.service';
 import { MembershipActivityService } from '../membership/membership-activity.service';
+import { PipelineResolveService } from '../follow-up/pipeline-resolve.service';
+import { ChurchContactIdentityService } from '../../common/identity/church-contact-identity.service';
 import {
-  CONVERT_TO_FOLLOW_UP_STAGE,
-  OUTREACH_CONVERT_PIPELINE,
-} from './outreach.constants';
+  archiveBlockedStageKeys,
+  mapOutreachConvertToFollowUpStage,
+  type StageFlagRow,
+} from '../follow-up/pipeline-stage-flags';
+import { OUTREACH_CONVERT_PIPELINE } from './outreach.constants';
+import { decryptOutreachContactFields } from './outreach-pii.crypto';
 
 @Injectable()
 export class OutreachPipelineService {
@@ -14,7 +19,27 @@ export class OutreachPipelineService {
     private readonly prisma: PrismaService,
     private readonly bus: BusService,
     private readonly activity: MembershipActivityService,
+    private readonly pipelineResolve: PipelineResolveService,
+    private readonly contactIdentity: ChurchContactIdentityService,
   ) {}
+
+  private async stageFlags(churchId: string): Promise<StageFlagRow[]> {
+    const pipeline = await this.pipelineResolve.resolveForChurch(churchId);
+    return pipeline.stages.map((s) => ({
+      key: s.key,
+      isEntry: s.isEntry,
+      blocksArchive: s.blocksArchive,
+      graduatesSla: s.graduatesSla,
+      isEnabled: s.isEnabled,
+    }));
+  }
+
+  private decryptContact<T extends Record<string, unknown>>(row: T): T {
+    return {
+      ...row,
+      ...decryptOutreachContactFields(row as Parameters<typeof decryptOutreachContactFields>[0]),
+    };
+  }
 
   async getPipeline(churchId: string) {
     const grouped = await this.prisma.outreachContact.groupBy({
@@ -50,7 +75,12 @@ export class OutreachPipelineService {
       }),
     ]);
 
-    return { byStage, contacts, needsBusPickup, convertedTotal };
+    return {
+      byStage,
+      contacts: contacts.map((c) => this.decryptContact(c)),
+      needsBusPickup,
+      convertedTotal,
+    };
   }
 
   async advanceStage(churchId: string, contactId: string, stage: OutreachConvertStage) {
@@ -69,7 +99,8 @@ export class OutreachPipelineService {
     });
 
     if (contact.followUpId) {
-      const followStage = CONVERT_TO_FOLLOW_UP_STAGE[stage];
+      const flags = await this.stageFlags(churchId);
+      const followStage = mapOutreachConvertToFollowUpStage(stage, flags);
       if (followStage) {
         await this.prisma.followUp.update({
           where: { id: contact.followUpId },
@@ -99,6 +130,11 @@ export class OutreachPipelineService {
       if (existing) return { member: existing, contact, ride: null, alreadyConverted: true };
     }
 
+    await this.contactIdentity.assertUnique(churchId, {
+      emails: [contact.email],
+      phones: [contact.phone],
+    });
+
     const member = await this.prisma.member.create({
       data: {
         churchId,
@@ -124,11 +160,16 @@ export class OutreachPipelineService {
     });
 
     if (contact.followUpId) {
+      const flags = await this.stageFlags(churchId);
+      const convertedStage =
+        archiveBlockedStageKeys(flags)[0] ??
+        mapOutreachConvertToFollowUpStage('CONVERTED', flags) ??
+        'JOINED_GROUP';
       await this.prisma.followUp.update({
         where: { id: contact.followUpId },
         data: {
           memberId: member.id,
-          stage: 'JOINED_GROUP',
+          stage: convertedStage,
           completedAt: new Date(),
         },
       });
@@ -152,7 +193,12 @@ export class OutreachPipelineService {
       ride = await this.createBusPickupRide(churchId, member.id, contact);
     }
 
-    return { member, contact: updatedContact, ride, alreadyConverted: false };
+    return {
+      member,
+      contact: this.decryptContact(updatedContact),
+      ride,
+      alreadyConverted: false,
+    };
   }
 
   private async createBusPickupRide(
@@ -161,6 +207,11 @@ export class OutreachPipelineService {
     contact: {
       pickupAddress: string | null;
       locationLabel: string | null;
+      addressStreet?: string | null;
+      addressCity?: string | null;
+      addressState?: string | null;
+      addressPostal?: string | null;
+      addressCountry?: string | null;
       latitude: number | null;
       longitude: number | null;
       busPickupNotes: string | null;
@@ -172,8 +223,18 @@ export class OutreachPipelineService {
       where: { id: churchId },
       select: { name: true, address: true, city: true },
     });
+    const structured = [
+      contact.addressStreet,
+      contact.addressCity,
+      contact.addressState,
+      contact.addressPostal,
+      contact.addressCountry,
+    ]
+      .filter(Boolean)
+      .join(', ');
     const pickupAddress =
       contact.pickupAddress?.trim() ||
+      structured ||
       contact.locationLabel?.trim() ||
       (contact.latitude != null
         ? `GPS ${contact.latitude.toFixed(5)}, ${contact.longitude?.toFixed(5)}`
@@ -206,6 +267,6 @@ export class OutreachPipelineService {
   private async assertContact(churchId: string, id: string) {
     const row = await this.prisma.outreachContact.findFirst({ where: { id, churchId } });
     if (!row) throw new NotFoundException('Outreach contact not found');
-    return row;
+    return this.decryptContact(row);
   }
 }

@@ -1,8 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { CommunicationQueueKind, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.module';
-import { EmailAdapter } from '../notifications/adapters/email.adapter';
+import { EmailAdapter, EmailPurpose } from '../notifications/adapters/email.adapter';
 import { SmsAdapter } from '../notifications/adapters/sms.adapter';
+import { emailDeliveryParts, expandsToServiceUnit, externalChannelBody } from './operational-email';
 
 export type CommChannel = 'IN_APP' | 'EMAIL' | 'WHATSAPP';
 
@@ -78,7 +79,18 @@ export class CommunicationsQueueService {
           where: { id: item.id },
           data: { status: 'PROCESSING', attempts: { increment: 1 } },
         });
-        await this.deliver(item);
+        await this.deliver({
+          id: item.id,
+          churchId: item.churchId,
+          kind: item.kind,
+          title: item.title,
+          body: item.body,
+          channels: item.channels,
+          serviceUnitId: item.serviceUnitId,
+          targetUserId: item.targetUserId,
+          targetMemberId: item.targetMemberId,
+          metadata: item.metadata,
+        });
         await this.prisma.communicationQueueItem.update({
           where: { id: item.id },
           data: { status: 'SENT', sentAt: new Date() },
@@ -110,9 +122,23 @@ export class CommunicationsQueueService {
     serviceUnitId: string | null;
     targetUserId: string | null;
     targetMemberId: string | null;
+    metadata?: Prisma.JsonValue | null;
   }) {
     const channels = item.channels as CommChannel[];
     const recipients = await this.resolveRecipients(item);
+    const meta =
+      item.metadata && typeof item.metadata === 'object' && !Array.isArray(item.metadata)
+        ? (item.metadata as Record<string, unknown>)
+        : {};
+    const metaPurpose = meta.emailPurpose;
+    const emailPurpose: EmailPurpose =
+      metaPurpose === 'reports' || item.kind === 'DEPARTMENT_WEEKLY_REPORT'
+        ? 'reports'
+        : metaPurpose === 'onboarding'
+          ? 'onboarding'
+          : metaPurpose === 'auth'
+            ? 'auth'
+            : 'connect';
 
     if (channels.includes('IN_APP')) {
       for (const userId of recipients.userIds) {
@@ -130,21 +156,25 @@ export class CommunicationsQueueService {
     }
 
     if (channels.includes('EMAIL')) {
+      const emailParts = emailDeliveryParts(item.body, item.metadata);
       for (const email of recipients.emails) {
         await this.email.send({
           to: email,
           subject: item.title,
-          body: item.body,
+          body: emailParts.text,
+          html: emailParts.html,
           churchId: item.churchId,
+          purpose: emailPurpose,
         });
       }
     }
 
     if (channels.includes('WHATSAPP')) {
+      const waBody = externalChannelBody(item.body, item.metadata);
       for (const phone of recipients.phones) {
         await this.sms.sendWhatsApp({
           to: phone,
-          body: item.body,
+          body: waBody,
           churchId: item.churchId,
         });
       }
@@ -181,9 +211,10 @@ export class CommunicationsQueueService {
       if (m?.phone) phones.add(m.phone);
     }
 
-    if (item.serviceUnitId) {
+    const unitId = item.serviceUnitId;
+    if (unitId && expandsToServiceUnit(item)) {
       const members = await this.prisma.serviceUnitMember.findMany({
-        where: { serviceUnitId: item.serviceUnitId },
+        where: { serviceUnitId: unitId },
         include: {
           member: { select: { email: true, phone: true, userId: true } },
         },

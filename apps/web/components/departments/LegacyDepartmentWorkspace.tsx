@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ClipboardList, Inbox, LayoutDashboard } from 'lucide-react';
+import { ClipboardList, FileText, Inbox, LayoutDashboard, Users } from 'lucide-react';
 import { DepartmentDashboardPanel } from '@/components/service-units/DepartmentDashboardPanel';
 import { DepartmentReportsSection } from '@/components/departments/DepartmentReportsSection';
 import { DepartmentFeedbacksSection } from '@/components/departments/DepartmentFeedbacksSection';
@@ -10,7 +10,7 @@ import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import type { ServiceUnitAccessFlags } from '@/components/departments/DepartmentToolsRouter';
 
-type LegacyTab = 'dashboard' | 'reports' | 'feedbacks';
+type LegacyTab = 'dashboard' | 'consistency' | 'send-report' | 'reports' | 'feedbacks';
 
 interface MemberRef {
   id: string;
@@ -57,12 +57,16 @@ export function LegacyDepartmentWorkspace({
   const tabs = useMemo(() => {
     const items: DepartmentTabItem[] = [
       { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
+      { id: 'consistency', label: 'Membership Consistency', icon: Users },
     ];
+    if (canManage || access?.canManage) {
+      items.push({ id: 'send-report', label: 'Send Report', icon: FileText });
+    }
     if (canLeadershipHub) {
       items.push(...LEADERSHIP_TABS);
     }
     return items;
-  }, [canLeadershipHub]);
+  }, [canLeadershipHub, canManage, access?.canManage]);
 
   useEffect(() => {
     if (!tabs.some((t) => t.id === tab)) {
@@ -70,10 +74,21 @@ export function LegacyDepartmentWorkspace({
     }
   }, [tabs, tab]);
 
+  const navGroups = useMemo(
+    () => [
+      {
+        id: 'workspace',
+        label: 'Workspace',
+        items: tabs,
+      },
+    ],
+    [tabs],
+  );
+
   return (
     <DepartmentLayout
       title={unitName}
-      subtitle="Service unit workspace"
+      subtitle=""
       departmentCode="OTHER"
       accessLabel={
         access?.canManage
@@ -82,9 +97,10 @@ export function LegacyDepartmentWorkspace({
             ? 'Unit leader'
             : 'Member'
       }
-      tabs={tabs}
+      navGroups={navGroups}
       activeTab={tab}
       onTabChange={(id) => setTab(id as LegacyTab)}
+      showHeader={false}
     >
       {tab === 'dashboard' && (
         <DepartmentDashboardPanel
@@ -92,7 +108,31 @@ export function LegacyDepartmentWorkspace({
           canManage={canManage}
           canRecordAttendance={canManage || (access?.canLead ?? false)}
           members={members}
+          unitName={unitName}
           showSummaryCards
+          view="home"
+        />
+      )}
+      {tab === 'send-report' && (canManage || access?.canManage) && (
+        <DepartmentDashboardPanel
+          unitId={unitId}
+          canManage
+          canRecordAttendance={false}
+          members={members}
+          unitName={unitName}
+          showSummaryCards={false}
+          view="report"
+        />
+      )}
+      {tab === 'consistency' && (
+        <DepartmentDashboardPanel
+          unitId={unitId}
+          canManage={canManage}
+          canRecordAttendance={canManage || (access?.canLead ?? false)}
+          members={members}
+          unitName={unitName}
+          showSummaryCards={false}
+          view="consistency"
         />
       )}
       {tab === 'reports' && canLeadershipHub && (

@@ -1,19 +1,22 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Loader2, Trash2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { displayPrivacyValue, isRestrictedMarker } from '@/lib/member-privacy';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
+import { LazyCongregantEditorForm } from '@/lib/membership-lazy';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { FormSelect } from '@/components/ui/form-select';
 
 interface BranchMember {
   id: string;
   firstName: string;
   lastName: string;
-  email: string | null;
+  email: string | null | { restricted: true; label: string };
   joinedAt: string;
 }
 
@@ -21,8 +24,13 @@ interface AvailableMember {
   id: string;
   firstName: string;
   lastName: string;
-  email: string | null;
+  email: string | null | { restricted: true; label: string };
   status: string;
+}
+
+interface FamilyOption {
+  id: string;
+  name: string;
 }
 
 interface BranchMembersPanelProps {
@@ -44,6 +52,7 @@ export function BranchMembersPanel({
   const [selectedMemberId, setSelectedMemberId] = useState('');
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showCongregantEditor, setShowCongregantEditor] = useState(false);
 
   const { data: available = [], isLoading } = useApiQuery<AvailableMember[]>(
     ['ministry-cells', 'available-members', branchId],
@@ -51,16 +60,29 @@ export function BranchMembersPanel({
     { enabled: canManage && pickerOpen },
   );
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return available;
-    return available.filter(
-      (m) =>
-        m.firstName.toLowerCase().includes(q) ||
-        m.lastName.toLowerCase().includes(q) ||
-        m.email?.toLowerCase().includes(q),
-    );
-  }, [available, search]);
+  const { data: families = [] } = useApiQuery<FamilyOption[]>(
+    ['membership-families'],
+    '/membership/families',
+    { enabled: canManage && showCongregantEditor },
+  );
+
+  const filtered = search.trim()
+    ? available.filter((m) => {
+        const q = search.trim().toLowerCase();
+        const email =
+          typeof m.email === 'string' ? m.email.toLowerCase() : '';
+        return (
+          m.firstName.toLowerCase().includes(q) ||
+          m.lastName.toLowerCase().includes(q) ||
+          (email && email.includes(q))
+        );
+      })
+    : available;
+
+  const resetPicker = () => {
+    setSelectedMemberId('');
+    setSearch('');
+  };
 
   const addMember = async () => {
     if (!selectedMemberId) {
@@ -73,9 +95,8 @@ export function BranchMembersPanel({
         memberId: selectedMemberId,
       });
       toast.success('Member added to branch');
-      setSelectedMemberId('');
+      resetPicker();
       setPickerOpen(false);
-      setSearch('');
       onChanged();
     } catch {
       toast.error('Could not add member — they may already belong to another branch');
@@ -97,6 +118,8 @@ export function BranchMembersPanel({
     }
   };
 
+  const noSearchMatch = !isLoading && search.trim().length > 0 && filtered.length === 0;
+
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
@@ -113,7 +136,10 @@ export function BranchMembersPanel({
               size="sm"
               variant="outline"
               className="h-8"
-              onClick={() => setPickerOpen((v) => !v)}
+              onClick={() => {
+                setPickerOpen((v) => !v);
+                if (pickerOpen) resetPicker();
+              }}
             >
               <UserPlus className="mr-1.5 h-3.5 w-3.5" />
               Add member
@@ -123,14 +149,17 @@ export function BranchMembersPanel({
       </div>
 
       {pickerOpen && canManage && (
-        <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
+        <div className="space-y-3 rounded-md border border-border bg-muted/30 p-3">
           <div>
-            <Label htmlFor="member-search">Search members</Label>
+            <Label htmlFor="member-search">Search church members</Label>
             <Input
               id="member-search"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Name or email"
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setSelectedMemberId('');
+              }}
+              placeholder="Search by name"
             />
           </div>
           {isLoading ? (
@@ -138,30 +167,63 @@ export function BranchMembersPanel({
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
             </div>
           ) : (
-            <select
+            <FormSelect
               className="flex h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
               value={selectedMemberId}
               onChange={(e) => setSelectedMemberId(e.target.value)}
             >
               <option value="">Select a member…</option>
-              {filtered.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.firstName} {m.lastName}
-                  {m.email ? ` · ${m.email}` : ''} · {m.status.replace(/_/g, ' ')}
-                </option>
-              ))}
-            </select>
+              {filtered.map((m) => {
+                const emailLabel =
+                  typeof m.email === 'string'
+                    ? m.email
+                    : isRestrictedMarker(m.email)
+                      ? null
+                      : null;
+                return (
+                  <option key={m.id} value={m.id}>
+                    {m.firstName} {m.lastName}
+                    {emailLabel ? ` · ${emailLabel}` : ''} · {m.status.replace(/_/g, ' ')}
+                  </option>
+                );
+              })}
+            </FormSelect>
           )}
-          {!isLoading && filtered.length === 0 && (
+          {noSearchMatch && (
             <p className="text-xs text-muted-foreground">
-              No available members — all may already be assigned to a cell branch.
+              No match found. Create a new person to add them to this cell.
             </p>
           )}
-          <div className="flex gap-2">
+          {!isLoading && filtered.length === 0 && !search.trim() && (
+            <p className="text-xs text-muted-foreground">
+              No available members to attach — create a new congregant instead.
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" onClick={addMember} disabled={busy || !selectedMemberId}>
               Add to branch
             </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setPickerOpen(false)}>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setShowCongregantEditor(true);
+                setPickerOpen(false);
+                resetPicker();
+              }}
+            >
+              Create new congregant
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setPickerOpen(false);
+                resetPicker();
+              }}
+            >
               Cancel
             </Button>
           </div>
@@ -178,8 +240,10 @@ export function BranchMembersPanel({
               <span className="font-medium">
                 {m.firstName} {m.lastName}
               </span>
-              {m.email && (
-                <span className="ml-2 text-xs text-muted-foreground">{m.email}</span>
+              {m.email != null && (
+                <span className="ml-2 text-xs text-muted-foreground">
+                  {displayPrivacyValue(m.email, '')}
+                </span>
               )}
             </div>
             {canManage && (
@@ -201,6 +265,24 @@ export function BranchMembersPanel({
           <li className="text-sm text-muted-foreground">No members on this branch yet.</li>
         )}
       </ul>
+
+      {showCongregantEditor && canManage && (
+        <LazyCongregantEditorForm
+          families={(families ?? []).map((f) => ({ id: f.id, name: f.name }))}
+          createMemberPath={`/ministry-cells/branches/${branchId}/members/create`}
+          catalogPath="/ministry-cells/registry-catalog"
+          defaultCellBranchId={branchId}
+          lockCellBranch
+          dialogTitle="Add congregant to this branch"
+          submitLabel="Create & add to branch"
+          onClose={() => setShowCongregantEditor(false)}
+          onSaved={() => {
+            setShowCongregantEditor(false);
+            toast.success('Congregant saved to membership and added to this branch');
+            onChanged();
+          }}
+        />
+      )}
     </div>
   );
 }

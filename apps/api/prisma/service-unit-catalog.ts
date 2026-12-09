@@ -4,7 +4,7 @@ export const SERVICE_UNIT_CATALOG = [
   { name: 'Choir', description: 'Lead the congregation in praise and worship through song.', activities: 'Rehearsals, Sunday ministration, special programmes, voice training.' },
   { name: 'Crowd Control Unit (CCU)', description: 'Manage crowd flow and seating during services and events.', activities: 'Seating coordination, aisle management, overflow areas, event crowd safety.' },
   { name: 'Decoration', description: 'Beautify the sanctuary and event spaces for services.', activities: 'Stage design, floral arrangements, seasonal themes, event décor setup.' },
-  { name: 'Elders Team', description: 'Pastoral oversight, counsel, and leadership support for the congregation.', activities: 'Member care, leadership meetings, prayer for the church, mentoring ministers.' },
+  { name: 'Workforce', description: 'Pastoral oversight, counsel, and leadership support for the congregation.', activities: 'Member care, leadership meetings, prayer for the church, mentoring ministers.' },
   { name: 'Harvesters Squad', description: 'Soul-winning and outreach to bring souls into the kingdom.', activities: 'Evangelism outreaches, tract distribution, follow-up coordination, harvest events.' },
   { name: 'Follow-up', description: 'Connect with new converts and visitors after services.', activities: 'Visitor calls, home visits, integration into cell groups, discipleship tracking.' },
   { name: 'Hospitality', description: 'Welcome and care for members and guests with refreshments.', activities: 'Refreshment service, guest reception, event catering, newcomer care.' },
@@ -25,5 +25,4 @@ export const SERVICE_UNIT_CATALOG = [
   { name: 'Transportation', description: 'Coordinate member transport to and from church programmes.', activities: 'Bus coordination, route planning, driver scheduling, passenger safety.' },
   { name: 'Translation', description: 'Provide language translation during services.', activities: 'Live interpretation, translation equipment, multilingual support teams.' },
   { name: 'Ushering', description: 'Welcome attendees and assist with seating and offerings.', activities: 'Door greeting, offering collection, bulletin distribution, seating assistance.' },
-  { name: 'Winning Foundation School', description: 'Disciple new believers through foundational teaching.', activities: 'WSF classes, new convert teaching, graduation tracking, material distribution.' },
 ] as const;

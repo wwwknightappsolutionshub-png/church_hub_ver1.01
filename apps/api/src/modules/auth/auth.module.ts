@@ -13,12 +13,18 @@ import { MembershipModule } from '../membership/membership.module';
 import { UploadsModule } from '../uploads/uploads.module';
 import { FollowUpAccessGuard } from './follow-up-access.guard';
 import { ModuleAccessGuard } from './module-access.guard';
+import { DestructiveOpsGuard } from './destructive-ops.guard';
 import { PlatformModule } from '../platform/platform.module';
+import { PlatformPermissionGuard } from '../platform/platform-permission.guard';
+import { CacheModule } from '../../common/cache/cache.module';
+import { AuthAccessLimitService } from './auth-access-limit.service';
+import { AuthAccessGuard } from './auth-access.guard';
 
 @Module({
   imports: [
     MembershipModule,
     UploadsModule,
+    CacheModule,
     forwardRef(() => PlatformModule),
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
@@ -34,13 +40,17 @@ import { PlatformModule } from '../platform/platform.module';
   controllers: [AuthController],
   providers: [
     AuthService,
+    AuthAccessLimitService,
+    AuthAccessGuard,
     JwtStrategy,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: PlatformPermissionGuard },
     { provide: APP_GUARD, useClass: MemberAdminGuard },
     { provide: APP_GUARD, useClass: FollowUpAccessGuard },
     { provide: APP_GUARD, useClass: ModuleAccessGuard },
+    { provide: APP_GUARD, useClass: DestructiveOpsGuard },
   ],
-  exports: [AuthService],
+  exports: [AuthService, AuthAccessGuard, AuthAccessLimitService],
 })
 export class AuthModule {}

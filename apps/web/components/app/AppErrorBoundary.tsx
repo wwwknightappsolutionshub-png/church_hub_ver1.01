@@ -1,7 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { userSafeErrorMessage } from '@/lib/security/user-safe-error';
 
 interface Props {
   /** Accept children from Next layouts (avoids duplicate @types/react ReactNode mismatch). */
@@ -30,11 +32,19 @@ export class AppErrorBoundary extends Component<Props, State> {
         <div className="flex min-h-[50dvh] flex-col items-center justify-center gap-4 p-8 text-center">
           <h1 className="font-heading text-xl font-bold">Something went wrong</h1>
           <p className="max-w-md text-sm text-muted-foreground">
-            {this.state.message ?? 'An unexpected error occurred. Try again or refresh the page.'}
+            {userSafeErrorMessage(
+              this.state.message ? new Error(this.state.message) : undefined,
+              'An unexpected error occurred. Try again or refresh the page.',
+            )}
           </p>
-          <Button type="button" onClick={() => this.setState({ hasError: false })}>
-            Try again
-          </Button>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button type="button" onClick={() => this.setState({ hasError: false, message: undefined })}>
+              Try again
+            </Button>
+            <Button type="button" variant="secondary" asChild>
+              <Link href="/dashboard">Dashboard home</Link>
+            </Button>
+          </div>
         </div>
       );
     }

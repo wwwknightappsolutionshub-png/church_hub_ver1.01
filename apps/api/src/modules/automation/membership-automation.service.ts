@@ -12,6 +12,10 @@ import { ServiceUnitsDepartmentService } from '../service-units/service-units-de
 import { AutomationSyncService } from './automation-sync.service';
 import { MembershipAnalyticsService } from '../membership/membership-analytics.service';
 import { MembershipAccessService } from '../membership/membership-access.service';
+import {
+  isFromHourDue,
+  readOperationalEmailSchedules,
+} from '../notifications/operational-email-schedule';
 
 function startOfUtcDay(d: Date): Date {
   const x = new Date(d);
@@ -347,7 +351,7 @@ export class MembershipAutomationService {
         kind: 'FIRST_TIMER_WELCOME',
         title: 'Welcome — glad you joined us',
         body: `Hi ${name}, thank you for worshipping with us! A leader will connect with you about next steps and membership class.`,
-        channels: ['IN_APP', 'EMAIL'],
+        channels: ['IN_APP', 'EMAIL', 'WHATSAPP'],
         targetMemberId: member.id,
         targetUserId: member.userId ?? undefined,
       });
@@ -488,7 +492,7 @@ export class MembershipAutomationService {
           kind: 'PASTORAL_ALERT',
           title: `Pastoral alert: ${c.title}`,
           body: `Counseling case "${c.title}" has had no update in 14+ days. Please review.`,
-          channels: ['IN_APP', 'EMAIL'],
+          channels: ['IN_APP', 'EMAIL', 'WHATSAPP'],
           targetUserId: userId,
           metadata: { caseId: c.id, alertType: 'STALE_COUNSELING' },
         });
@@ -635,7 +639,7 @@ export class MembershipAutomationService {
           kind: 'AUTOMATION_RECOMMENDATION',
           title: 'Membership automation insights',
           body,
-          channels: ['IN_APP', 'EMAIL'],
+          channels: ['IN_APP', 'EMAIL', 'WHATSAPP'],
           targetUserId: userId,
           metadata: { recommendationIds: recs.map((r) => r.id) },
         });
@@ -716,20 +720,35 @@ export class MembershipAutomationService {
     return summary;
   }
 
-  async runAllChurchesWeekly() {
+  async runAllChurchesWeekly(now = new Date()) {
     const churches = await this.prisma.church.findMany({
       where: { isActive: true },
-      select: { id: true },
+      select: {
+        id: true,
+        timezone: true,
+        settings: true,
+        automationSettings: { select: { lastWeeklyRunAt: true } },
+      },
     });
+    let ran = 0;
     for (const c of churches) {
+      const schedule = readOperationalEmailSchedules(c.settings, c.timezone).membershipWeekly;
+      const slot = isFromHourDue(now, schedule);
+      if (!slot.due) continue;
+      const last = c.automationSettings?.lastWeeklyRunAt;
+      if (last) {
+        const lastSlot = isFromHourDue(last, schedule);
+        if (lastSlot.dateKey === slot.dateKey) continue;
+      }
       try {
         await this.runWeeklyWorkflow(c.id);
+        ran++;
       } catch (err) {
         this.logger.warn(
           `Weekly automation church ${c.id}: ${err instanceof Error ? err.message : err}`,
         );
       }
     }
-    return { churches: churches.length };
+    return { churches: ran };
   }
 }

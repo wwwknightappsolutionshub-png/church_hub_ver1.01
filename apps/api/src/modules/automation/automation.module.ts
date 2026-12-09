@@ -1,8 +1,10 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { MembershipAutomationController } from './membership-automation.controller';
 import { MembershipAutomationService } from './membership-automation.service';
 import { MembershipAutomationScheduler } from './membership-automation.scheduler';
 import { AutomationSyncService } from './automation-sync.service';
+import { AutomationEmailTemplatesController } from './automation-email-templates.controller';
+import { AutomationEmailTemplatesService } from './automation-email-templates.service';
 import { CommunicationsModule } from '../communications/communications.module';
 import { FollowUpModule } from '../follow-up/follow-up.module';
 import { MembershipModule } from '../membership/membership.module';
@@ -14,15 +16,16 @@ import { ServiceUnitsModule } from '../service-units/service-units.module';
     CommunicationsModule,
     FollowUpModule,
     MembershipModule,
-    OutreachModule,
-    ServiceUnitsModule,
+    forwardRef(() => OutreachModule),
+    forwardRef(() => ServiceUnitsModule),
   ],
-  controllers: [MembershipAutomationController],
+  controllers: [MembershipAutomationController, AutomationEmailTemplatesController],
   providers: [
     MembershipAutomationService,
     MembershipAutomationScheduler,
     AutomationSyncService,
+    AutomationEmailTemplatesService,
   ],
-  exports: [MembershipAutomationService, AutomationSyncService],
+  exports: [MembershipAutomationService, AutomationSyncService, AutomationEmailTemplatesService],
 })
 export class AutomationModule {}

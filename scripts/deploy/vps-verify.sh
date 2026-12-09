@@ -2,7 +2,7 @@
 # Quick checks that production is serving the expected build (run on VPS or via curl).
 set -euo pipefail
 
-PUBLIC_BASE="${PUBLIC_BASE:-https://church-hub.wazconnect.com}"
+PUBLIC_BASE="${PUBLIC_BASE:-https://church-hub.online}"
 LOCAL_WEB="${LOCAL_WEB:-http://127.0.0.1:3003}"
 LOCAL_API="${LOCAL_API:-http://127.0.0.1:4000}"
 
@@ -13,8 +13,13 @@ if echo "$HEALTH" | grep -q '"build"'; then
   echo "API build: $(echo "$HEALTH" | sed -n 's/.*"build":"\([^"]*\)".*/\1/p')"
 fi
 curl -sf -o /dev/null -w "GET /login -> %{http_code}\n" "$PUBLIC_BASE/login"
+curl -sf -o /dev/null -w "GET /contact -> %{http_code}\n" "$PUBLIC_BASE/contact"
 curl -sf -o /dev/null -w "GET /images/auth-side-visual.svg -> %{http_code}\n" \
   "$PUBLIC_BASE/images/auth-side-visual.svg"
+curl -sf -o /dev/null -w "GET /opengraph-image -> %{http_code}\n" \
+  "$PUBLIC_BASE/opengraph-image" || echo "WARN: /opengraph-image not reachable"
+curl -s -o /dev/null -w "GET /images/og-image.png -> %{http_code}\n" \
+  "$PUBLIC_BASE/images/og-image.png" || true
 curl -sf -o /dev/null -w "GET /c/demo-church -> %{http_code}\n" "$PUBLIC_BASE/c/demo-church"
 
 HTML_PUBLIC="$(curl -sf "$PUBLIC_BASE/login" | head -c 20000)"
@@ -36,7 +41,7 @@ if [[ -n "$CHUNK_LOCAL" ]]; then
   LOCAL_CODE=$(curl -s -o /dev/null -w "%{http_code}" "$LOCAL_WEB/_next/static/chunks/$CHUNK_LOCAL" || true)
   echo "  local static -> ${LOCAL_CODE:-000}"
   if [[ "$LOCAL_CODE" != "200" ]]; then
-    echo "FAIL: PM2 is not serving the current login JS — run ./scripts/deploy/pm2-update.sh" >&2
+    echo "FAIL: PM2 is not serving the current login JS — run ./scripts/deploy/vps-update.sh" >&2
     exit 1
   fi
   CHUNK_BODY=$(curl -sf "$LOCAL_WEB/_next/static/chunks/$CHUNK_LOCAL" | head -c 50000 || true)
@@ -58,7 +63,7 @@ elif [[ -n "$CHUNK_PUBLIC" ]]; then
 fi
 
 echo ""
-echo "==> Local containers"
+echo "==> Local PM2"
 curl -sf "$LOCAL_API/api/v1/health" && echo ""
 curl -sf -o /dev/null -w "local web /login -> %{http_code}\n" "$LOCAL_WEB/login"
 curl -sf -o /dev/null -w "local auth image -> %{http_code}\n" "$LOCAL_WEB/images/auth-side-visual.svg"

@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  Equals,
   IsArray,
   IsBoolean,
   IsEmail,
@@ -10,6 +11,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { IsOptionalUkPhone } from '../../../common/decorators/is-optional-phone.decorator';
 
 const emptyToUndefined = (v: unknown) =>
   v === '' || v === null ? undefined : v;
@@ -36,7 +38,7 @@ export class PublicMembershipRegisterDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsString()
+  @IsOptionalUkPhone()
   @MaxLength(40)
   phone?: string;
 
@@ -74,4 +76,19 @@ export class PublicMembershipRegisterDto {
   @IsArray()
   @IsUUID('4', { each: true })
   serviceUnitIds?: string[];
+
+  @ApiProperty({ description: 'Must accept Terms of Service' })
+  @IsBoolean()
+  @Equals(true, { message: 'You must accept the Terms of Service' })
+  acceptedTerms!: boolean;
+
+  @ApiProperty({ description: 'Must accept Privacy Policy' })
+  @IsBoolean()
+  @Equals(true, { message: 'You must accept the Privacy Policy' })
+  acceptedPrivacy!: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  acceptedMarketing?: boolean;
 }

@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
+import { FormSelect } from '@/components/ui/form-select';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
@@ -30,7 +31,15 @@ const ACTION_VARIANT: Record<string, 'default' | 'secondary' | 'outline' | 'succ
   ERROR: 'outline',
 };
 
-export function MembershipImportWizard({ onComplete }: { onComplete?: () => void }) {
+export function MembershipImportWizard({
+  onComplete,
+  apiBase = '/membership/import',
+  templateFilename = 'churchhub-member-import-template.csv',
+}: {
+  onComplete?: () => void;
+  apiBase?: string;
+  templateFilename?: string;
+}) {
   const [step, setStep] = useState<Step>('upload');
   const [busy, setBusy] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
@@ -48,7 +57,7 @@ export function MembershipImportWizard({ onComplete }: { onComplete?: () => void
 
   const downloadTemplate = () => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
-    const url = `${API_URL}/api/v1/membership/import/template.csv`;
+    const url = `${API_URL}/api/v1${apiBase}/template.csv`;
     const a = document.createElement('a');
     a.href = token ? `${url}?_=${Date.now()}` : url;
     if (token) {
@@ -57,13 +66,13 @@ export function MembershipImportWizard({ onComplete }: { onComplete?: () => void
         .then((blob) => {
           const obj = URL.createObjectURL(blob);
           a.href = obj;
-          a.download = 'churchhub-member-import-template.csv';
+          a.download = templateFilename;
           a.click();
           URL.revokeObjectURL(obj);
         })
         .catch(() => toast.error('Could not download template'));
     } else {
-      a.download = 'churchhub-member-import-template.csv';
+      a.download = templateFilename;
       a.click();
     }
   };
@@ -77,7 +86,7 @@ export function MembershipImportWizard({ onComplete }: { onComplete?: () => void
         jobId: string;
         headers: string[];
         suggestedMapping: Partial<MembershipImportColumnMapping>;
-      }>('/membership/import/upload', fd);
+      }>(`${apiBase}/upload`, fd);
       setJobId(data.jobId);
       setHeaders(data.headers);
       setMapping({ ...suggestColumnMapping(data.headers), ...data.suggestedMapping });
@@ -97,7 +106,7 @@ export function MembershipImportWizard({ onComplete }: { onComplete?: () => void
     }
     setBusy(true);
     try {
-      const { data } = await api.post<MembershipImportPreviewResponse>('/membership/import/preview', {
+      const { data } = await api.post<MembershipImportPreviewResponse>(`${apiBase}/preview`, {
         jobId,
         columnMapping: mapping,
         options,
@@ -115,7 +124,7 @@ export function MembershipImportWizard({ onComplete }: { onComplete?: () => void
     if (!jobId) return;
     setBusy(true);
     try {
-      const { data } = await api.post<{ summary: Record<string, number> }>('/membership/import/commit', {
+      const { data } = await api.post<{ summary: Record<string, number> }>(`${apiBase}/commit`, {
         jobId,
       });
       setCommitSummary(data.summary);
@@ -220,7 +229,7 @@ export function MembershipImportWizard({ onComplete }: { onComplete?: () => void
             <div className="flex flex-wrap gap-4">
               <div className="space-y-1">
                 <Label className="text-xs">Import mode</Label>
-                <select
+                <FormSelect
                   className="h-9 rounded-md border border-input bg-background px-2 text-sm"
                   value={options.mode}
                   onChange={(e) =>
@@ -231,8 +240,8 @@ export function MembershipImportWizard({ onComplete }: { onComplete?: () => void
                   }
                 >
                   <option value="MEMBERS">Members (profiles)</option>
-                  <option value="LEADS">Follow-up leads only</option>
-                </select>
+                  <option value="LEADS">Outreach leads only</option>
+                </FormSelect>
               </div>
               <label className="flex items-center gap-2 text-sm">
                 <input
@@ -250,7 +259,7 @@ export function MembershipImportWizard({ onComplete }: { onComplete?: () => void
                     {MEMBERSHIP_IMPORT_FIELD_LABELS[field]}
                     {(field === 'firstName' || field === 'lastName') && ' *'}
                   </Label>
-                  <select
+                  <FormSelect
                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                     value={mapping[field] ?? ''}
                     onChange={(e) =>
@@ -266,7 +275,7 @@ export function MembershipImportWizard({ onComplete }: { onComplete?: () => void
                         {h}
                       </option>
                     ))}
-                  </select>
+                  </FormSelect>
                 </div>
               ))}
             </div>
@@ -372,7 +381,7 @@ export function MembershipImportWizard({ onComplete }: { onComplete?: () => void
               <p>Class enrollments: {commitSummary.classesEnrolled}</p>
             )}
             {(commitSummary.followUpsCreated ?? 0) > 0 && (
-              <p>Follow-up leads: {commitSummary.followUpsCreated}</p>
+              <p>Outreach leads: {commitSummary.followUpsCreated}</p>
             )}
             <Button
               type="button"

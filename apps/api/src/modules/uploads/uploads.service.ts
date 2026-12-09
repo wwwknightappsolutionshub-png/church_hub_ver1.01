@@ -5,7 +5,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { mkdir, writeFile } from 'fs/promises';
+import { mkdir, writeFile, rm } from 'fs/promises';
 import { join, extname } from 'path';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.module';
@@ -78,6 +78,11 @@ export class UploadsService implements OnModuleInit {
     return this.saveFile(['sermons', churchId, 'pdf'], file);
   }
 
+  saveCellOutline(churchId: string, branchId: string, file: Express.Multer.File): Promise<UploadResult> {
+    this.assertMime(file, /^application\/pdf$/, 'PDF file required');
+    return this.saveFile(['cells', churchId, branchId, 'teaching'], file);
+  }
+
   saveDeptCurriculumPdf(
     churchId: string,
     serviceUnitId: string,
@@ -115,9 +120,45 @@ export class UploadsService implements OnModuleInit {
     return this.saveFile(['churches', churchId, 'landing', 'hero'], file);
   }
 
+  saveLandingAboutPhoto(churchId: string, file: Express.Multer.File): Promise<UploadResult> {
+    this.assertImage(file);
+    return this.saveFile(['churches', churchId, 'landing', 'about'], file);
+  }
+
+  saveLandingAnnouncementImage(churchId: string, file: Express.Multer.File): Promise<UploadResult> {
+    this.assertImage(file);
+    return this.saveFile(['churches', churchId, 'landing', 'announcements'], file);
+  }
+
   saveLandingMessageMp3(churchId: string, file: Express.Multer.File): Promise<UploadResult> {
     this.assertMime(file, /^audio\//, 'MP3 or audio file required');
     return this.saveFile(['churches', churchId, 'landing', 'message'], file);
+  }
+
+  /** Remove on-disk upload trees for a purged tenant (best-effort). */
+  async deleteChurchStorage(churchId: string): Promise<{ removed: string[] }> {
+    const safeId = churchId.replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!safeId || safeId !== churchId) {
+      throw new BadRequestException('Invalid church id for storage cleanup');
+    }
+    const candidates = [
+      join(this.rootDir, 'churches', churchId),
+      join(this.rootDir, 'departments', churchId),
+      join(this.rootDir, 'sermons', churchId),
+      join(this.rootDir, 'members', churchId),
+    ];
+    const removed: string[] = [];
+    for (const dir of candidates) {
+      try {
+        await rm(dir, { recursive: true, force: true });
+        removed.push(dir);
+      } catch (err) {
+        this.logger.warn(
+          `Upload cleanup skipped for ${dir}: ${err instanceof Error ? err.message : err}`,
+        );
+      }
+    }
+    return { removed };
   }
 
   private async patchUserAvatar(userId: string, url: string) {
@@ -152,7 +193,15 @@ export class UploadsService implements OnModuleInit {
     if (!file?.buffer?.length) {
       throw new BadRequestException('File is empty');
     }
+    const maxBytes = 5 * 1024 * 1024;
+    if (file.buffer.length > maxBytes) {
+      throw new BadRequestException('File too large (max 5MB)');
+    }
     const ext = extname(file.originalname ?? '') || this.extFromMime(file.mimetype);
+    const allowed = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.pdf', '.svg']);
+    if (ext && !allowed.has(ext.toLowerCase())) {
+      throw new BadRequestException('File type not allowed');
+    }
     const name = `${randomUUID()}${ext}`;
     const rel = join(...segments, name).replace(/\\/g, '/');
     await this.writeBuffer(rel, file.buffer);

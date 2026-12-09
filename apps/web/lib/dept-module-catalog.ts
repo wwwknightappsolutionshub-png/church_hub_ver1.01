@@ -7,7 +7,7 @@ const CATALOG_UNIT_NAMES = new Set(SERVICE_UNIT_CATALOG.map((u) => u.name));
  * instead of the full Phase 8 department module panel.
  */
 export const LEGACY_DEPARTMENT_WORKSPACE_UNITS = new Set([
-  'Elders Team',
+  'Workforce',
   'Harvesters Squad',
   'Follow-up',
 ]);

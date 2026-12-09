@@ -8,16 +8,20 @@ import {
   ArrowLeft,
   BarChart3,
   Calendar,
-  ClipboardList,
   Loader2,
   MessageSquare,
   Pin,
   Shield,
   Trash2,
+  UserPlus,
   Users,
+  FileSpreadsheet,
+  Layers,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import type { AxiosError } from 'axios';
 import { api } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { useServiceUnitPresence } from '@/lib/hooks/use-service-unit-presence';
 import { formatDateTime, formatMemberName, getEmailFromToken } from '@/lib/service-unit-utils';
@@ -26,11 +30,15 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
+import { SectionTabNav } from '@/components/ui/section-tab-nav';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { ServiceUnitJoinSheet } from '@/components/service-units/ServiceUnitJoinSheet';
 import { ServiceUnitAdminPanel } from '@/components/service-units/ServiceUnitAdminPanel';
 import { ServiceUnitMembersPanel } from '@/components/service-units/ServiceUnitMembersPanel';
+import { ServiceUnitRtpPanel } from '@/components/service-units/ServiceUnitRtpPanel';
+import { DateTimeField } from '@/components/ui/date-field';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { UnitLeadershipModal } from '@/components/service-units/UnitLeadershipModal';
 import {
   DepartmentToolsRouter,
 } from '@/components/departments/DepartmentToolsRouter';
@@ -40,8 +48,9 @@ import { useSearchParams } from 'next/navigation';
 type Tab =
   | 'overview'
   | 'meetings'
-  | 'summaries'
   | 'leaders'
+  | 'weekly'
+  | 'rtp'
   | 'forum'
   | 'admin'
   | 'department';
@@ -112,10 +121,10 @@ const baseTabs: { id: Tab; label: string; icon: typeof Users }[] = [
   { id: 'overview', label: 'Overview', icon: Users },
   { id: 'department', label: 'Department', icon: BarChart3 },
   { id: 'meetings', label: 'Meetings', icon: Calendar },
-  { id: 'summaries', label: 'Meeting summary', icon: ClipboardList },
   { id: 'leaders', label: 'Members', icon: Users },
+  { id: 'rtp', label: 'RTP', icon: FileSpreadsheet },
   { id: 'forum', label: 'Forum', icon: MessageSquare },
-  { id: 'admin', label: 'Unit admin', icon: Shield },
+  { id: 'admin', label: 'Connect With Admin', icon: Shield },
 ];
 
 export default function ServiceUnitDetailPage() {
@@ -126,10 +135,17 @@ export default function ServiceUnitDetailPage() {
     user,
     member,
     unitAdminUnitIds,
+    unitDeputyUnitIds,
+    unitMembershipIds,
     isChurchStaff,
   } = useModuleAccess();
+  const isUnitOfficer =
+    unitAdminUnitIds.includes(id) || unitDeputyUnitIds.includes(id);
   const [accessDenied, setAccessDenied] = useState(false);
   const [showJoin, setShowJoin] = useState(false);
+  const [leadershipModal, setLeadershipModal] = useState<'add-leader' | 'assign-assistants' | null>(
+    null,
+  );
   const unit = useApiQuery<ServiceUnitDetail>(['service-unit', id], `/service-units/${id}`, {
     retry: false,
   });
@@ -159,34 +175,54 @@ export default function ServiceUnitDetailPage() {
     [unit.data?.departmentCode, unit.data?.name],
   );
 
+  const isUnitAdminOfThis =
+    unitAdminUnitIds.includes(id) || !!unit.data?.access?.canManageLeaders;
+  const isDeputyOnly =
+    !isChurchStaff &&
+    !unitAdminUnitIds.includes(id) &&
+    unitDeputyUnitIds.includes(id);
+
   const canManage =
     isChurchStaff ||
     unit.data?.access?.canManage ||
-    unitAdminUnitIds.includes(id);
+    unitAdminUnitIds.includes(id) ||
+    unitDeputyUnitIds.includes(id);
+
+  /** Church staff: Add Leader. Unit Admin: Assign Assistants. Deputies: neither. */
+  const canAddLeader = isChurchStaff && !isDeputyOnly;
+  const canAssignAssistants =
+    !isChurchStaff && isUnitAdminOfThis && unitAdminUnitIds.includes(id) && !isDeputyOnly;
+  const canManageLeaders =
+    !!unit.data?.access?.canManageLeaders || canAddLeader || canAssignAssistants;
 
   const canViewDepartmentTab =
     isChurchStaff ||
+    unitMembershipIds.includes(id) ||
+    (unit.data?.access?.canView ?? false) ||
     (unit.data?.access?.canLead ?? false) ||
     (unit.data?.access?.canManage ?? false);
 
   const visibleTabs = useMemo(() => {
     const data = unit.data;
-    if (!data) return baseTabs.filter((t) => t.id !== 'department' && t.id !== 'admin');
+    if (!data) return baseTabs.filter((t) => t.id !== 'department' && t.id !== 'admin' && t.id !== 'rtp');
 
     const showDeptTab =
       showDepartmentToolsTab(data.departmentCode, data.name) && canViewDepartmentTab;
 
     return baseTabs.filter((t) => {
       if (t.id === 'department') return showDeptTab;
-      if (t.id === 'admin') return canManage;
+      if (t.id === 'admin') return isUnitOfficer;
+      if (t.id === 'rtp') return canManage;
       return true;
     });
-  }, [unit.data, canViewDepartmentTab, canManage]);
+  }, [unit.data, canViewDepartmentTab, canManage, isUnitOfficer]);
 
   useEffect(() => {
     if (tab === 'department' && !canViewDepartmentTab) setTab('overview');
-    if (tab === 'admin' && !canManage) setTab('overview');
-  }, [tab, canViewDepartmentTab, canManage]);
+    if (tab === 'admin' && !isUnitOfficer) setTab('overview');
+    if (tab === 'rtp' && !canManage) setTab('overview');
+    if (tab === 'weekly') setTab('overview');
+  }, [tab, canViewDepartmentTab, canManage, isUnitOfficer]);
 
   const [unitEditForm, setUnitEditForm] = useState({
     name: '',
@@ -198,7 +234,12 @@ export default function ServiceUnitDetailPage() {
   const [meetingForm, setMeetingForm] = useState({ title: '', startsAt: '', location: '' });
   const [postForm, setPostForm] = useState({ title: '', body: '' });
   const [replyForms, setReplyForms] = useState<Record<string, string>>({});
-  const [summaryForm, setSummaryForm] = useState({ title: '', body: '', meetingDate: '' });
+  const [summaryForm, setSummaryForm] = useState({
+    title: '',
+    body: '',
+    meetingDate: '',
+    meetingId: '',
+  });
   const [editingSummaryId, setEditingSummaryId] = useState<string | null>(null);
 
   const refresh = () => {
@@ -233,19 +274,44 @@ export default function ServiceUnitDetailPage() {
   };
 
   const deleteUnit = async () => {
-    if (!isChurchStaff || !window.confirm(`Deactivate "${unit.data?.name}"?`)) return;
+    if (!isChurchStaff || !unit.data) return;
+    if (unit.data.name.trim().toLowerCase() === 'uncategorized') {
+      toast.error('The Uncategorized unit cannot be deleted');
+      return;
+    }
+    const hasData =
+      (unit.data.members?.length ?? 0) > 0 || (unit.data.meetings?.length ?? 0) > 0;
+    const ok = window.confirm(
+      hasData
+        ? `Delete "${unit.data.name}"?\n\nMembers and related records will move to Uncategorized.`
+        : `Delete "${unit.data.name}"?`,
+    );
+    if (!ok) return;
     try {
       await api.delete(`/service-units/${id}`);
-      toast.success('Service unit deactivated');
+      toast.success(
+        hasData
+          ? 'Unit deleted — members moved to Uncategorized'
+          : 'Service unit deleted',
+      );
       queryClient.invalidateQueries({ queryKey: ['service-units'] });
       window.location.href = '/dashboard/service-units';
-    } catch {
-      toast.error('Could not deactivate service unit');
+    } catch (err: unknown) {
+      const msg =
+        err &&
+        typeof err === 'object' &&
+        'response' in err &&
+        (err as { response?: { data?: { message?: string } } }).response?.data?.message;
+      toast.error(typeof msg === 'string' ? msg : 'Could not delete service unit');
     }
   };
 
   const addMeeting = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!meetingForm.startsAt) {
+      toast.error('Choose a date and time for the meeting');
+      return;
+    }
     try {
       await api.post(`/service-units/${id}/meetings`, meetingForm);
       toast.success('Meeting scheduled');
@@ -270,7 +336,7 @@ export default function ServiceUnitDetailPage() {
     e.preventDefault();
     if (!currentMemberId) return;
     try {
-      await api.post(`/service-units/${id}/posts`, { ...postForm, authorId: currentMemberId });
+      await api.post(`/service-units/${id}/posts`, { ...postForm });
       toast.success('Discussion started');
       setPostForm({ title: '', body: '' });
       refresh();
@@ -283,7 +349,7 @@ export default function ServiceUnitDetailPage() {
     const body = replyForms[postId]?.trim();
     if (!body || !currentMemberId) return;
     try {
-      await api.post(`/service-units/${id}/posts/${postId}/replies`, { body, authorId: currentMemberId });
+      await api.post(`/service-units/${id}/posts/${postId}/replies`, { body });
       setReplyForms((f) => ({ ...f, [postId]: '' }));
       refresh();
     } catch {
@@ -293,23 +359,35 @@ export default function ServiceUnitDetailPage() {
 
   const saveSummary = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentMemberId || !summaryForm.title.trim()) return;
+    if (!summaryForm.title.trim() || !summaryForm.body.trim()) {
+      toast.error('Title and summary body are required');
+      return;
+    }
     try {
+      const payload = {
+        title: summaryForm.title.trim(),
+        body: summaryForm.body.trim(),
+        meetingDate: summaryForm.meetingDate || undefined,
+        meetingId: summaryForm.meetingId || undefined,
+        // Prefer the signed-in congregant — never fall back to another unit member.
+        ...(member?.id ? { authorId: member.id } : {}),
+      };
       if (editingSummaryId) {
-        await api.patch(`/service-units/${id}/meeting-summaries/${editingSummaryId}`, summaryForm);
+        await api.patch(`/service-units/${id}/meeting-summaries/${editingSummaryId}`, {
+          title: payload.title,
+          body: payload.body,
+          meetingDate: payload.meetingDate || null,
+        });
         toast.success('Summary updated');
       } else {
-        await api.post(`/service-units/${id}/meeting-summaries`, {
-          ...summaryForm,
-          authorId: currentMemberId,
-        });
-        toast.success('Summary published');
+        await api.post(`/service-units/${id}/meeting-summaries`, payload);
+        toast.success('Summary published — pastors and admins notified');
       }
-      setSummaryForm({ title: '', body: '', meetingDate: '' });
+      setSummaryForm({ title: '', body: '', meetingDate: '', meetingId: '' });
       setEditingSummaryId(null);
       refresh();
-    } catch {
-      toast.error('Could not save summary');
+    } catch (err) {
+      toast.error(apiErrorMessage(err as AxiosError, 'Could not save summary'));
     }
   };
 
@@ -327,7 +405,6 @@ export default function ServiceUnitDetailPage() {
     try {
       await api.patch(`/service-units/${id}/posts/${post.id}`, {
         isLocked: !post.isLocked,
-        moderatorMemberId: currentMemberId,
       });
       refresh();
     } catch {
@@ -391,44 +468,73 @@ export default function ServiceUnitDetailPage() {
 
   const data = unit.data;
   const moderatorIds = new Set(data.leaders.filter((l) => l.isModerator).map((l) => l.member.id));
+  const accessLabel = data.access?.canManage
+    ? 'Unit admin'
+    : data.access?.canLead
+      ? 'Unit leader'
+      : 'Member';
 
   return (
-    <div className="space-y-6 p-6 md:p-8">
-      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-        <div>
-          <Button asChild variant="ghost" size="sm" className="mb-2 -ml-2">
-            <Link href="/dashboard/service-units">
-              <ArrowLeft className="mr-1 h-4 w-4" />
-              Service Unit Hub
-            </Link>
-          </Button>
-          <h1 className="font-heading text-2xl font-bold md:text-3xl">{data.name}</h1>
-          <p className="font-sans mt-1 max-w-2xl text-sm text-muted-foreground">{data.description}</p>
-        </div>
-        <Badge variant="outline" className="w-fit gap-2">
-          <OnlineIndicator online={!!currentMemberId && isOnline(currentMemberId)} />
-          {data.members.filter((m) => isOnline(m.memberId)).length} members online
-        </Badge>
-      </div>
+    <div className="space-y-6 p-4 md:p-6">
+      <Button asChild variant="ghost" size="sm" className="-ml-2 w-fit">
+        <Link href="/dashboard/service-units">
+          <ArrowLeft className="mr-1 h-4 w-4" />
+          Service Unit Hub
+        </Link>
+      </Button>
 
-      <div className="flex flex-wrap gap-2 border-b border-border pb-1">
-        {visibleTabs.map(({ id: tabId, label, icon: Icon }) => (
-          <button
-            key={tabId}
-            type="button"
-            onClick={() => setTab(tabId)}
-            className={cn(
-              'flex items-center gap-2 rounded-t-lg px-4 py-2 text-sm font-medium transition-colors',
-              tab === tabId
-                ? 'border-b-2 border-primary text-primary'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            <Icon className="h-4 w-4" />
-            {label}
-          </button>
-        ))}
-      </div>
+      <header className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
+        <div className="border-b bg-gradient-to-r from-primary/[0.06] via-background to-background px-4 py-4 md:px-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/10">
+                <Layers className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Service unit
+                </p>
+                <h1 className="truncate font-heading text-xl font-semibold tracking-tight md:text-2xl">
+                  {data.name}
+                </h1>
+                {data.description ? (
+                  <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">{data.description}</p>
+                ) : null}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {data.departmentCode ? (
+                <Badge variant="secondary" className="font-mono text-[10px]">
+                  {data.departmentCode}
+                </Badge>
+              ) : null}
+              <Badge variant="outline" className="text-xs">
+                {accessLabel}
+              </Badge>
+              <Badge variant="outline" className="gap-2 text-xs">
+                <OnlineIndicator online={!!currentMemberId && isOnline(currentMemberId)} />
+                {data.members.filter((m) => isOnline(m.memberId)).length} online
+              </Badge>
+            </div>
+          </div>
+        </div>
+        <div className="bg-muted/20 px-2 py-2 md:px-3">
+          <SectionTabNav
+            items={visibleTabs.map(({ id: tabId, label, icon }) => ({
+              id: tabId,
+              label,
+              shortLabel: label === 'Connect With Admin' ? 'Admin' : label,
+              icon,
+            }))}
+            activeId={tab}
+            onChange={(id) => setTab(id as Tab)}
+            ariaLabel="Service unit sections"
+            size="sm"
+            compactSelectBelow="sm"
+            selectId={`service-unit-tabs-${id}`}
+          />
+        </div>
+      </header>
 
       {tab === 'department' && unit.data && canViewDepartmentTab && showDepartmentToolsTab(unit.data.departmentCode, unit.data.name) && (
         <DepartmentToolsRouter
@@ -484,17 +590,40 @@ export default function ServiceUnitDetailPage() {
                       <Button type="button" variant="outline" onClick={() => setEditingUnit(false)}>
                         Cancel
                       </Button>
-                      {isChurchStaff && (
+                      {isChurchStaff &&
+                        unit.data.name.trim().toLowerCase() !== 'uncategorized' && (
                         <Button type="button" variant="destructive" onClick={deleteUnit}>
-                          Deactivate unit
+                          Delete unit
                         </Button>
                       )}
                     </div>
                   </form>
                 ) : (
-                  <Button type="button" size="sm" variant="outline" onClick={() => setEditingUnit(true)}>
-                    Edit unit details
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" size="sm" variant="outline" onClick={() => setEditingUnit(true)}>
+                      Edit unit details
+                    </Button>
+                    {canAddLeader ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setLeadershipModal('add-leader')}
+                      >
+                        <UserPlus className="mr-1.5 h-4 w-4" />
+                        Add Leader
+                      </Button>
+                    ) : null}
+                    {canAssignAssistants ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setLeadershipModal('assign-assistants')}
+                      >
+                        <UserPlus className="mr-1.5 h-4 w-4" />
+                        Assign Assistants
+                      </Button>
+                    ) : null}
+                  </div>
                 )}
               </CardContent>
             </Card>
@@ -536,27 +665,33 @@ export default function ServiceUnitDetailPage() {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Schedule meeting</CardTitle>
+              <CardDescription>
+                Create an upcoming general meeting here and publish the outcome of the meeting for all
+                members of the unit, pastorate and leaders to see
+              </CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={addMeeting} className="grid gap-3 md:grid-cols-3">
+              <form onSubmit={addMeeting} className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
                 <Input
+                  className="w-full sm:w-44"
                   placeholder="Meeting title"
                   value={meetingForm.title}
                   onChange={(e) => setMeetingForm({ ...meetingForm, title: e.target.value })}
                   required
                 />
-                <Input
-                  type="datetime-local"
+                <DateTimeField
+                  className="w-full sm:w-52"
+                  aria-label="Meeting date and time"
                   value={meetingForm.startsAt}
-                  onChange={(e) => setMeetingForm({ ...meetingForm, startsAt: e.target.value })}
-                  required
+                  onChange={(startsAt) => setMeetingForm({ ...meetingForm, startsAt })}
                 />
                 <Input
+                  className="w-full sm:w-40"
                   placeholder="Location"
                   value={meetingForm.location}
                   onChange={(e) => setMeetingForm({ ...meetingForm, location: e.target.value })}
                 />
-                <Button type="submit" className="md:col-span-3 w-fit">
+                <Button type="submit" className="w-fit shrink-0 sm:ml-auto">
                   Add meeting
                 </Button>
               </form>
@@ -586,6 +721,25 @@ export default function ServiceUnitDetailPage() {
                       <td className="py-3 text-muted-foreground">{m.location ?? '—'}</td>
                       {canManage && (
                         <td className="py-3 text-right">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setEditingSummaryId(null);
+                              setSummaryForm({
+                                title: `${m.title} — summary`,
+                                body: '',
+                                meetingDate: new Date(m.startsAt).toISOString().slice(0, 16),
+                                meetingId: m.id,
+                              });
+                              document
+                                .getElementById('meeting-summary-form')
+                                ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                            }}
+                          >
+                            Summarize
+                          </Button>
                           <Button type="button" variant="ghost" size="sm" onClick={() => deleteMeeting(m.id)}>
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
@@ -604,18 +758,16 @@ export default function ServiceUnitDetailPage() {
               </table>
             </CardContent>
           </Card>
-        </div>
-      )}
 
-      {tab === 'summaries' && (
-        <div className="space-y-6">
           {canManage && (
-            <Card>
+            <Card id="meeting-summary-form">
               <CardHeader>
                 <CardTitle className="text-base">
                   {editingSummaryId ? 'Edit meeting summary' : 'Publish meeting summary'}
                 </CardTitle>
-                <CardDescription>Visible to all unit members. Only unit admins can edit.</CardDescription>
+                <CardDescription>
+                  Saves to this unit, emails pastors and admins, and appears on the reports dashboard.
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 <form onSubmit={saveSummary} className="space-y-3">
@@ -625,11 +777,35 @@ export default function ServiceUnitDetailPage() {
                     onChange={(e) => setSummaryForm({ ...summaryForm, title: e.target.value })}
                     required
                   />
-                  <Input
-                    type="datetime-local"
-                    value={summaryForm.meetingDate}
-                    onChange={(e) => setSummaryForm({ ...summaryForm, meetingDate: e.target.value })}
-                  />
+                  <Select
+                    value={summaryForm.meetingId || 'none'}
+                    onValueChange={(meetingId) => {
+                      const id = meetingId === 'none' ? '' : meetingId;
+                      const meeting = data.meetings.find((m) => m.id === id);
+                      setSummaryForm({
+                        ...summaryForm,
+                        meetingId: id,
+                        meetingDate: meeting
+                          ? new Date(meeting.startsAt).toISOString().slice(0, 16)
+                          : '',
+                        title:
+                          summaryForm.title ||
+                          (meeting ? `${meeting.title} — summary` : summaryForm.title),
+                      });
+                    }}
+                  >
+                    <SelectTrigger aria-label="Link to scheduled meeting">
+                      <SelectValue placeholder="Link to scheduled meeting (optional)" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Link to scheduled meeting (optional)</SelectItem>
+                      {data.meetings.map((m) => (
+                        <SelectItem key={m.id} value={m.id}>
+                          {m.title} · {formatDateTime(m.startsAt)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <textarea
                     className="min-h-[120px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     placeholder="Key decisions, attendance notes, action items…"
@@ -645,7 +821,7 @@ export default function ServiceUnitDetailPage() {
                         variant="outline"
                         onClick={() => {
                           setEditingSummaryId(null);
-                          setSummaryForm({ title: '', body: '', meetingDate: '' });
+                          setSummaryForm({ title: '', body: '', meetingDate: '', meetingId: '' });
                         }}
                       >
                         Cancel
@@ -658,6 +834,7 @@ export default function ServiceUnitDetailPage() {
           )}
 
           <div className="space-y-4">
+            <h2 className="text-sm font-semibold text-foreground">Published summaries</h2>
             {(data.meetingSummaries ?? []).map((s) => (
               <Card key={s.id}>
                 <CardHeader className="pb-2">
@@ -683,7 +860,11 @@ export default function ServiceUnitDetailPage() {
                               meetingDate: s.meetingDate
                                 ? new Date(s.meetingDate).toISOString().slice(0, 16)
                                 : '',
+                              meetingId: '',
                             });
+                            document
+                              .getElementById('meeting-summary-form')
+                              ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                           }}
                         >
                           Edit
@@ -713,17 +894,42 @@ export default function ServiceUnitDetailPage() {
       )}
 
       {tab === 'leaders' && (
-        <ServiceUnitMembersPanel unitId={id} canManage={canManage} isOnline={isOnline} />
+        <ServiceUnitMembersPanel
+          unitId={id}
+          canManage={canManage}
+          isOnline={isOnline}
+          allowAssignUnitAdmin={isChurchStaff}
+        />
       )}
 
-      {tab === 'admin' && canManage && unit.data && (
+      {tab === 'rtp' && canManage && unit.data && (
+        <ServiceUnitRtpPanel unitId={id} unitName={unit.data.name} />
+      )}
+
+      {tab === 'admin' && isUnitOfficer && unit.data && (
         <ServiceUnitAdminPanel
           unitId={id}
           unitName={unit.data.name}
           departmentCode={unit.data.departmentCode}
           isChurchStaff={unit.data.access?.isChurchStaff}
+          canManageLeaders={canManageLeaders}
+          onOpenAddLeader={
+            canAddLeader ? () => setLeadershipModal('add-leader') : undefined
+          }
+          onOpenAssignAssistants={
+            canAssignAssistants ? () => setLeadershipModal('assign-assistants') : undefined
+          }
         />
       )}
+
+      {leadershipModal ? (
+        <UnitLeadershipModal
+          open
+          unitId={id}
+          variant={leadershipModal}
+          onClose={() => setLeadershipModal(null)}
+        />
+      ) : null}
 
       {tab === 'forum' && (
         <div className="space-y-6">

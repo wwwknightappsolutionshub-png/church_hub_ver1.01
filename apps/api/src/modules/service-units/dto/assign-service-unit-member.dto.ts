@@ -1,4 +1,14 @@
-import { IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
+import {
+  IsEmail,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
+import { IsOptionalFlexiblePhone } from '../../../common/decorators/is-optional-phone.decorator';
+import { ASSIGNABLE_UNIT_ROLES, type AssignableUnitRole } from '../service-unit-leader-roles';
 
 export class AssignServiceUnitMemberDto {
   @IsOptional()
@@ -18,18 +28,18 @@ export class AssignServiceUnitMemberDto {
   lastName?: string;
 
   @IsOptional()
-  @IsString()
+  @IsEmail()
   @MaxLength(200)
   email?: string;
 
   @IsOptional()
-  @IsString()
+  @IsOptionalFlexiblePhone()
   @MaxLength(40)
   phone?: string;
 
   @IsOptional()
-  @IsIn(['MEMBER', 'UNIT_ADMIN'])
-  unitRole?: 'MEMBER' | 'UNIT_ADMIN';
+  @IsIn([...ASSIGNABLE_UNIT_ROLES])
+  unitRole?: AssignableUnitRole;
 
   @IsOptional()
   @IsString()
@@ -51,18 +61,18 @@ export class UpdateServiceUnitMemberDto {
   lastName?: string;
 
   @IsOptional()
-  @IsString()
+  @IsEmail()
   @MaxLength(200)
   email?: string;
 
   @IsOptional()
-  @IsString()
+  @IsOptionalFlexiblePhone()
   @MaxLength(40)
   phone?: string;
 
   @IsOptional()
-  @IsIn(['MEMBER', 'UNIT_ADMIN'])
-  unitRole?: 'MEMBER' | 'UNIT_ADMIN';
+  @IsIn([...ASSIGNABLE_UNIT_ROLES])
+  unitRole?: AssignableUnitRole;
 
   @IsOptional()
   @IsString()

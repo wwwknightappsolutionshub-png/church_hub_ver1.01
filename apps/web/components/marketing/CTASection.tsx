@@ -15,13 +15,13 @@ export function CTASection() {
           Ready to unify your church community?
         </h2>
         <p className="mt-4 text-lg text-primary-foreground/80">
-          Join hundreds of churches using Church_Hub to manage membership, discipleship,
-          and every ministry from one platform.
+          Join churches using Church_Hub to shepherd members, close the follow-up gap,
+          and run every ministry from one secure platform.
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Button size="lg" variant="secondary" className="shadow-lg" asChild>
             <Link href="/register">
-              Start free 14-day trial
+              Start free trial
               <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
           </Button>
@@ -31,7 +31,7 @@ export function CTASection() {
             className="border-white/30 bg-transparent text-white hover:bg-white/10"
             asChild
           >
-            <Link href="/dashboard">Explore demo dashboard</Link>
+            <Link href="/demo/tour">Watch product tour</Link>
           </Button>
         </div>
         <p className="mt-6 text-sm text-primary-foreground/60">No credit card required · Cancel anytime</p>

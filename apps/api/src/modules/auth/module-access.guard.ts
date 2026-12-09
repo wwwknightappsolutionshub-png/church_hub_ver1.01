@@ -5,12 +5,16 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { AuthzDenialService } from '../../common/security/authz-denial.service';
+import { resolveClientIp } from '../../common/security/client-ip';
 import { ModuleAccessService } from '../access/module-access.service';
-import { MODULE_GATE_KEY, type ModuleGateType } from './decorators';
+import { ModuleGrantsService } from '../access/module-grants.service';
+import { moduleKeyForApiPath } from '../access/module-grant.catalog';
+import { MODULE_GATE_KEY, SKIP_MODULE_GATE_KEY, type ModuleGateType } from './decorators';
 
 const GATE_MESSAGES: Record<ModuleGateType, string> = {
   followUp:
-    'Follow-Up requires church staff, a follow-up/evangelism unit, or an approved discipleship role.',
+    'Establishment requires church staff, Follow-up / Harvesters / Prayer / WFS unit membership, a WSF cell leader role, or an approved discipleship role.',
   serviceUnitHub:
     'Service Unit Hub requires an active membership (New Member, Active Member, or Discipled) or service unit assignment.',
   profile:
@@ -25,23 +29,50 @@ const GATE_MESSAGES: Record<ModuleGateType, string> = {
     'Community Hub requires church staff or an active church membership.',
 };
 
+const GATE_MODULE: Partial<Record<ModuleGateType, string>> = {
+  followUp: '/dashboard/establishment',
+  serviceUnitHub: '/dashboard/service-units',
+  youth: '/dashboard/youth',
+  communications: '/dashboard/communications',
+  busMinistry: '/dashboard/bus',
+};
+
 @Injectable()
 export class ModuleAccessGuard implements CanActivate {
   constructor(
     private reflector: Reflector,
     private readonly moduleAccess: ModuleAccessService,
+    private readonly grants: ModuleGrantsService,
+    private readonly authzDenial: AuthzDenialService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    const skipGate = this.reflector.getAllAndOverride<boolean>(SKIP_MODULE_GATE_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (skipGate) return true;
+
     const gate = this.reflector.getAllAndOverride<ModuleGateType | undefined>(MODULE_GATE_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
-    if (!gate) return true;
 
     const request = context.switchToHttp().getRequest();
     const user = request.user;
+    const apiKey = moduleKeyForApiPath(String(request.originalUrl ?? request.url ?? ''));
+    const decision =
+      (apiKey || gate) && user?.userId && user?.churchId
+        ? await this.grants.decision(user.userId, user.churchId)
+        : { allow: [] as string[], deny: [] as string[] };
+    if (apiKey && decision.deny.includes(apiKey)) {
+      this.deny(request, user, apiKey, 'This module is turned off for your account');
+      throw new ForbiddenException('This module is turned off for your account');
+    }
+    if (!gate) return true;
+
     if (!user?.userId || !user?.churchId) {
+      this.deny(request, user, gate, 'Authentication required');
       throw new ForbiddenException('Authentication required');
     }
 
@@ -70,9 +101,37 @@ export class ModuleAccessGuard implements CanActivate {
         break;
     }
 
+    const gateModule = GATE_MODULE[gate];
+    if (!allowed && gateModule && decision.allow.includes(gateModule)) allowed = true;
+    if (allowed && gateModule && decision.deny.includes(gateModule)) allowed = false;
+
     if (!allowed) {
+      this.deny(request, user, gate, GATE_MESSAGES[gate]);
       throw new ForbiddenException(GATE_MESSAGES[gate]);
     }
     return true;
+  }
+
+  private deny(
+    request: {
+      ip?: string;
+      socket?: { remoteAddress?: string };
+      method?: string;
+      url?: string;
+      originalUrl?: string;
+    },
+    user: { userId?: string; churchId?: string } | undefined,
+    gate: ModuleGateType | string,
+    reason: string,
+  ) {
+    this.authzDenial.recordDenial({
+      actorId: user?.userId ?? null,
+      churchId: user?.churchId ?? null,
+      ip: resolveClientIp(request),
+      route: `${request.method ?? 'GET'} ${request.originalUrl ?? request.url ?? ''}`,
+      reason,
+      required: gate,
+      gate: 'ModuleAccessGuard',
+    });
   }
 }

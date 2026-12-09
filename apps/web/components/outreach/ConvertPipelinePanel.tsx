@@ -84,7 +84,7 @@ export function ConvertPipelinePanel({ onRefresh }: { onRefresh: () => void }) {
       <CardHeader className="pb-2">
         <CardTitle className="text-base">Convert pipeline</CardTitle>
         <p className="text-xs text-muted-foreground">
-          Field capture → follow-up linkage → membership. {data.convertedTotal} converted
+          Outreach Capture → follow-up linkage → membership. {data.convertedTotal} converted
           {data.needsBusPickup > 0 ? ` · ${data.needsBusPickup} need bus pickup` : ''}.
         </p>
       </CardHeader>
@@ -117,10 +117,10 @@ export function ConvertPipelinePanel({ onRefresh }: { onRefresh: () => void }) {
                 )}
                 {c.followUp && (
                   <Link
-                    href={`/dashboard/follow-up`}
+                    href={`/dashboard/establishment`}
                     className="mt-1 block text-xs text-primary hover:underline"
                   >
-                    Follow-up · {c.followUp.stage.replace(/_/g, ' ')}
+                    Establishment · {c.followUp.stage.replace(/_/g, ' ')}
                   </Link>
                 )}
                 <div className="mt-2 flex flex-wrap gap-2">

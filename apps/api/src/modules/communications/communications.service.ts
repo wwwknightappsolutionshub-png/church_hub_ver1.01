@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { ChatChannelType, Prisma } from '@prisma/client';
+import { ChatChannelType, DepartmentCode, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.module';
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
 import { ANNOUNCEMENT_CATEGORIES, MODERATION_KEYWORDS } from './communications.constants';
@@ -307,49 +307,72 @@ export class CommunicationsService {
   }
 
   async getPastorReportsInbox(churchId: string, userId: string) {
-    const [deptReports, weeklyReports, queueItems, notifications, inApp] = await Promise.all([
-      this.prisma.deptModuleReport.findMany({
-        where: { churchId },
-        orderBy: { submittedAt: 'desc' },
-        take: 120,
-        include: {
-          author: {
-            select: { id: true, userId: true, firstName: true, lastName: true },
+    const [
+      deptReports,
+      weeklyReports,
+      cellAttendance,
+      unitAttendance,
+      chopAttendance,
+      sundayMeetingAttendance,
+      meetingSummaries,
+      rtpRequests,
+      queueItems,
+      notifications,
+      inApp,
+      outreachContacts,
+      serviceUnits,
+    ] =
+      await Promise.all([
+        this.prisma.deptModuleReport.findMany({
+          where: { churchId },
+          orderBy: { submittedAt: 'desc' },
+          take: 120,
+          include: {
+            author: {
+              select: { id: true, userId: true, firstName: true, lastName: true },
+            },
+            serviceUnit: { select: { id: true, name: true, departmentCode: true } },
           },
-          serviceUnit: { select: { id: true, name: true, departmentCode: true } },
-        },
-      }),
-      this.prisma.serviceUnitWeeklyReport.findMany({
-        where: { churchId },
-        orderBy: { createdAt: 'desc' },
-        take: 120,
-        include: { serviceUnit: { select: { id: true, name: true, departmentCode: true } } },
-      }),
-      this.prisma.communicationQueueItem.findMany({
-        where: {
-          churchId,
-          kind: { in: ['DEPARTMENT_WEEKLY_REPORT', 'PASTORAL_ALERT', 'DIRECT_ALERT'] },
-          OR: [{ targetUserId: null }, { targetUserId: userId }],
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 200,
-        include: { serviceUnit: { select: { id: true, name: true, departmentCode: true } } },
-      }),
-      this.prisma.notification.findMany({
-        where: { churchId, OR: [{ userId: null }, { userId }] },
-        orderBy: { sentAt: 'desc' },
-        take: 200,
-      }),
-      this.prisma.inAppMessage.findMany({
-        where: { churchId, OR: [{ recipientId: userId }, { senderId: userId }] },
-        orderBy: { createdAt: 'desc' },
-        take: 200,
-        include: {
-          sender: { select: { id: true, firstName: true, lastName: true } },
-          recipient: { select: { id: true, firstName: true, lastName: true } },
-        },
-      }),
-    ]);
+        }),
+        this.prisma.serviceUnitWeeklyReport.findMany({
+          where: { churchId },
+          orderBy: { createdAt: 'desc' },
+          take: 120,
+          include: { serviceUnit: { select: { id: true, name: true, departmentCode: true } } },
+        }),
+        this.listCellAttendanceReports(churchId),
+        this.listServiceUnitAttendanceReports(churchId),
+        this.listChopAttendanceReports(churchId),
+        this.listSundayMeetingAttendance(churchId),
+        this.listMeetingSummaries(churchId),
+        this.listRtpRequests(churchId),
+        this.prisma.communicationQueueItem.findMany({
+          where: {
+            churchId,
+            kind: { in: ['DEPARTMENT_WEEKLY_REPORT', 'PASTORAL_ALERT', 'DIRECT_ALERT'] },
+            OR: [{ targetUserId: null }, { targetUserId: userId }],
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 200,
+          include: { serviceUnit: { select: { id: true, name: true, departmentCode: true } } },
+        }),
+        this.prisma.notification.findMany({
+          where: { churchId, OR: [{ userId: null }, { userId }] },
+          orderBy: { sentAt: 'desc' },
+          take: 200,
+        }),
+        this.prisma.inAppMessage.findMany({
+          where: { churchId, OR: [{ recipientId: userId }, { senderId: userId }] },
+          orderBy: { createdAt: 'desc' },
+          take: 200,
+          include: {
+            sender: { select: { id: true, firstName: true, lastName: true } },
+            recipient: { select: { id: true, firstName: true, lastName: true } },
+          },
+        }),
+        this.listOutreachContactsForInbox(churchId),
+        this.listServiceUnitsForInbox(churchId),
+      ]);
 
     const replyTargets = this.buildReplyTargets(deptReports, inApp, queueItems);
 
@@ -357,6 +380,14 @@ export class CommunicationsService {
       reports: {
         department: deptReports,
         weekly: weeklyReports,
+        cellAttendance,
+        unitAttendance,
+        chopAttendance,
+        sundayMeetingAttendance,
+        meetingSummaries,
+        rtpRequests,
+        outreach: outreachContacts,
+        serviceUnits,
       },
       queue: queueItems,
       notifications,
@@ -367,8 +398,22 @@ export class CommunicationsService {
 
   /** Church-wide inbox for ADMIN — all reports, queue items, notifications, and in-app messages. */
   async getAdminReportsInbox(churchId: string) {
-    const [deptReports, weeklyReports, queueItems, notifications, inApp, staffUsers] =
-      await Promise.all([
+    const [
+      deptReports,
+      weeklyReports,
+      cellAttendance,
+      unitAttendance,
+      chopAttendance,
+      sundayMeetingAttendance,
+      meetingSummaries,
+      rtpRequests,
+      queueItems,
+      notifications,
+      inApp,
+      staffUsers,
+      outreachContacts,
+      serviceUnits,
+    ] = await Promise.all([
         this.prisma.deptModuleReport.findMany({
           where: { churchId },
           orderBy: { submittedAt: 'desc' },
@@ -386,6 +431,12 @@ export class CommunicationsService {
           take: 200,
           include: { serviceUnit: { select: { id: true, name: true, departmentCode: true } } },
         }),
+        this.listCellAttendanceReports(churchId),
+        this.listServiceUnitAttendanceReports(churchId),
+        this.listChopAttendanceReports(churchId),
+        this.listSundayMeetingAttendance(churchId),
+        this.listMeetingSummaries(churchId),
+        this.listRtpRequests(churchId),
         this.prisma.communicationQueueItem.findMany({
           where: { churchId },
           orderBy: { createdAt: 'desc' },
@@ -410,7 +461,8 @@ export class CommunicationsService {
           where: {
             churchId,
             isActive: true,
-            roles: { some: { role: { name: { in: ['PASTOR', 'ADMIN', 'LEADER'] } } } } },
+            roles: { some: { role: { name: { in: ['PASTOR', 'ADMIN', 'LEADER'] } } } },
+          },
           select: {
             id: true,
             firstName: true,
@@ -418,6 +470,8 @@ export class CommunicationsService {
             roles: { include: { role: { select: { name: true } } } },
           },
         }),
+        this.listOutreachContactsForInbox(churchId),
+        this.listServiceUnitsForInbox(churchId),
       ]);
 
     const replyTargets = this.buildReplyTargets(
@@ -435,12 +489,409 @@ export class CommunicationsService {
       reports: {
         department: deptReports,
         weekly: weeklyReports,
+        cellAttendance,
+        unitAttendance,
+        chopAttendance,
+        sundayMeetingAttendance,
+        meetingSummaries,
+        rtpRequests,
+        outreach: outreachContacts,
+        serviceUnits,
       },
       queue: queueItems,
       notifications,
       messages: inApp,
       replyTargets,
     };
+  }
+
+  /** Sunday meeting headcounts: Ushering + Protocol/Youth/Teens/Children (for Weekly reports + Analytics). */
+  private static readonly SUNDAY_MEETING_CODES: DepartmentCode[] = [
+    DepartmentCode.USHERING,
+    DepartmentCode.PROTOCOL,
+    DepartmentCode.YOUTH,
+    DepartmentCode.TEENS,
+    DepartmentCode.CHILDREN,
+  ];
+
+  private async listSundayMeetingAttendance(churchId: string) {
+    const codes = CommunicationsService.SUNDAY_MEETING_CODES;
+    const [ushering, unitRows, childrenWeekly] = await Promise.all([
+      this.prisma.usheringWeeklyHeadcount.findMany({
+        where: { churchId },
+        orderBy: { weekStart: 'desc' },
+        take: 120,
+        include: {
+          serviceUnit: { select: { id: true, name: true, departmentCode: true } },
+        },
+      }),
+      this.prisma.serviceUnitAttendance.findMany({
+        where: {
+          churchId,
+          serviceUnit: { departmentCode: { in: codes } },
+        },
+        orderBy: [{ meetingDate: 'desc' }, { weekStart: 'desc' }, { createdAt: 'desc' }],
+        take: 200,
+        include: {
+          serviceUnit: { select: { id: true, name: true, departmentCode: true } },
+          recordedBy: { select: { id: true, firstName: true, lastName: true } },
+        },
+      }),
+      this.prisma.serviceUnitWeeklyReport.findMany({
+        where: {
+          churchId,
+          serviceUnit: { departmentCode: 'CHILDREN' },
+        },
+        orderBy: { weekStart: 'desc' },
+        take: 80,
+        include: {
+          serviceUnit: { select: { id: true, name: true, departmentCode: true } },
+        },
+      }),
+    ]);
+
+    type Row = {
+      id: string;
+      source: 'ushering' | 'unit_attendance' | 'children_weekly';
+      serviceUnitId: string;
+      serviceUnitName: string;
+      departmentCode: string | null;
+      meetingDate: string;
+      weekStart: string;
+      createdAt: string;
+      presentCount: number;
+      maleCount: number;
+      femaleCount: number;
+      boysCount: number;
+      girlsCount: number;
+      babiesCount: number;
+      childrenCount: number;
+      testifiersCount: number;
+      firstTimersCount: number;
+      recordedBy: { id: string; firstName: string; lastName: string } | null;
+    };
+
+    const rows: Row[] = [];
+    const seen = new Set<string>();
+    const weekKey = (unitId: string, weekIso: string) => `${unitId}|${weekIso.slice(0, 10)}`;
+
+    for (const row of ushering) {
+      const meetingDate = row.weekStart;
+      const key = weekKey(row.serviceUnitId, meetingDate.toISOString());
+      seen.add(key);
+      rows.push({
+        id: row.id,
+        source: 'ushering',
+        serviceUnitId: row.serviceUnitId,
+        serviceUnitName: row.serviceUnit.name,
+        departmentCode: row.serviceUnit.departmentCode ?? 'USHERING',
+        meetingDate: meetingDate.toISOString(),
+        weekStart: row.weekStart.toISOString(),
+        createdAt: row.createdAt.toISOString(),
+        presentCount: row.totalAttendees,
+        maleCount: row.male,
+        femaleCount: row.female,
+        boysCount: row.babies,
+        girlsCount: row.children,
+        babiesCount: row.babies,
+        childrenCount: row.children,
+        testifiersCount: 0,
+        firstTimersCount: 0,
+        recordedBy: null,
+      });
+    }
+
+    for (const row of unitRows) {
+      const meetingDate = row.meetingDate ?? row.weekStart;
+      const key = weekKey(row.serviceUnitId, meetingDate.toISOString());
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const demoTotal = row.maleCount + row.femaleCount + row.boysCount + row.girlsCount;
+      rows.push({
+        id: row.id,
+        source: 'unit_attendance',
+        serviceUnitId: row.serviceUnitId,
+        serviceUnitName: row.serviceUnit.name,
+        departmentCode: row.serviceUnit.departmentCode,
+        meetingDate: meetingDate.toISOString(),
+        weekStart: row.weekStart.toISOString(),
+        createdAt: row.createdAt.toISOString(),
+        presentCount: demoTotal > 0 ? demoTotal : row.presentCount,
+        maleCount: row.maleCount,
+        femaleCount: row.femaleCount,
+        boysCount: row.boysCount,
+        girlsCount: row.girlsCount,
+        babiesCount: 0,
+        childrenCount: 0,
+        testifiersCount: row.testifiersCount,
+        firstTimersCount: row.firstTimersCount,
+        recordedBy: row.recordedBy
+          ? {
+              id: row.recordedBy.id,
+              firstName: row.recordedBy.firstName,
+              lastName: row.recordedBy.lastName,
+            }
+          : null,
+      });
+    }
+
+    for (const row of childrenWeekly) {
+      const stats =
+        row.stats && typeof row.stats === 'object' && !Array.isArray(row.stats)
+          ? (row.stats as Record<string, unknown>)
+          : {};
+      if (stats.reportType !== 'head_count') continue;
+      const key = weekKey(row.serviceUnitId, row.weekStart.toISOString());
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const grand =
+        stats.grandTotals && typeof stats.grandTotals === 'object' && !Array.isArray(stats.grandTotals)
+          ? (stats.grandTotals as Record<string, unknown>)
+          : {};
+      const boys = typeof grand.boys === 'number' ? grand.boys : 0;
+      const girls = typeof grand.girls === 'number' ? grand.girls : 0;
+      const total = typeof grand.total === 'number' ? grand.total : boys + girls;
+      rows.push({
+        id: row.id,
+        source: 'children_weekly',
+        serviceUnitId: row.serviceUnitId,
+        serviceUnitName: row.serviceUnit.name,
+        departmentCode: row.serviceUnit.departmentCode ?? 'CHILDREN',
+        meetingDate: row.weekStart.toISOString(),
+        weekStart: row.weekStart.toISOString(),
+        createdAt: row.createdAt.toISOString(),
+        presentCount: total,
+        maleCount: 0,
+        femaleCount: 0,
+        boysCount: boys,
+        girlsCount: girls,
+        babiesCount: 0,
+        childrenCount: boys + girls,
+        testifiersCount: 0,
+        firstTimersCount: 0,
+        recordedBy: null,
+      });
+    }
+
+    return rows.sort(
+      (a, b) => new Date(b.meetingDate).getTime() - new Date(a.meetingDate).getTime(),
+    );
+  }
+
+  private async listOutreachContactsForInbox(churchId: string) {
+    const rows = await this.prisma.outreachContact.findMany({
+      where: { churchId },
+      orderBy: { capturedAt: 'desc' },
+      take: 150,
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        phone: true,
+        email: true,
+        convertStage: true,
+        capturedAt: true,
+        locationLabel: true,
+        needsBusPickup: true,
+        evangelist: { select: { firstName: true, lastName: true } },
+      },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      firstName: r.firstName,
+      lastName: r.lastName,
+      phone: r.phone,
+      email: r.email,
+      convertStage: r.convertStage,
+      capturedAt: r.capturedAt.toISOString(),
+      locationLabel: r.locationLabel,
+      needsBusPickup: r.needsBusPickup,
+      evangelist: r.evangelist
+        ? `${r.evangelist.firstName} ${r.evangelist.lastName}`.trim()
+        : null,
+    }));
+  }
+
+  private async listServiceUnitsForInbox(churchId: string) {
+    return this.prisma.serviceUnit.findMany({
+      where: { churchId, isActive: true },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true, departmentCode: true },
+    });
+  }
+
+  /** Ministry/Cells weekly attendance for pastor & admin report dashboards. */
+  private async listCellAttendanceReports(churchId: string) {
+    const rows = await this.prisma.cellAttendance.findMany({
+      where: { churchId },
+      orderBy: [{ meetingDate: 'desc' }, { weekStart: 'desc' }, { createdAt: 'desc' }],
+      take: 120,
+      include: {
+        branch: { select: { id: true, name: true, location: true } },
+        recordedBy: { select: { id: true, firstName: true, lastName: true } },
+      },
+    });
+
+    return rows.map((row) => {
+      const meetingDate = row.meetingDate ?? row.weekStart;
+      const demoTotal = row.maleCount + row.femaleCount + row.boysCount + row.girlsCount;
+      return {
+        id: row.id,
+        branchId: row.branchId,
+        branchName: row.branch.name,
+        location: row.branch.location,
+        meetingDate: meetingDate.toISOString(),
+        weekStart: row.weekStart.toISOString(),
+        createdAt: row.createdAt.toISOString(),
+        presentCount: demoTotal > 0 ? demoTotal : row.presentCount,
+        maleCount: row.maleCount,
+        femaleCount: row.femaleCount,
+        boysCount: row.boysCount,
+        girlsCount: row.girlsCount,
+        testifiersCount: row.testifiersCount,
+        firstTimersCount: row.firstTimersCount,
+        recordedBy: row.recordedBy
+          ? {
+              id: row.recordedBy.id,
+              firstName: row.recordedBy.firstName,
+              lastName: row.recordedBy.lastName,
+            }
+          : null,
+      };
+    });
+  }
+
+  /** Daily morning prayer (CHOP) — one row per church per day. */
+  private async listChopAttendanceReports(churchId: string) {
+    const rows = await this.prisma.churchChopAttendance.findMany({
+      where: { churchId },
+      orderBy: { meetingDate: 'desc' },
+      take: 120,
+      include: {
+        recordedBy: { select: { id: true, firstName: true, lastName: true } },
+      },
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      meetingDate: row.meetingDate.toISOString(),
+      createdAt: row.createdAt.toISOString(),
+      maleCount: row.maleCount,
+      femaleCount: row.femaleCount,
+      childrenCount: row.childrenCount,
+      testifiersCount: row.testifiersCount,
+      firstTimersCount: row.firstTimersCount,
+      presentCount: row.maleCount + row.femaleCount + row.childrenCount,
+      recordedBy: row.recordedBy
+        ? {
+            id: row.recordedBy.id,
+            firstName: row.recordedBy.firstName,
+            lastName: row.recordedBy.lastName,
+          }
+        : null,
+    }));
+  }
+
+  /** Service unit demographic attendance for pastor & admin report dashboards. */
+  private async listServiceUnitAttendanceReports(churchId: string) {
+    const rows = await this.prisma.serviceUnitAttendance.findMany({
+      where: { churchId },
+      orderBy: [{ meetingDate: 'desc' }, { weekStart: 'desc' }, { createdAt: 'desc' }],
+      take: 120,
+      include: {
+        serviceUnit: { select: { id: true, name: true, departmentCode: true } },
+        recordedBy: { select: { id: true, firstName: true, lastName: true } },
+      },
+    });
+
+    return rows.map((row) => {
+      const meetingDate = row.meetingDate ?? row.weekStart;
+      const adultTotal = row.maleCount + row.femaleCount;
+      return {
+        id: row.id,
+        serviceUnitId: row.serviceUnitId,
+        serviceUnitName: row.serviceUnit.name,
+        departmentCode: row.serviceUnit.departmentCode,
+        meetingDate: meetingDate.toISOString(),
+        weekStart: row.weekStart.toISOString(),
+        createdAt: row.createdAt.toISOString(),
+        presentCount: adultTotal > 0 ? adultTotal : row.presentCount,
+        maleCount: row.maleCount,
+        femaleCount: row.femaleCount,
+        boysCount: row.boysCount,
+        girlsCount: row.girlsCount,
+        testifiersCount: row.testifiersCount,
+        firstTimersCount: row.firstTimersCount,
+        recordedBy: row.recordedBy
+          ? {
+              id: row.recordedBy.id,
+              firstName: row.recordedBy.firstName,
+              lastName: row.recordedBy.lastName,
+            }
+          : null,
+      };
+    });
+  }
+
+  /** Service unit meeting summaries for pastor & admin report dashboards. */
+  private async listMeetingSummaries(churchId: string) {
+    const rows = await this.prisma.serviceUnitMeetingSummary.findMany({
+      where: { churchId },
+      orderBy: [{ meetingDate: 'desc' }, { createdAt: 'desc' }],
+      take: 120,
+      include: {
+        serviceUnit: { select: { id: true, name: true, departmentCode: true } },
+        author: { select: { id: true, firstName: true, lastName: true, userId: true } },
+      },
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      body: row.body,
+      meetingDate: row.meetingDate?.toISOString() ?? null,
+      createdAt: row.createdAt.toISOString(),
+      serviceUnit: row.serviceUnit,
+      author: {
+        id: row.author.id,
+        userId: row.author.userId,
+        firstName: row.author.firstName,
+        lastName: row.author.lastName,
+      },
+    }));
+  }
+
+  private async listRtpRequests(churchId: string) {
+    const rows = await this.prisma.rtpRequest.findMany({
+      where: { churchId },
+      orderBy: { createdAt: 'desc' },
+      take: 120,
+      include: {
+        serviceUnit: { select: { id: true, name: true, departmentCode: true } },
+        submittedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+        receivedBy: { select: { id: true, firstName: true, lastName: true } },
+        approvedBy: { select: { id: true, firstName: true, lastName: true } },
+      },
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      status: row.status,
+      fieldValues:
+        row.fieldValues && typeof row.fieldValues === 'object' && !Array.isArray(row.fieldValues)
+          ? (row.fieldValues as Record<string, unknown>)
+          : {},
+      createdAt: row.createdAt.toISOString(),
+      receivedAt: row.receivedAt?.toISOString() ?? null,
+      approvedAt: row.approvedAt?.toISOString() ?? null,
+      rejectedAt: row.rejectedAt?.toISOString() ?? null,
+      rejectionReason: row.rejectionReason,
+      serviceUnit: row.serviceUnit,
+      submittedBy: row.submittedBy,
+      receivedBy: row.receivedBy,
+      approvedBy: row.approvedBy,
+    }));
   }
 
   private buildReplyTargets(

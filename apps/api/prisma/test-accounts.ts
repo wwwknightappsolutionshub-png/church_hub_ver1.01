@@ -20,7 +20,7 @@ export const TEST_ACCOUNTS: TestAccountDetail[] = [
   {
     key: 'platform',
     label: 'SaaS Platform Admin',
-    email: 'platform@churchhub.com',
+    email: 'www.knightappsolutionshub@gmail.com',
     userRole: 'PLATFORM_ADMIN',
     memberRoles: [],
     serviceUnits: [],
@@ -134,6 +134,22 @@ export const TEST_ACCOUNTS: TestAccountDetail[] = [
       'Follow-Up & Discipleship (auto access)',
       'Outreach capture',
       'Harvesters Squad unit access',
+    ],
+  },
+  {
+    key: 'harvester',
+    label: 'Harvesters Worker',
+    email: 'harvester@demo.church',
+    userRole: 'MEMBER',
+    memberRoles: ['ADULT'],
+    serviceUnits: ['Harvesters Squad (member)'],
+    description:
+      'Harvesters Squad field worker — Establishment worker mode (assigned contacts only), outreach capture.',
+    testFocus: [
+      'Establishment worker dashboard (assigned-only)',
+      'Outreach capture',
+      'Harvesters Squad unit hub',
+      'No manager tabs / no assign to others',
     ],
   },
   {

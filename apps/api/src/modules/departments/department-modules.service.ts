@@ -22,7 +22,9 @@ import {
   parseDepartmentModuleSettings,
 } from '../../common/department-module-settings';
 import { DepartmentAccessService } from './department-access.service';
+import { checkedInAtForServiceDay, parseServiceDateInput } from './children.constants';
 import { CommunicationsQueueService } from '../communications/communications-queue.service';
+import { brandPlainUpdate, loadChurchMailBrand } from '../communications/operational-email';
 import { MedicalDepartmentService } from './medical-department.service';
 
 const memberSelect = {
@@ -70,6 +72,15 @@ export class DepartmentModulesService {
       enabledTabs = enabledTabs.filter((t) => t !== 'feedbacks' && t !== 'reports');
     }
 
+    const canAccessChildrenMinistry =
+      code === 'CHILDREN' && this.access.canAccessChildrenMinistryLeadership(ctx, serviceUnitId);
+    const canRegisterChildren =
+      code === 'CHILDREN' && this.access.canRegisterChildren(ctx, serviceUnitId);
+    if (code === 'CHILDREN' && !canAccessChildrenMinistry) {
+      const teacherTabs = ['dashboard', 'children-sunday-report'];
+      enabledTabs = enabledTabs.filter((t) => teacherTabs.includes(t));
+    }
+
     return {
       unit: {
         id: unit.id,
@@ -77,7 +88,13 @@ export class DepartmentModulesService {
         departmentCode: code,
         departmentLabel: DEPT_MODULE_LABEL[code] ?? unit.name,
       },
-      access: flags,
+      access: {
+        ...flags,
+        canAccessChildrenMinistry,
+        canRegisterChildren,
+        canManageChildrenClasses: canAccessChildrenMinistry,
+        isChildrenChurchAdmin: ctx.unitAdminUnitIds.includes(serviceUnitId),
+      },
       ui: { enabledTabs },
     };
   }
@@ -519,8 +536,23 @@ export class DepartmentModulesService {
 
   // ─── Child check-in ──────────────────────────────────────────
 
+  private async requireChildrenCheckInAccess(
+    userId: string,
+    churchId: string,
+    serviceUnitId: string,
+  ) {
+    const { ctx, unit } = await this.access.requireView(userId, churchId, serviceUnitId);
+    const code = resolveDeptModuleCode(unit.departmentCode, unit.name);
+    if (code === 'CHILDREN') {
+      await this.access.requireChildrenMinistryLeadership(userId, churchId, serviceUnitId);
+      return { ctx, unit };
+    }
+    await this.access.requireParticipate(userId, churchId, serviceUnitId);
+    return { ctx, unit };
+  }
+
   listCheckIns(userId: string, churchId: string, serviceUnitId: string) {
-    return this.access.requireView(userId, churchId, serviceUnitId).then(() =>
+    return this.requireChildrenCheckInAccess(userId, churchId, serviceUnitId).then(() =>
       this.prisma.deptChildCheckIn.findMany({
         where: { serviceUnitId },
         orderBy: { checkedInAt: 'desc' },
@@ -542,9 +574,34 @@ export class DepartmentModulesService {
       guardianMemberId?: string;
       classGroup?: string;
       notes?: string;
+      serviceDate?: string;
     },
   ) {
-    await this.access.requireParticipate(userId, churchId, serviceUnitId);
+    const { unit } = await this.requireChildrenCheckInAccess(userId, churchId, serviceUnitId);
+    const code = resolveDeptModuleCode(unit.departmentCode, unit.name);
+
+    const sessionStart = parseServiceDateInput(body.serviceDate);
+    const sessionEnd = new Date(sessionStart);
+    sessionEnd.setUTCDate(sessionEnd.getUTCDate() + 1);
+
+    if (code === 'CHILDREN') {
+      const existing = await this.prisma.deptChildCheckIn.findFirst({
+        where: {
+          serviceUnitId,
+          childMemberId: body.childMemberId,
+          checkedInAt: { gte: sessionStart, lt: sessionEnd },
+        },
+        orderBy: { checkedInAt: 'desc' },
+      });
+
+      if (existing && !existing.checkedOutAt) {
+        throw new ForbiddenException('Child is already checked in for this session');
+      }
+      if (existing?.checkedOutAt) {
+        throw new ForbiddenException('Child has already been checked out for this session');
+      }
+    }
+
     return this.prisma.deptChildCheckIn.create({
       data: {
         churchId,
@@ -553,6 +610,7 @@ export class DepartmentModulesService {
         guardianMemberId: body.guardianMemberId,
         classGroup: body.classGroup,
         notes: body.notes,
+        checkedInAt: checkedInAtForServiceDay(sessionStart),
       },
       include: {
         child: { select: memberSelect },
@@ -562,7 +620,7 @@ export class DepartmentModulesService {
   }
 
   async checkOutChild(userId: string, churchId: string, serviceUnitId: string, id: string) {
-    await this.access.requireParticipate(userId, churchId, serviceUnitId);
+    await this.requireChildrenCheckInAccess(userId, churchId, serviceUnitId);
     return this.prisma.deptChildCheckIn.update({
       where: { id },
       data: { checkedOutAt: new Date() },
@@ -1089,16 +1147,36 @@ export class DepartmentModulesService {
       select: { id: true },
     });
 
+    const brand = await loadChurchMailBrand(this.prisma, churchId);
+    const emailHtml = brandPlainUpdate({
+      churchName: brand.name,
+      eyebrow: 'Quick report',
+      headline: `${label} quick report`,
+      plain: body,
+    });
     let notified = 0;
     for (const staff of staffUsers) {
       await this.commQueue.enqueue(churchId, {
         kind: 'DEPARTMENT_WEEKLY_REPORT',
         title: `${label} — quick report for pastors`,
         body,
-        channels: ['IN_APP', 'EMAIL'],
+        channels: ['IN_APP'],
         serviceUnitId,
         targetUserId: staff.id,
         metadata: { reportId: report.id, quickReport: true },
+      });
+      await this.commQueue.enqueue(churchId, {
+        kind: 'DEPARTMENT_WEEKLY_REPORT',
+        title: `${label} — quick report for pastors`,
+        body,
+        channels: ['EMAIL'],
+        targetUserId: staff.id,
+        metadata: {
+          reportId: report.id,
+          quickReport: true,
+          emailPurpose: 'reports',
+          emailHtml,
+        },
       });
       notified++;
     }
@@ -1124,16 +1202,25 @@ export class DepartmentModulesService {
           include: { member: { select: { email: true, firstName: true } } },
         });
 
+    const brand = await loadChurchMailBrand(this.prisma, churchId);
+    const alertTitle = `[${unit.name}] ${body.subject}`;
+    const emailHtml = brandPlainUpdate({
+      churchName: brand.name,
+      eyebrow: 'Department message',
+      headline: body.subject,
+      subhead: unit.name,
+      plain: body.message,
+    });
     let queued = 0;
     for (const m of members) {
       await this.commQueue.enqueue(churchId, {
         kind: 'DEPARTMENT_ABSENTEE',
-        title: `[${unit.name}] ${body.subject}`,
+        title: alertTitle,
         body: body.message,
-        channels: ['IN_APP', 'EMAIL'],
+        channels: ['IN_APP', 'EMAIL', 'WHATSAPP'],
         serviceUnitId,
         targetMemberId: m.memberId,
-        metadata: { alertType: 'department_module' },
+        metadata: { alertType: 'department_module', emailHtml },
       });
       queued++;
     }

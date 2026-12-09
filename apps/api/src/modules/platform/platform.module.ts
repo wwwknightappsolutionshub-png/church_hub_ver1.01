@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MembershipModule } from '../membership/membership.module';
+import { UploadsModule } from '../uploads/uploads.module';
+import { MarketingInboundModule } from '../marketing-inbound/marketing-inbound.module';
 import { PlatformController } from './platform.controller';
 import { PlatformMarketingController } from './platform-marketing.controller';
 import { PlatformService } from './platform.service';
@@ -9,10 +11,52 @@ import { PlatformMarketingDripService } from './platform-marketing-drip.service'
 import { PlatformMarketingDripSchedulerService } from './platform-marketing-drip-scheduler.service';
 import { PlatformAnalyticsService } from './platform-analytics.service';
 import { PlatformAnalyticsController } from './platform-analytics.controller';
+import { PlatformMessagingService } from './platform-messaging.service';
+import {
+  PlatformMessagingController,
+  TenantSupportController,
+  UserNotificationsController,
+} from './platform-messaging.controller';
+import { PlatformAccessService } from './platform-access.service';
+import { PlatformPermissionGuard } from './platform-permission.guard';
+import { PlatformTeamService } from './platform-team.service';
+import { PlatformTeamController } from './platform-team.controller';
+import { PlatformCmsService } from './platform-cms.service';
+import { PlatformCmsController } from './platform-cms.controller';
+import { PlatformPrivacyService } from './platform-privacy.service';
+import {
+  PlatformPrivacyController,
+  PrivacySelfServiceController,
+} from './platform-privacy.controller';
+import { PlatformWhatsAppConfigModule } from './platform-whatsapp-config.module';
+import { PlatformWhatsAppController } from './platform-whatsapp.controller';
+import {
+  PlatformSiteTrackingController,
+  PublicSiteTrackingController,
+} from './platform-site-tracking.controller';
+import { PlatformSiteTrackingService } from './platform-site-tracking.service';
+import { PlatformGuideController, PublicGuideController } from './platform-guide.controller';
+import { PlatformGuideService } from './platform-guide.service';
 
 @Module({
-  imports: [MembershipModule],
-  controllers: [PlatformController, PlatformMarketingController, PlatformAnalyticsController],
+  imports: [MembershipModule, UploadsModule, PlatformWhatsAppConfigModule, MarketingInboundModule],
+  controllers: [
+    PlatformController,
+    PlatformMarketingController,
+    PlatformAnalyticsController,
+    PlatformMessagingController,
+    TenantSupportController,
+    UserNotificationsController,
+    PlatformTeamController,
+    PlatformCmsController,
+    PlatformPrivacyController,
+    PrivacySelfServiceController,
+    PlatformWhatsAppController,
+    PlatformSiteTrackingController,
+    PublicSiteTrackingController,
+    PublicGuideController,
+    PlatformGuideController,
+  ],
   providers: [
     PlatformService,
     PlatformProvisioningService,
@@ -20,7 +64,26 @@ import { PlatformAnalyticsController } from './platform-analytics.controller';
     PlatformMarketingDripService,
     PlatformMarketingDripSchedulerService,
     PlatformAnalyticsService,
+    PlatformMessagingService,
+    PlatformAccessService,
+    PlatformPermissionGuard,
+    PlatformTeamService,
+    PlatformCmsService,
+    PlatformPrivacyService,
+    PlatformSiteTrackingService,
+    PlatformGuideService,
   ],
-  exports: [PlatformService, PlatformMarketingService, PlatformMarketingDripService, PlatformAnalyticsService],
+  exports: [
+    PlatformService,
+    PlatformMarketingService,
+    PlatformMarketingDripService,
+    PlatformAnalyticsService,
+    PlatformMessagingService,
+    PlatformAccessService,
+    PlatformPermissionGuard,
+    PlatformCmsService,
+    PlatformPrivacyService,
+    PlatformWhatsAppConfigModule,
+  ],
 })
 export class PlatformModule {}
