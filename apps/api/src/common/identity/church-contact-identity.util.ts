@@ -8,12 +8,10 @@ import {
   optionalEmailSchema,
   optionalFlexiblePhoneSchema,
 } from '@church-hub/shared-types';
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaService } from '../../prisma/prisma.service';
 
-export type ContactIdentityPrisma = Pick<
-  PrismaClient,
-  'user' | 'member' | 'memberContactPhone'
->;
+/** Tenant-extended Prisma client (not plain PrismaClient). */
+export type ContactIdentityPrisma = PrismaService;
 
 export type ChurchContactConflict = {
   field: 'email' | 'phone';
@@ -30,7 +28,7 @@ export const MAX_CONTACT_IDENTITY_CHECK_EMAILS = 4;
 const MEMBER_PHONE_CONFLICT_SCAN_CAP = 500;
 
 export async function assertContactIdentityExcludeAllowed(
-  prisma: Pick<PrismaClient, 'user' | 'member'>,
+  prisma: Pick<PrismaService, 'user' | 'member'>,
   churchId: string,
   actorUserId: string,
   canManageMembers: boolean,

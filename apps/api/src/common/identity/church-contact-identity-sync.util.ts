@@ -1,9 +1,9 @@
 import { randomUUID } from 'crypto';
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaService } from '../../prisma/prisma.service';
 import { collectNormalizedPhones, normalizeChurchContactPhone } from './church-contact-identity.util';
 
 export async function syncUserPhoneNormalized(
-  prisma: Pick<PrismaClient, 'user'>,
+  prisma: Pick<PrismaService, 'user'>,
   userId: string,
   rawPhone?: string | null,
 ): Promise<void> {
@@ -15,7 +15,7 @@ export async function syncUserPhoneNormalized(
 }
 
 export async function syncMemberContactPhones(
-  prisma: Pick<PrismaClient, 'memberContactPhone'>,
+  prisma: Pick<PrismaService, 'memberContactPhone'>,
   churchId: string,
   memberId: string,
   fields: {
@@ -45,14 +45,14 @@ export async function syncMemberContactPhones(
 }
 
 export async function clearMemberContactPhones(
-  prisma: Pick<PrismaClient, 'memberContactPhone'>,
+  prisma: Pick<PrismaService, 'memberContactPhone'>,
   memberId: string,
 ): Promise<void> {
   await prisma.memberContactPhone.deleteMany({ where: { memberId } });
 }
 
 export async function syncMemberContactPhonesFromDb(
-  prisma: Pick<PrismaClient, 'member' | 'memberContactPhone'>,
+  prisma: Pick<PrismaService, 'member' | 'memberContactPhone'>,
   memberId: string,
 ): Promise<void> {
   const member = await prisma.member.findFirst({

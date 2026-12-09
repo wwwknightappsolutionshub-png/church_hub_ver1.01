@@ -747,7 +747,7 @@ export class ServiceUnitsService {
 
     const user = await this.prisma.user.findFirst({
       where: { id: userId, churchId },
-      select: { id: true, email: true, firstName: true, lastName: true },
+      select: { id: true, email: true, phone: true, firstName: true, lastName: true },
     });
     if (!user) {
       throw new BadRequestException('User not found in this church');
