@@ -136,6 +136,19 @@ describe('ChurchChopAttendanceService security', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('rejects far-future dates for staff backfill', async () => {
+    await expect(
+      service.create(churchId, pastorId, {
+        meetingDate: '2099-01-01',
+        maleCount: 10,
+        femaleCount: 5,
+        childrenCount: 0,
+        testifiersCount: 0,
+        firstTimersCount: 0,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('logs AUTHZ_DENIED pathway when analytics access denied', async () => {
     prisma.user.findFirst.mockResolvedValue({
       id: memberId,

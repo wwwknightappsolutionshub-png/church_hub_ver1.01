@@ -23,6 +23,7 @@ import {
 } from '../platform/platform-permissions.catalog';
 import { isUnitDeputyRole } from '../service-units/service-unit-leader-roles';
 import { splitOversightUnits } from './oversight-units';
+import { canViewChopAttendanceAnalytics } from '../membership/chop-attendance-authz';
 import { WorkforceReportingAssignmentsService } from './workforce-reporting-assignments.service';
 import {
   ESTABLISHMENT_ACCESS_NONE,
@@ -648,6 +649,7 @@ export class ModuleAccessService {
       otherServiceUnitIds: [] as string[],
       workforceReportingUnitIds: [] as string[],
       canUseDashboardUnitSwitcher: false,
+      canViewChopAttendanceAnalytics: false,
     };
   }
 
@@ -692,6 +694,7 @@ export class ModuleAccessService {
         otherServiceUnitIds: [] as string[],
         workforceReportingUnitIds: [] as string[],
         canUseDashboardUnitSwitcher: false,
+        canViewChopAttendanceAnalytics: false,
       };
     }
 
@@ -726,6 +729,7 @@ export class ModuleAccessService {
         otherServiceUnitIds: [] as string[],
         workforceReportingUnitIds: [] as string[],
         canUseDashboardUnitSwitcher: false,
+        canViewChopAttendanceAnalytics: false,
       };
     }
 
@@ -737,6 +741,7 @@ export class ModuleAccessService {
       ctx.memberId && oversightUnits.workforceLeaderUnitIds.length > 0
         ? await this.workforceReportingAssignments.reportingUnitIds(ctx.churchId, ctx.memberId)
         : [];
+    const chopAnalytics = await canViewChopAttendanceAnalytics(this.prisma, userId, churchId);
 
     return {
       isPlatformAdmin: false,
@@ -767,6 +772,7 @@ export class ModuleAccessService {
       workforceLeaderUnitIds: oversightUnits.workforceLeaderUnitIds,
       otherServiceUnitIds: oversightUnits.otherServiceUnitIds,
       workforceReportingUnitIds,
+      canViewChopAttendanceAnalytics: chopAnalytics,
     };
   }
 

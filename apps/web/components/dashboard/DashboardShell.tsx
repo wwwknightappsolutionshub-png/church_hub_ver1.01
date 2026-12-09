@@ -744,18 +744,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     '/service-units/switcher',
     { enabled: unitChoicesQueryEnabled, staleTime: 60_000, retry: false },
   );
-  const switcherUnits = useMemo(() => {
-    const fromApi = unitChoices.data ?? [];
-    const byId = new Map(fromApi.map((unit) => [unit.id, unit]));
-    if (!isChurchStaff) {
-      for (const id of volunteerUnitIds) {
-        if (id !== CELL_MINISTER_SWITCHER_VALUE && !byId.has(id)) {
-          byId.set(id, { id, name: 'Service unit' });
-        }
-      }
-    }
-    return [...byId.values()];
-  }, [unitChoices.data, isChurchStaff, volunteerUnitIds]);
+  const switcherUnits = useMemo(() => unitChoices.data ?? [], [unitChoices.data]);
   const allowedUnitIds = useMemo(() => {
     if (isChurchStaff) return new Set(switcherUnits.map((unit) => unit.id));
     const apiIds = new Set(switcherUnits.map((unit) => unit.id));

@@ -20,11 +20,15 @@ import type {
   CreateChurchChopAttendanceDto,
   UpdateChurchChopAttendanceDto,
 } from './dto/church-chop-attendance.dto';
+import { canViewChopAttendanceAnalytics } from './chop-attendance-authz';
 
 const CHURCH_STAFF_ROLES = ['ADMIN', 'PASTOR'] as const;
 /** Members may only submit for recent dates; corrections are admin/pastor via PATCH. */
 const MEMBER_SUBMIT_PAST_DAYS = 14;
 const MEMBER_SUBMIT_FUTURE_DAYS = 1;
+/** Staff backfill window — wider than members; prevents unbounded historical pollution. */
+const STAFF_SUBMIT_PAST_DAYS = 730;
+const STAFF_SUBMIT_FUTURE_DAYS = 7;
 
 export type ChopAuthzContext = {
   route?: string;
@@ -123,7 +127,9 @@ export class ChurchChopAttendanceService {
     const meetingDate = this.parseMeetingDateOrThrow(body.meetingDate, 'meetingDate');
     const dateOnly = formatChopMeetingDateOnly(meetingDate);
     const staff = await this.isChurchStaff(userId, churchId);
-    if (!staff) {
+    if (staff) {
+      await this.assertStaffSubmitDateAllowed(churchId, dateOnly);
+    } else {
       await this.assertMemberSubmitDateAllowed(churchId, dateOnly);
     }
     try {
@@ -166,8 +172,9 @@ export class ChurchChopAttendanceService {
     userId: string,
     id: string,
     body: UpdateChurchChopAttendanceDto,
+    ctx?: ChopAuthzContext,
   ): Promise<ChurchChopAttendanceDto> {
-    await this.assertChurchStaff(userId, churchId, undefined, 'chop_update');
+    await this.assertChurchStaff(userId, churchId, ctx, 'chop_update');
     const existing = await this.prisma.churchChopAttendance.findFirst({
       where: { id, churchId },
     });
@@ -188,6 +195,12 @@ export class ChurchChopAttendanceService {
       body.meetingDate != null
         ? this.parseMeetingDateOrThrow(body.meetingDate, 'meetingDate')
         : existing.meetingDate;
+    if (body.meetingDate != null) {
+      await this.assertStaffSubmitDateAllowed(
+        churchId,
+        formatChopMeetingDateOnly(meetingDate),
+      );
+    }
 
     try {
       const updated = await this.prisma.churchChopAttendance.updateMany({
@@ -231,37 +244,10 @@ export class ChurchChopAttendanceService {
     churchId: string,
     ctx?: ChopAuthzContext,
   ): Promise<void> {
-    if (await this.isChurchStaff(userId, churchId)) return;
-    const user = await this.prisma.user.findFirst({
-      where: { id: userId, churchId, isActive: true },
-      include: { roles: { include: { role: { select: { name: true } } } } },
-    });
-    if (!user) {
-      this.deny(userId, churchId, ctx, 'chop_analytics_inactive');
-      throw new ForbiddenException('Not allowed');
-    }
-    const names = user.roles.map((r) => r.role.name);
-    if (names.includes('LEADER')) return;
-    const memberId = (
-      await this.prisma.member.findFirst({
-        where: { churchId, userId: user.id, deletedAt: null },
-        select: { id: true },
-      })
-    )?.id;
-    if (!memberId) {
-      this.deny(userId, churchId, ctx, 'chop_analytics_no_member');
-      throw new ForbiddenException('Not allowed');
-    }
-    const reporting = await this.prisma.workforceReportingAssignment.count({
-      where: { churchId, memberId },
-    });
-    const leads = await this.prisma.serviceUnitLeader.count({
-      where: { memberId, serviceUnit: { churchId, isActive: true } },
-    });
-    if (reporting === 0 && leads === 0) {
-      this.deny(userId, churchId, ctx, 'chop_analytics');
-      throw new ForbiddenException('Not allowed');
-    }
+    const allowed = await canViewChopAttendanceAnalytics(this.prisma, userId, churchId);
+    if (allowed) return;
+    this.deny(userId, churchId, ctx, 'chop_analytics');
+    throw new ForbiddenException('Not allowed');
   }
 
   private deny(
@@ -305,17 +291,37 @@ export class ChurchChopAttendanceService {
   }
 
   private async assertMemberSubmitDateAllowed(churchId: string, dateOnly: string) {
+    await this.assertSubmitDateInRange(churchId, dateOnly, {
+      pastDays: MEMBER_SUBMIT_PAST_DAYS,
+      futureDays: MEMBER_SUBMIT_FUTURE_DAYS,
+      audience: 'Members',
+    });
+  }
+
+  private async assertStaffSubmitDateAllowed(churchId: string, dateOnly: string) {
+    await this.assertSubmitDateInRange(churchId, dateOnly, {
+      pastDays: STAFF_SUBMIT_PAST_DAYS,
+      futureDays: STAFF_SUBMIT_FUTURE_DAYS,
+      audience: 'Staff',
+    });
+  }
+
+  private async assertSubmitDateInRange(
+    churchId: string,
+    dateOnly: string,
+    bounds: { pastDays: number; futureDays: number; audience: string },
+  ) {
     const church = await this.prisma.church.findUnique({
       where: { id: churchId },
       select: { timezone: true },
     });
     const tz = church?.timezone?.trim() || 'UTC';
     const today = todayDateOnlyInTimeZone(tz);
-    const min = addDaysToDateOnly(today, -MEMBER_SUBMIT_PAST_DAYS);
-    const max = addDaysToDateOnly(today, MEMBER_SUBMIT_FUTURE_DAYS);
+    const min = addDaysToDateOnly(today, -bounds.pastDays);
+    const max = addDaysToDateOnly(today, bounds.futureDays);
     if (!isDateOnlyInInclusiveRange(dateOnly, min, max)) {
       throw new BadRequestException(
-        `Members may only submit CHOP attendance for dates between ${min} and ${max} (church local time). Contact admin or pastor for older corrections.`,
+        `${bounds.audience} may only submit CHOP attendance for dates between ${min} and ${max} (church local time).`,
       );
     }
   }

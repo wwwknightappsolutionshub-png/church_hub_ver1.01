@@ -10,7 +10,7 @@ import { resolveClientIp } from '../../common/security/client-ip';
 import { ModuleAccessService } from '../access/module-access.service';
 import { ModuleGrantsService } from '../access/module-grants.service';
 import { moduleKeyForApiPath } from '../access/module-grant.catalog';
-import { MODULE_GATE_KEY, type ModuleGateType } from './decorators';
+import { MODULE_GATE_KEY, SKIP_MODULE_GATE_KEY, type ModuleGateType } from './decorators';
 
 const GATE_MESSAGES: Record<ModuleGateType, string> = {
   followUp:
@@ -47,6 +47,12 @@ export class ModuleAccessGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    const skipGate = this.reflector.getAllAndOverride<boolean>(SKIP_MODULE_GATE_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (skipGate) return true;
+
     const gate = this.reflector.getAllAndOverride<ModuleGateType | undefined>(MODULE_GATE_KEY, [
       context.getHandler(),
       context.getClass(),

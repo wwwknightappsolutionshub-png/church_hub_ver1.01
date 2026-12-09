@@ -40,3 +40,7 @@ export const BusDriver = () => SetMetadata(BUS_DRIVER_KEY, true);
 export const MODULE_GATE_KEY = 'moduleGate';
 /** Gate module by membership type (see ModuleAccessService). */
 export const ModuleGate = (gate: ModuleGateType) => SetMetadata(MODULE_GATE_KEY, gate);
+
+/** Opt out of class-level @ModuleGate for routes that enforce their own access (e.g. unit switcher). */
+export const SKIP_MODULE_GATE_KEY = 'skipModuleGate';
+export const SkipModuleGate = () => SetMetadata(SKIP_MODULE_GATE_KEY, true);

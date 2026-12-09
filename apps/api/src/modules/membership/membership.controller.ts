@@ -607,6 +607,7 @@ export class MembershipController {
   }
 
   @Get('chop-attendance/defaults')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @ApiOperation({ summary: 'CHOP submit defaults (today in church timezone, already recorded flag)' })
   getChopSubmitDefaults(
     @ChurchId() churchId: string,
@@ -621,6 +622,7 @@ export class MembershipController {
   }
 
   @Get('chop-attendance/chart')
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
   @ApiOperation({ summary: 'CHOP attendance trend series for analytics (workforce + leadership)' })
   async chopAttendanceChart(
     @ChurchId() churchId: string,
@@ -637,6 +639,7 @@ export class MembershipController {
   }
 
   @Get('chop-attendance')
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Daily morning prayer (CHOP) attendance table — admin, pastor, workforce leaders',
   })
@@ -676,8 +679,12 @@ export class MembershipController {
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: UpdateChurchChopAttendanceDto,
+    @Req() req: Request,
   ) {
-    return this.churchChopAttendance.update(churchId, user.userId, id, body);
+    return this.churchChopAttendance.update(churchId, user.userId, id, body, {
+      route: 'PATCH /membership/chop-attendance/:id',
+      ip: clientIpFromRequest(req),
+    });
   }
 
   @Get('analytics')

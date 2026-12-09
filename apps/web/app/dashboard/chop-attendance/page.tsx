@@ -53,15 +53,10 @@ export default function ChopAttendancePage() {
   const {
     userRoles,
     isPlatformOperator,
-    workforceLeaderUnitIds,
-    workforceReportingUnitIds,
+    canViewChopAttendanceAnalytics,
   } = useModuleAccess();
   const canCorrect = isPastorRole(userRoles) || isChurchAdminRole(userRoles);
-  const canViewRegister =
-    canCorrect ||
-    userRoles.includes('LEADER') ||
-    (workforceLeaderUnitIds?.length ?? 0) > 0 ||
-    (workforceReportingUnitIds?.length ?? 0) > 0;
+  const canViewRegister = canCorrect || canViewChopAttendanceAnalytics;
   const [meetingDate, setMeetingDate] = useState('');
   const [counts, setCounts] = useState(emptyCounts);
   const [busy, setBusy] = useState(false);

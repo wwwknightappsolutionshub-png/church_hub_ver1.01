@@ -19,7 +19,7 @@ import type { Response } from 'express';
 import { ServiceUnitsService } from './service-units.service';
 import { ServiceUnitsDepartmentService } from './service-units-department.service';
 import { ChurchId, CurrentUser, AuthUser } from '../auth/current-user.decorator';
-import { ModuleGate, Roles } from '../auth/decorators';
+import { ModuleGate, Roles, SkipModuleGate } from '../auth/decorators';
 import { ModuleAccessService } from '../access/module-access.service';
 import { AssignServiceUnitMemberDto, UpdateServiceUnitMemberDto } from './dto/assign-service-unit-member.dto';
 import { AddServiceUnitLeaderDto } from './dto/service-unit-leader.dto';
@@ -48,6 +48,7 @@ export class ServiceUnitsController {
   }
 
   @Get('switcher')
+  @SkipModuleGate()
   @ApiOperation({ summary: 'Minimal active units for dashboard unit switcher (id and name only)' })
   async listSwitcher(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
     const ctx = await this.moduleAccess.resolveContext(user.userId, churchId);
