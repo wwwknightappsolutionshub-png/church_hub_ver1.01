@@ -94,6 +94,7 @@ export function CreateCellMinisterModal({
     try {
       const res = await api.post<{ id: string }>('/church-staff', parsed.data);
       toast.success('Minister invited — finish assignment below');
+      queryClient.invalidateQueries({ queryKey: ['ministry-cells', 'cell-minister-candidates'] });
       queryClient.invalidateQueries({ queryKey: ['ministry-cells', 'leader-candidates'] });
       queryClient.invalidateQueries({ queryKey: ['church-staff'] });
       if (res.data?.id) setLeaderUserId(res.data.id);

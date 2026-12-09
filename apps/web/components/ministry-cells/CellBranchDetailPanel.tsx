@@ -270,6 +270,7 @@ export function CellBranchDetailPanel({
                   value={editLeaderId}
                   onChange={onEditLeaderId}
                   enabled={ctx.canManage}
+                  excludeBranchId={selectedBranchId}
                 />
               </div>
               <div className="sm:col-span-2">

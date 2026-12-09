@@ -25,6 +25,7 @@ test.describe('Ministry/Cells API smoke', () => {
       '/ministry-cells/forms',
       '/ministry-cells/teaching',
       '/ministry-cells/leader-candidates',
+      '/ministry-cells/cell-minister-candidates?search=aa',
       '/ministry-cells/reminders',
     ]) {
       const res = await request.get(`${API_URL}${path}`, { headers });

@@ -769,8 +769,13 @@ export class MinistryCellsService {
       });
       if (!province) throw new NotFoundException('Province not found');
     }
+    const excluded = await this.cellLeadershipExcludedUserIds(churchId, {});
     const users = await this.prisma.user.findMany({
-      where: { churchId, isActive: true },
+      where: {
+        churchId,
+        isActive: true,
+        ...(excluded.size > 0 ? { id: { notIn: [...excluded] } } : {}),
+      },
       select: {
         id: true,
         firstName: true,
@@ -2945,61 +2950,111 @@ export class MinistryCellsService {
     );
   }
 
+  /**
+   * Eligible cell ministers for assign UI (legacy list — no search term).
+   * Active users with a member profile, excluding ministers on other cells and all branch deputies.
+   */
   async listLeaderCandidates(user: AuthUser, churchId: string) {
     await this.access.assertLeadership(user, churchId);
-    const personSelect = {
-      id: true,
-      firstName: true,
-      lastName: true,
-      email: true,
-      isActive: true,
-      member: { select: { id: true } },
-    } as const;
-    const [staff, provinces, branches, deputies] = await Promise.all([
-      this.prisma.user.findMany({
-        where: {
-          churchId,
-          isActive: true,
-          roles: { some: { role: { name: { in: ['ADMIN', 'PASTOR'] } } } },
-        },
-        select: personSelect,
-      }),
-      this.prisma.cellProvince.findMany({
-        where: { churchId },
-        select: { leader: { select: personSelect } },
-      }),
-      this.prisma.cellBranch.findMany({
-        where: { churchId, leaderUserId: { not: null } },
-        select: { leader: { select: personSelect } },
-      }),
-      this.prisma.cellLeadershipDeputy.findMany({
-        where: { churchId, scope: 'BRANCH', role: { in: ['ASSISTANT', 'SECRETARY'] } },
-        select: { user: { select: personSelect } },
-      }),
-    ]);
-    const people = new Map<string, { id: string; firstName: string; lastName: string; email: string; memberId: string | null }>();
-    const add = (person: {
-      id: string;
-      firstName: string;
-      lastName: string;
-      email: string;
-      isActive: boolean;
-      member: { id: string } | null;
-    } | null) => {
-      if (!person?.isActive || people.has(person.id)) return;
-      people.set(person.id, {
-        id: person.id,
-        firstName: person.firstName,
-        lastName: person.lastName,
-        email: person.email,
-        memberId: person.member?.id ?? null,
+    const excluded = await this.cellLeadershipExcludedUserIds(churchId, {});
+    return this.prisma.user.findMany({
+      where: {
+        churchId,
+        isActive: true,
+        member: { isNot: null },
+        ...(excluded.size > 0 ? { id: { notIn: [...excluded] } } : {}),
+      },
+      select: { id: true, firstName: true, lastName: true, email: true },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+      take: 500,
+    });
+  }
+
+  /** Searchable autosuggest pool for cell minister assignment. */
+  async listCellMinisterCandidates(
+    user: AuthUser,
+    churchId: string,
+    query: { search?: string; excludeBranchId?: string; includeUserId?: string },
+  ) {
+    await this.access.assertLeadership(user, churchId);
+    const excluded = await this.cellLeadershipExcludedUserIds(churchId, {
+      excludeBranchId: query.excludeBranchId,
+    });
+    const q = (query.search?.trim() ?? '').slice(0, 80);
+    const rows =
+      q.length >= 2
+        ? await this.prisma.user.findMany({
+            where: {
+              churchId,
+              isActive: true,
+              member: { isNot: null },
+              ...(excluded.size > 0 ? { id: { notIn: [...excluded] } } : {}),
+              OR: [
+                { firstName: { contains: q, mode: 'insensitive' } },
+                { lastName: { contains: q, mode: 'insensitive' } },
+                { email: { contains: q, mode: 'insensitive' } },
+              ],
+            },
+            select: { id: true, firstName: true, lastName: true, email: true },
+            orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+            take: 40,
+          })
+        : [];
+
+    const includeId = query.includeUserId?.trim();
+    if (includeId && !rows.some((r) => r.id === includeId)) {
+      const extra = await this.prisma.user.findFirst({
+        where: { id: includeId, churchId, isActive: true, member: { isNot: null } },
+        select: { id: true, firstName: true, lastName: true, email: true },
       });
-    };
-    staff.forEach(add);
-    provinces.forEach((row) => add(row.leader));
-    branches.forEach((row) => add(row.leader));
-    deputies.forEach((row) => add(row.user));
-    return [...people.values()].sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));
+      if (extra && (await this.mayIncludeCellMinisterCandidate(churchId, includeId, excluded, query.excludeBranchId))) {
+        return [extra, ...rows];
+      }
+    }
+    return rows;
+  }
+
+  /** includeUserId may only surface the current minister for the branch being edited. */
+  private async mayIncludeCellMinisterCandidate(
+    churchId: string,
+    userId: string,
+    excluded: Set<string>,
+    excludeBranchId?: string,
+  ): Promise<boolean> {
+    if (!excluded.has(userId)) return true;
+    if (!excludeBranchId) return false;
+    const branch = await this.prisma.cellBranch.findFirst({
+      where: { id: excludeBranchId, churchId, leaderUserId: userId },
+      select: { id: true },
+    });
+    return Boolean(branch);
+  }
+
+  /** Users who already hold branch cell leadership roles — excluded from minister pickers. */
+  private async cellLeadershipExcludedUserIds(
+    churchId: string,
+    opts: { excludeBranchId?: string },
+  ): Promise<Set<string>> {
+    const excluded = new Set<string>();
+    const branches = await this.prisma.cellBranch.findMany({
+      where: { churchId, leaderUserId: { not: null } },
+      select: { id: true, leaderUserId: true },
+    });
+    for (const row of branches) {
+      if (!row.leaderUserId) continue;
+      if (opts.excludeBranchId && row.id === opts.excludeBranchId) continue;
+      excluded.add(row.leaderUserId);
+    }
+    const deputies = await this.prisma.cellLeadershipDeputy.findMany({
+      where: {
+        churchId,
+        scope: 'BRANCH',
+        role: { in: ['ASSISTANT', 'SECRETARY'] },
+      },
+      select: { userId: true },
+    });
+    for (const d of deputies) excluded.add(d.userId);
+    return excluded;
   }
 
   async listLeadershipContacts(user: AuthUser, churchId: string, branchId: string) {
@@ -3033,9 +3088,18 @@ export class MinistryCellsService {
     excludeBranchId?: string,
   ) {
     const user = await this.prisma.user.findFirst({
-      where: { id: leaderUserId, churchId, isActive: true },
+      where: {
+        id: leaderUserId,
+        churchId,
+        isActive: true,
+        member: { isNot: null },
+      },
     });
-    if (!user) throw new BadRequestException('Leader user not found in this church');
+    if (!user) {
+      throw new BadRequestException(
+        'Cell minister must be an active user with a congregant profile linked to their login.',
+      );
+    }
     const taken = await this.prisma.cellBranch.findFirst({
       where: {
         churchId,
@@ -3047,6 +3111,20 @@ export class MinistryCellsService {
     if (taken) {
       throw new BadRequestException(
         `This person already leads cell “${taken.name}”. Each minister may lead only one cell.`,
+      );
+    }
+    const deputy = await this.prisma.cellLeadershipDeputy.findFirst({
+      where: {
+        churchId,
+        userId: leaderUserId,
+        scope: 'BRANCH',
+        role: { in: ['ASSISTANT', 'SECRETARY'] },
+      },
+      select: { role: true },
+    });
+    if (deputy) {
+      throw new BadRequestException(
+        'This person is already a cell Assistant or Secretary and cannot be assigned as cell minister.',
       );
     }
   }

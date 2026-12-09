@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { FormSelect } from '@/components/ui/form-select';
+import { BranchLeaderSelect } from '@/components/ministry-cells/BranchLeaderSelect';
 
 type DeputyRole = 'ASSISTANT' | 'SECRETARY';
 type AssignRole = DeputyRole | 'CELL_PASTOR';
@@ -72,12 +73,6 @@ export function CellDeputyAssignPanel({
     candidatesPath,
     { enabled: canAssign && !!scopeId },
   );
-  const { data: ministerCandidates = [] } = useApiQuery<LeaderCandidate[]>(
-    ['ministry-cells', 'leader-candidates'],
-    '/ministry-cells/leader-candidates',
-    { enabled: canAssign && canAssignCellPastor && !!scopeId },
-  );
-
   const [role, setRole] = useState<AssignRole>(
     canAssignCellPastor ? 'CELL_PASTOR' : 'ASSISTANT',
   );
@@ -91,7 +86,7 @@ export function CellDeputyAssignPanel({
     return set;
   }, [deputies]);
 
-  const activeCandidates = role === 'CELL_PASTOR' ? ministerCandidates : deputyCandidates;
+  const activeCandidates = deputyCandidates;
 
   const availableCandidates = useMemo(() => {
     const assigned = new Set(deputies.map((d) => d.user.id));
@@ -222,21 +217,34 @@ export function CellDeputyAssignPanel({
       {canAssign ? (
         <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto] sm:items-end">
           <div className="space-y-1">
-            <Label htmlFor={`deputy-user-${scopeId}`}>Person</Label>
-            <FormSelect
-              id={`deputy-user-${scopeId}`}
-              className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-              value={userId}
-              onChange={(e) => setUserId(e.target.value)}
-            >
-              <option value="">Select…</option>
-              {availableCandidates.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                  {c.email ? ` (${c.email})` : ''}
-                </option>
-              ))}
-            </FormSelect>
+            {role === 'CELL_PASTOR' && scope === 'branch' ? (
+              <BranchLeaderSelect
+                id={`deputy-minister-${scopeId}`}
+                label="Person"
+                value={userId}
+                onChange={setUserId}
+                enabled={canAssign && canAssignCellPastor}
+                excludeBranchId={scopeId}
+              />
+            ) : (
+              <>
+                <Label htmlFor={`deputy-user-${scopeId}`}>Person</Label>
+                <FormSelect
+                  id={`deputy-user-${scopeId}`}
+                  className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                  value={userId}
+                  onChange={(e) => setUserId(e.target.value)}
+                >
+                  <option value="">Select…</option>
+                  {availableCandidates.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                      {c.email ? ` (${c.email})` : ''}
+                    </option>
+                  ))}
+                </FormSelect>
+              </>
+            )}
           </div>
           <div className="space-y-1">
             <Label htmlFor={`deputy-role-${scopeId}`}>Role</Label>

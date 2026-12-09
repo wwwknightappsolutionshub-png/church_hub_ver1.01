@@ -801,6 +801,27 @@ export class MinistryCellsController {
     return this.service.createReminder(user, churchId, body);
   }
 
+  @Get('cell-minister-candidates')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({
+    summary:
+      'Search congregants eligible as cell minister (excludes assigned ministers, assistants, secretaries)',
+  })
+  listCellMinisterCandidates(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Query('search') search?: string,
+    @Query('excludeBranchId', new ParseUUIDPipe({ optional: true })) excludeBranchId?: string,
+    @Query('includeUserId', new ParseUUIDPipe({ optional: true })) includeUserId?: string,
+  ) {
+    return this.service.listCellMinisterCandidates(user, churchId, {
+      search,
+      excludeBranchId,
+      includeUserId,
+    });
+  }
+
   @Get('leader-candidates')
   @Roles('ADMIN', 'PASTOR')
   listLeaderCandidates(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
