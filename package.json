@@ -21,7 +21,8 @@
     "audit:pwa": "node scripts/membership-phase10/pwa-audit.mjs",
     "audit:security": "node scripts/membership-phase10/security-audit.mjs",
     "test:membership:phase11": "node scripts/membership-phase11/run-phase11.ps1",
-    "audit:deploy": "node scripts/membership-phase11/deployment-readiness.mjs"
+    "audit:deploy": "node scripts/membership-phase11/deployment-readiness.mjs",
+    "deploy:preflight": "bash scripts/deploy/preflight.sh"
   },
   "devDependencies": {
     "turbo": "^2.3.0"

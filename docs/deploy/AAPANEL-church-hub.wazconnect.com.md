@@ -4,7 +4,7 @@ Production uses **PM2 on the host** (same model as your other VPS apps). There i
 
 **Public URL:** https://church-hub.wazconnect.com  
 **Code path:** `/www/wwwroot/church-hub.wazconnect.com`  
-**Release tags:** see [docs/releases/](../releases/) (current: `church_hub_ver1.05`)
+**Release policy:** [PRODUCTION.md](./PRODUCTION.md) — deploy **`main` via git tags only**. Release notes: [docs/releases/](../releases/).
 
 | Component | How it runs |
 |-----------|-------------|
@@ -104,27 +104,31 @@ Reload Nginx after editing. The API disables Express `X-Powered-By`; Next uses `
 
 ## Routine updates
 
+Follow **[PRODUCTION.md](./PRODUCTION.md)** end-to-end. Summary:
+
 The deploy script **stops web, rebuilds standalone, delete+starts web, and exits with an error** if `:3003/login` is not healthy — do not run extra `pm2 start` afterward.
+
+**Standard — deploy a release tag** (after CI green on `main`):
 
 ```bash
 cd /www/wwwroot/church-hub.wazconnect.com
-git pull
-./scripts/deploy/vps-update.sh
+mkdir -p logs
+LOG=logs/deploy-$(date +%Y%m%d-%H%M).log
+nohup ./scripts/deploy/vps-deploy-release.sh church_hub_ver1.12 > "$LOG" 2>&1 &
+tail -f "$LOG"
 ./scripts/deploy/vps-verify.sh
 ```
 
-Deploy a specific branch:
+**Emergency — tip of `main` without a new tag** (discouraged):
 
 ```bash
-cd /www/wwwroot/church-hub.wazconnect.com
-git fetch origin && git reset --hard origin/feat/your-branch
-GIT_BRANCH=feat/your-branch ./scripts/deploy/vps-update.sh
+GIT_BRANCH=main ./scripts/deploy/vps-update.sh
 ```
 
-If server-local git edits block pull:
+Feature branches are **not** production deploy targets. If server-local git edits block pull:
 
 ```bash
-FORCE_GIT_RESET=1 GIT_BRANCH=master ./scripts/deploy/vps-update.sh
+FORCE_GIT_RESET=1 GIT_BRANCH=main ./scripts/deploy/vps-update.sh
 ```
 
 After deploy: hard-refresh browser (**Ctrl+Shift+R**).

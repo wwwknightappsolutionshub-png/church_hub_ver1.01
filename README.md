@@ -43,7 +43,7 @@ pnpm --filter @church-hub/api prisma:seed
 pnpm dev
 ```
 
-**Production (VPS):** see [docs/deploy/AAPANEL-church-hub.wazconnect.com.md](docs/deploy/AAPANEL-church-hub.wazconnect.com.md)
+**Production (VPS):** policy [docs/deploy/PRODUCTION.md](docs/deploy/PRODUCTION.md) · aaPanel setup [docs/deploy/AAPANEL-church-hub.wazconnect.com.md](docs/deploy/AAPANEL-church-hub.wazconnect.com.md)
 
 | Service | URL |
 |---------|-----|

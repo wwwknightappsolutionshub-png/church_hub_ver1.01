@@ -5,8 +5,10 @@
 #   cd /www/wwwroot/church-hub.wazconnect.com
 #   ./scripts/deploy/vps-update.sh
 #
+# Production policy: docs/deploy/PRODUCTION.md (main + release tags via vps-deploy-release.sh)
+#
 # Long Next build (typecheck): run under tmux/screen or:
-#   SKIP_GIT=1 GIT_BRANCH=feat/your-branch nohup ./scripts/deploy/vps-update.sh > logs/deploy.log 2>&1 &
+#   nohup ./scripts/deploy/vps-deploy-release.sh church_hub_ver1.12 > logs/deploy.log 2>&1 &
 #   tail -f logs/deploy.log
 #
 # Web lifecycle (automatic):
@@ -16,8 +18,9 @@
 #
 # Options (env):
 #   CHURCHHUB_ROOT   — repo path (default: pwd)
-#   GIT_BRANCH       — branch to deploy (default: master)
-#   SKIP_GIT=1       — skip git pull
+#   GIT_BRANCH       — branch to deploy (default: main; emergency only if not using a tag)
+#   GIT_TAG          — informational; set by vps-deploy-release.sh after checkout
+#   SKIP_GIT=1       — skip git fetch/pull/checkout (used by vps-deploy-release.sh)
 #   FORCE_GIT_RESET=1 — git reset --hard origin/$GIT_BRANCH
 
 set -euo pipefail
@@ -26,7 +29,7 @@ export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 
 ROOT="${CHURCHHUB_ROOT:-$(pwd)}"
 cd "$ROOT"
-GIT_BRANCH="${GIT_BRANCH:-master}"
+GIT_BRANCH="${GIT_BRANCH:-main}"
 ECOSYSTEM="$ROOT/infra/pm2/ecosystem.config.cjs"
 WEB_PORT="${WEB_PORT:-3003}"
 
@@ -155,6 +158,9 @@ export REDIS_PORT="${REDIS_PORT:-6379}"
 export API_PORT="${API_PORT:-4000}"
 
 echo "==> Church Hub PM2 deploy @ $ROOT"
+if [[ -n "${GIT_TAG:-}" ]]; then
+  echo "==> Release tag $GIT_TAG"
+fi
 echo "==> Commit $GIT_COMMIT"
 corepack enable 2>/dev/null || true
 corepack prepare pnpm@9.14.2 --activate 2>/dev/null || true
