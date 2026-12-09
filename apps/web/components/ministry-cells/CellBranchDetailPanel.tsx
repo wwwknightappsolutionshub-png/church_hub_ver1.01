@@ -11,7 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { BranchAnalyticsPanel } from '@/components/ministry-cells/BranchAnalyticsPanel';
-import { BranchLeaderSelect } from '@/components/ministry-cells/BranchLeaderSelect';
+import { CellPersonPicker } from '@/components/ministry-cells/CellPersonPicker';
 import { BranchMembersPanel } from '@/components/ministry-cells/BranchMembersPanel';
 import { BranchWeeklyAttendancePanel } from '@/components/ministry-cells/BranchWeeklyAttendancePanel';
 import { CellBranchMembersSheet } from '@/components/ministry-cells/CellBranchMembersSheet';
