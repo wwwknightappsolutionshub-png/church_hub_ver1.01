@@ -22,6 +22,7 @@ import {
 } from './dto/church-staff.dto';
 import { detachUserReferences } from '../../common/detach-user-references';
 import { SecurityAuditService } from '../../common/security/security-audit.service';
+import { ChurchContactIdentityService } from '../../common/identity/church-contact-identity.service';
 import type { Prisma } from '@prisma/client';
 
 @Injectable()
@@ -35,6 +36,7 @@ export class ChurchStaffService {
     private readonly auth: AuthService,
     private readonly sms: SmsAdapter,
     private readonly securityAudit: SecurityAuditService,
+    private readonly contactIdentity: ChurchContactIdentityService,
   ) {}
 
   private async roleIds(names: string[]) {
@@ -144,12 +146,10 @@ export class ChurchStaffService {
     await this.assertCanCreate(actorUserId, churchId, dto.roles);
     this.assertUnitLeaderAssignment(dto.roles, dto.serviceUnitIds, true);
 
-    const existing = await this.prisma.user.findFirst({
-      where: { email: dto.email.toLowerCase().trim() },
+    await this.contactIdentity.assertUnique(churchId, {
+      emails: [dto.email],
+      phones: [dto.phone],
     });
-    if (existing) {
-      throw new ConflictException('Email already in use');
-    }
 
     const plainPassword =
       dto.password?.trim() || randomBytes(24).toString('base64url');
@@ -194,6 +194,8 @@ export class ChurchStaffService {
         `Password setup link failed for ${user.email}: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
+
+    await this.contactIdentity.syncUserPhone(user.id, user.phone);
 
     await this.sendStaffWelcomeEmail(churchId, {
       email: user.email,
@@ -358,11 +360,18 @@ export class ChurchStaffService {
       }
     }
 
-    if (dto.email && dto.email.toLowerCase() !== user.email) {
-      const taken = await this.prisma.user.findFirst({
-        where: { email: dto.email.toLowerCase(), id: { not: id } },
+    const nextEmail = dto.email ? dto.email.toLowerCase().trim() : user.email;
+    const nextPhone = dto.phone !== undefined ? dto.phone?.trim() || null : user.phone;
+    if (
+      (dto.email && dto.email.toLowerCase() !== user.email) ||
+      (dto.phone !== undefined && nextPhone !== user.phone)
+    ) {
+      await this.contactIdentity.assertUnique(churchId, {
+        emails: [nextEmail],
+        phones: [nextPhone],
+        excludeUserId: id,
+        excludeMemberId: user.member?.id,
       });
-      if (taken) throw new ConflictException('Email already in use');
     }
 
     const data: {
@@ -386,6 +395,9 @@ export class ChurchStaffService {
     }
 
     await this.prisma.user.update({ where: { id }, data });
+    if (dto.phone !== undefined) {
+      await this.contactIdentity.syncUserPhone(id, data.phone ?? null);
+    }
 
     if (dto.roles?.length) {
       const roles = await this.roleIds(dto.roles);
@@ -646,7 +658,12 @@ export class ChurchStaffService {
     const existing = await this.prisma.member.findUnique({ where: { userId } });
     if (existing) return existing;
 
-    return this.prisma.member.create({
+    await this.contactIdentity.assertUnique(churchId, {
+      emails: [email],
+      excludeUserId: userId,
+    });
+
+    const member = await this.prisma.member.create({
       data: {
         churchId,
         userId,
@@ -658,6 +675,8 @@ export class ChurchStaffService {
         gamification: { create: {} },
       },
     });
+    await this.contactIdentity.syncMemberPhones(member.id);
+    return member;
   }
 
   private isUnitOnlyLeader(roles: string[]): boolean {

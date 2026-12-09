@@ -62,6 +62,8 @@ export async function detachMemberAssignments(
     });
   }
 
+  await tx.memberContactPhone.deleteMany({ where: { memberId } });
+
   await tx.member.update({
     where: { id: memberId },
     data: {

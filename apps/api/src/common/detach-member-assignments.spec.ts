@@ -4,6 +4,7 @@ describe('detachMemberAssignments', () => {
   it('clears units, cells, member roles, and staff access for a linked user', async () => {
     const calls: string[] = [];
     const tx = {
+      memberContactPhone: { deleteMany: jest.fn(async () => calls.push('contactPhones')) },
       serviceUnitMember: { deleteMany: jest.fn(async () => calls.push('unitMember')) },
       serviceUnitLeader: { deleteMany: jest.fn(async () => calls.push('unitLeader')) },
       serviceUnitPresence: { deleteMany: jest.fn(async () => calls.push('unitPresence')) },

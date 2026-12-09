@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -19,6 +20,8 @@ import { MemberRoleType, MemberStatus } from '@prisma/client';
 import { AttendanceScope, ClassEnrollmentStatus } from '@prisma/client';
 import type { Response } from 'express';
 import { MembershipService } from './membership.service';
+import { MembershipAccessService } from './membership-access.service';
+import { PrismaService } from '../../prisma/prisma.service';
 import { MembershipConfigService } from './membership-config.service';
 import { MembershipActivityService } from './membership-activity.service';
 import { MembershipClassesService } from './membership-classes.service';
@@ -33,6 +36,14 @@ import { AuthUser, ChurchId, CurrentUser } from '../auth/current-user.decorator'
 import { MemberAdmin, MemberCreate, Roles } from '../auth/decorators';
 import { ChurchChopAttendanceService } from './church-chop-attendance.service';
 import { ChurchChopPoolService } from './church-chop-pool.service';
+import { ChurchContactIdentityService } from '../../common/identity/church-contact-identity.service';
+import { CONTACT_IDENTITY_EXISTS_MESSAGE } from '@church-hub/shared-types';
+import {
+  assertContactIdentityExcludeAllowed,
+  MAX_CONTACT_IDENTITY_CHECK_EMAILS,
+  normalizeChurchContactEmail,
+  normalizeChurchContactPhone,
+} from '../../common/identity/church-contact-identity.util';
 import {
   CreateChurchChopAttendanceDto,
   UpdateChurchChopAttendanceDto,
@@ -60,7 +71,59 @@ export class MembershipController {
     private readonly memberPrivacy: MemberPrivacyService,
     private readonly churchChopAttendance: ChurchChopAttendanceService,
     private readonly churchChopPool: ChurchChopPoolService,
+    private readonly contactIdentity: ChurchContactIdentityService,
+    private readonly membershipAccess: MembershipAccessService,
+    private readonly prisma: PrismaService,
   ) {}
+
+  @Get('contact-identity/check')
+  @Roles('ADMIN', 'PASTOR', 'LEADER')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Check whether email or phone is already on file (one member, one email, one phone)',
+  })
+  async checkContactIdentity(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Query('email') email?: string | string[],
+    @Query('phone') phone?: string,
+    @Query('excludeMemberId', new ParseUUIDPipe({ optional: true })) excludeMemberId?: string,
+    @Query('excludeUserId', new ParseUUIDPipe({ optional: true })) excludeUserId?: string,
+  ) {
+    const rawEmails = Array.isArray(email) ? email : email ? [email] : [];
+    if (rawEmails.length > MAX_CONTACT_IDENTITY_CHECK_EMAILS) {
+      throw new BadRequestException(
+        `At most ${MAX_CONTACT_IDENTITY_CHECK_EMAILS} emails can be checked at once`,
+      );
+    }
+    const emailList = rawEmails
+      .map((e) => normalizeChurchContactEmail(e))
+      .filter(Boolean) as string[];
+    const phoneNorm = normalizeChurchContactPhone(phone);
+    if (emailList.length === 0 && !phoneNorm) {
+      return { available: true, message: null };
+    }
+
+    const canManage = await this.membershipAccess.canManageMembers(user.userId, churchId);
+    await assertContactIdentityExcludeAllowed(
+      this.prisma,
+      churchId,
+      user.userId,
+      canManage,
+      { excludeMemberId, excludeUserId },
+    );
+
+    const conflicts = await this.contactIdentity.findConflicts(churchId, {
+      emails: emailList,
+      phones: phoneNorm ? [phoneNorm] : [],
+      excludeMemberId,
+      excludeUserId,
+    });
+    return {
+      available: conflicts.length === 0,
+      message: conflicts.length > 0 ? CONTACT_IDENTITY_EXISTS_MESSAGE : null,
+    };
+  }
 
   @Get('catalog')
   getCatalog() {

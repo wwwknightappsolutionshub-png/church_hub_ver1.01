@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma/prisma.module';
 import { BusService } from '../bus/bus.service';
 import { MembershipActivityService } from '../membership/membership-activity.service';
 import { PipelineResolveService } from '../follow-up/pipeline-resolve.service';
+import { ChurchContactIdentityService } from '../../common/identity/church-contact-identity.service';
 import {
   archiveBlockedStageKeys,
   mapOutreachConvertToFollowUpStage,
@@ -19,6 +20,7 @@ export class OutreachPipelineService {
     private readonly bus: BusService,
     private readonly activity: MembershipActivityService,
     private readonly pipelineResolve: PipelineResolveService,
+    private readonly contactIdentity: ChurchContactIdentityService,
   ) {}
 
   private async stageFlags(churchId: string): Promise<StageFlagRow[]> {
@@ -127,6 +129,11 @@ export class OutreachPipelineService {
       });
       if (existing) return { member: existing, contact, ride: null, alreadyConverted: true };
     }
+
+    await this.contactIdentity.assertUnique(churchId, {
+      emails: [contact.email],
+      phones: [contact.phone],
+    });
 
     const member = await this.prisma.member.create({
       data: {

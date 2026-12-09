@@ -3,6 +3,7 @@ import { IdeaStatus, MarketplaceItemType, MentorshipStatus, Prisma } from '@pris
 import { PrismaService } from '../../prisma/prisma.module';
 import { CommunitySupportService } from '../community-support/community-support.service';
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
+import { assertChurchContactUnique } from '../../common/identity/church-contact-identity.util';
 
 const STAFF_NOTIFY_ROLES = ['ADMIN', 'PASTOR'] as const;
 
@@ -549,6 +550,11 @@ export class BusinessService {
       }
     }
 
+    await assertChurchContactUnique(this.prisma, churchId, {
+      emails: [user.email],
+      phones: [user.phone],
+      excludeUserId: userId,
+    });
     return this.prisma.member.create({
       data: {
         churchId,

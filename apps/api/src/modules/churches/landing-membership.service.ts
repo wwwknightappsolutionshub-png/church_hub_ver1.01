@@ -16,6 +16,7 @@ import {
   optionalPhoneSchema,
   type LandingMembershipFormConfig,
   UK_PHONE_HINT,
+  CONTACT_IDENTITY_EXISTS_MESSAGE,
 } from '@church-hub/shared-types';
 import { PrismaService } from '../../prisma/prisma.module';
 import { MembershipService } from '../membership/membership.service';
@@ -25,6 +26,8 @@ import { SmsAdapter } from '../notifications/adapters/sms.adapter';
 import { trySendWhatsApp } from '../notifications/try-send-whatsapp';
 import { PlatformPrivacyService } from '../platform/platform-privacy.service';
 import { PublicMembershipRegisterDto } from './dto/public-membership-register.dto';
+import { ChurchContactIdentityService } from '../../common/identity/church-contact-identity.service';
+import { ContactIdentityProbeService } from '../../common/identity/contact-identity-probe.service';
 
 const SETTINGS_MEMBERSHIP_FORM_KEY = 'landingMembershipForm';
 
@@ -52,6 +55,8 @@ export class LandingMembershipService {
     private readonly email: EmailAdapter,
     private readonly privacy: PlatformPrivacyService,
     private readonly sms: SmsAdapter,
+    private readonly contactIdentity: ChurchContactIdentityService,
+    private readonly contactProbes: ContactIdentityProbeService,
   ) {}
 
   readFormConfig(settings: unknown): LandingMembershipFormConfig {
@@ -195,6 +200,41 @@ export class LandingMembershipService {
     }
   }
 
+  async checkPublicContact(
+    slug: string,
+    emailRaw?: string,
+    phoneRaw?: string,
+    meta?: { ipAddress?: string | null; route?: string },
+  ) {
+    const church = await this.prisma.church.findUnique({
+      where: { slug, isActive: true },
+      select: { id: true },
+    });
+    if (!church) throw new NotFoundException('Church not found');
+    const email = emailRaw?.trim()
+      ? optionalEmailSchema.safeParse(emailRaw.trim())
+      : null;
+    const phone = phoneRaw?.trim()
+      ? optionalPhoneSchema.safeParse(phoneRaw.trim())
+      : null;
+    if ((email?.success && email.data) || (phone?.success && phone.data)) {
+      this.contactProbes.recordProbe({
+        churchId: church.id,
+        ip: meta?.ipAddress,
+        route: meta?.route ?? `GET /church-landing/${slug}/membership/check-contact`,
+      });
+    }
+    const conflicts = await this.contactIdentity.findConflicts(church.id, {
+      emails: email?.success && email.data ? [email.data] : [],
+      phones: phone?.success && phone.data ? [phone.data] : [],
+    });
+    const exists = conflicts.length > 0;
+    return {
+      available: !exists,
+      message: exists ? CONTACT_IDENTITY_EXISTS_MESSAGE : null,
+    };
+  }
+
   async registerFromLanding(
     slug: string,
     dto: PublicMembershipRegisterDto,
@@ -230,13 +270,11 @@ export class LandingMembershipService {
       throw new BadRequestException('Email is required to create your member portal account');
     }
 
-    if (email) {
-      const existingUser = await this.prisma.user.findFirst({
-        where: { churchId: church.id, email },
+    if (email || phone) {
+      await this.contactIdentity.assertUnique(church.id, {
+        emails: email ? [email] : [],
+        phones: phone ? [phone] : [],
       });
-      if (existingUser) {
-        throw new ConflictException('An account with this email already exists. Please sign in.');
-      }
     }
 
     const unitIds = [...new Set(dto.serviceUnitIds ?? [])];

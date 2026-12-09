@@ -6,6 +6,7 @@ import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { validateEnv } from './config/env.validation';
 import { TenantContextInterceptor } from './common/interceptors/tenant-context.interceptor';
 import { SecurityAuditModule } from './common/security/security-audit.module';
+import { ChurchContactIdentityModule } from './common/identity/church-contact-identity.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ChurchesModule } from './modules/churches/churches.module';
@@ -80,6 +81,7 @@ const redisEnabled = process.env.REDIS_ENABLED !== 'false';
       : []),
     PrismaModule,
     SecurityAuditModule,
+    ChurchContactIdentityModule,
     AccessModule,
     HealthModule,
     UploadsModule,

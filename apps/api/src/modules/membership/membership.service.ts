@@ -18,6 +18,7 @@ import { MembershipActivityService } from './membership-activity.service';
 import { MembershipRegistryService } from './membership-registry.service';
 import { AuthService } from '../auth/auth.service';
 import { detachMemberAssignments } from '../../common/detach-member-assignments';
+import { ChurchContactIdentityService } from '../../common/identity/church-contact-identity.service';
 
 function normalizeOptionalUkPhone(value?: string | null): string | null {
   if (value == null || !String(value).trim()) return null;
@@ -51,6 +52,7 @@ export class MembershipService {
     private readonly securityAudit: SecurityAuditService,
     private readonly memberPrivacy: MemberPrivacyService,
     @Inject(forwardRef(() => AuthService)) private readonly auth: AuthService,
+    private readonly contactIdentity: ChurchContactIdentityService,
   ) {}
 
   getCatalog() {
@@ -220,6 +222,13 @@ export class MembershipService {
     this.registry.validateCongregantPayload(data);
     await this.registry.ensureRegistryDefaults(churchId);
 
+    await this.contactIdentity.assertUnique(churchId, {
+      emails: [data.email, data.workEmail],
+      phones: [data.phone, data.cellPhone, data.homePhone, data.workPhone],
+      excludeMemberId: undefined,
+      excludeUserId: data.userId,
+    });
+
     let familyId = data.familyId;
     if (data.createFamily) {
       const family = await this.prisma.family.create({
@@ -312,6 +321,10 @@ export class MembershipService {
       'MEMBER_CREATED',
       `Congregant created: ${created.firstName} ${created.lastName}`,
     );
+    await this.contactIdentity.syncMemberPhones(created.id);
+    if (created.userId) {
+      await this.contactIdentity.syncUserPhone(created.userId, created.phone ?? created.cellPhone);
+    }
     return this.getMember(churchId, created.id);
   }
 
@@ -365,6 +378,7 @@ export class MembershipService {
     const existing = await this.prisma.member.findFirst({
       where: { id, churchId },
       select: {
+        userId: true,
         firstName: true,
         lastName: true,
         email: true,
@@ -404,6 +418,25 @@ export class MembershipService {
         requireContactFields: true,
       });
     }
+
+    const nextEmail = data.email !== undefined ? data.email?.trim() || null : existing.email;
+    const nextWorkEmail =
+      data.workEmail !== undefined ? data.workEmail?.trim() || null : existing.workEmail;
+    const nextPhone =
+      data.phone !== undefined ? normalizeOptionalUkPhone(data.phone) : existing.phone;
+    const nextHomePhone =
+      data.homePhone !== undefined ? normalizeOptionalUkPhone(data.homePhone) : existing.homePhone;
+    const nextWorkPhone =
+      data.workPhone !== undefined ? normalizeOptionalUkPhone(data.workPhone) : existing.workPhone;
+    const nextCellPhone =
+      data.cellPhone !== undefined ? normalizeOptionalUkPhone(data.cellPhone) : existing.cellPhone;
+
+    await this.contactIdentity.assertUnique(churchId, {
+      emails: [nextEmail, nextWorkEmail],
+      phones: [nextPhone, nextHomePhone, nextWorkPhone, nextCellPhone],
+      excludeMemberId: id,
+      excludeUserId: existing.userId ?? undefined,
+    });
 
     const {
       dateOfBirth,
@@ -457,6 +490,13 @@ export class MembershipService {
         serviceUnitIds,
         cellBranchId,
       });
+    }
+    await this.contactIdentity.syncMemberPhones(id);
+    if (updated.userId) {
+      await this.contactIdentity.syncUserPhone(
+        updated.userId,
+        updated.phone ?? updated.cellPhone,
+      );
     }
     await this.activity.log(churchId, id, 'MEMBER_UPDATED', 'Congregant profile updated', {
       actorUserId,
@@ -903,6 +943,7 @@ export class MembershipService {
         targetType: 'Member',
         targetId: id,
       });
+      await this.contactIdentity.syncMemberPhones(id);
       return this.getMember(churchId, id);
     });
   }

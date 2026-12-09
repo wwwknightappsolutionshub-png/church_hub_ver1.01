@@ -1,7 +1,9 @@
 import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import { CONTACT_IDENTITY_EXISTS_MESSAGE } from '@church-hub/shared-types';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { assertChurchContactUnique } from '../../common/identity/church-contact-identity.util';
 
 export const CELL_MINISTER_ROLE_NAME = 'CELL_MINISTER';
 
@@ -103,9 +105,7 @@ export async function resolveUserIdForCellMinisterMember(
     });
     if (existingUser) {
       if (existingUser.member && existingUser.member.id !== member.id) {
-        throw new ConflictException(
-          'That email already belongs to another login account in this church',
-        );
+        throw new ConflictException(CONTACT_IDENTITY_EXISTS_MESSAGE);
       }
       userId = existingUser.id;
       if (!existingUser.member) {
@@ -117,6 +117,11 @@ export async function resolveUserIdForCellMinisterMember(
         where: { name: 'MEMBER' },
         update: {},
         create: { name: 'MEMBER', description: 'Church member' },
+      });
+      await assertChurchContactUnique(prisma, churchId, {
+        emails: [email],
+        phones: [member.phone],
+        excludeMemberId: member.id,
       });
       const passwordHash = await bcrypt.hash(randomBytes(24).toString('base64url'), 12);
       const user = await prisma.user.create({

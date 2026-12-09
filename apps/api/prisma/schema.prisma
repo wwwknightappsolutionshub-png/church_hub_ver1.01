@@ -191,6 +191,7 @@ model Church {
   backupJobs                BackupJob[]
   backupSchedules           BackupSchedule[]
   backupRequests            BackupRequest[]
+  memberContactPhones       MemberContactPhone[]
 
   @@map("churches")
 }
@@ -411,7 +412,9 @@ model User {
   firstName    String
   lastName     String
   nickname     String?
-  phone        String?
+  phone            String?
+  /// E.164 / flexible normalized phone for church-scoped identity lookup.
+  phoneNormalized  String?
   avatarUrl    String?
   isActive             Boolean   @default(true)
   mustChangePassword   Boolean   @default(false)
@@ -507,6 +510,7 @@ model User {
   workforceReportingAssignments  WorkforceReportingAssignment[]
 
   @@unique([churchId, email])
+  @@index([churchId, phoneNormalized])
   @@map("users")
 }
 
@@ -1233,11 +1237,28 @@ model Member {
   cellRollCallEntries            CellRollCallEntry[]
   cellPrayerRequests             CellPrayerRequest[]
   workforceReportingAssignments  WorkforceReportingAssignment[]
+  contactPhones                  MemberContactPhone[]
 
   @@index([churchId, status])
   @@index([churchId, lastName, firstName])
   @@index([churchId, deletedAt])
   @@map("members")
+}
+
+/// Normalized member phone numbers for fast church-scoped contact identity checks.
+model MemberContactPhone {
+  id         String   @id @default(uuid())
+  churchId   String
+  memberId   String
+  normalized String
+  createdAt  DateTime @default(now())
+
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([churchId, normalized])
+  @@index([churchId, memberId])
+  @@map("member_contact_phones")
 }
 
 // ─── Follow-Up & Discipleship ────────────────────────────────

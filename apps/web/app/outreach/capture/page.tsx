@@ -12,14 +12,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import {
   emailFormatError,
   filterPhoneTyping,
+  parseOptionalFlexiblePhone,
   phoneFormatError,
   PublicOutreachRegisterSchema,
   sanitizeEmail,
 } from '@/lib/contact-validation';
+import {
+  CONTACT_IDENTITY_EXISTS_MESSAGE,
+  checkOutreachPublicContact,
+} from '@/lib/contact-identity';
 import { cn } from '@/lib/utils';
-
-const EMAIL_EXISTS_MSG =
-  'This email Id exists with us. Can you use another or are you this same owner.';
 
 function publicApiBaseUrl() {
   if (typeof window !== 'undefined' && window.location?.origin) {
@@ -51,25 +53,20 @@ function apiErrorToastMessage(err: unknown): string {
   return 'Registration failed — please try again';
 }
 
-function isEmailExistsConflict(err: unknown): boolean {
+function isContactIdentityConflict(err: unknown): boolean {
   if (!axios.isAxiosError(err) || err.response?.status !== 409) return false;
   const data = err.response.data as
-    | {
-        code?: string;
-        message?: string | { code?: string; message?: string; exists?: boolean };
-        exists?: boolean;
-      }
+    | { error?: string; message?: string | { message?: string } }
     | undefined;
   if (!data) return false;
-  if (data.code === 'EMAIL_EXISTS' || data.exists === true) return true;
-  if (typeof data.message === 'object' && data.message) {
-    if (data.message.code === 'EMAIL_EXISTS' || data.message.exists === true) return true;
-    if (typeof data.message.message === 'string' && /email id exists/i.test(data.message.message)) {
-      return true;
-    }
-  }
-  if (typeof data.message === 'string' && /email id exists/i.test(data.message)) return true;
-  return false;
+  if (data.error === 'ContactIdentityExists') return true;
+  const msg =
+    typeof data.message === 'string'
+      ? data.message
+      : typeof data.message === 'object' && data.message?.message
+        ? data.message.message
+        : '';
+  return msg.includes(CONTACT_IDENTITY_EXISTS_MESSAGE);
 }
 
 interface RegisterInfo {
@@ -91,11 +88,9 @@ function CaptureForm() {
     email?: string;
     gdprConsent?: string;
   }>({});
-  const [emailExistsOpen, setEmailExistsOpen] = useState(false);
-  const [sameOwnerConfirmed, setSameOwnerConfirmed] = useState(false);
-  const [checkingEmail, setCheckingEmail] = useState(false);
+  const [contactExistsOpen, setContactExistsOpen] = useState(false);
+  const [checkingContact, setCheckingContact] = useState(false);
   const emailInputRef = useRef<HTMLInputElement>(null);
-  const submitAfterConfirmRef = useRef(false);
   const [form, setForm] = useState({
     firstName: '',
     lastName: '',
@@ -142,35 +137,32 @@ function CaptureForm() {
     return !phoneErr && !emailErr;
   };
 
-  const checkEmailAgainstDb = async (rawEmail: string): Promise<boolean> => {
+  const checkContactAgainstDb = async (): Promise<boolean> => {
     if (!code) return false;
-    const email = sanitizeEmail(rawEmail);
-    if (!email || emailFormatError(email)) return false;
-    setCheckingEmail(true);
+    const email = sanitizeEmail(form.email);
+    const phone = parseOptionalFlexiblePhone(form.phone);
+    if (!email && !phone) return false;
+    if (email && emailFormatError(email)) return false;
+    setCheckingContact(true);
     try {
-      const { data } = await publicApi.get<{ exists: boolean; message?: string }>(
-        `${publicApiBaseUrl()}/outreach/register/${code}/check-email`,
-        { params: { email } },
-      );
-      return data.exists === true;
+      const result = await checkOutreachPublicContact(code, {
+        email: email || undefined,
+        phone: phone || undefined,
+      });
+      return !result.available;
     } catch {
-      // Network / API issues — do not block typing; submit still re-checks server-side.
       return false;
     } finally {
-      setCheckingEmail(false);
+      setCheckingContact(false);
     }
   };
 
-  const runEmailBlurCheck = async () => {
-    const formatErr = emailFormatError(form.email);
-    setFieldErrors((prev) => ({ ...prev, email: formatErr ?? undefined }));
-    if (formatErr || !sanitizeEmail(form.email)) return;
-    if (sameOwnerConfirmed) return;
-    const exists = await checkEmailAgainstDb(form.email);
-    if (exists) setEmailExistsOpen(true);
+  const runContactBlurCheck = async () => {
+    const exists = await checkContactAgainstDb();
+    if (exists) setContactExistsOpen(true);
   };
 
-  const performSubmit = async (confirmSameOwner: boolean) => {
+  const performSubmit = async () => {
     if (!code || !form.firstName.trim()) return;
 
     const parsed = PublicOutreachRegisterSchema.safeParse({
@@ -180,7 +172,6 @@ function CaptureForm() {
       email: form.email.trim() || undefined,
       referredBy: form.referredBy.trim() || undefined,
       notes: form.notes.trim() || undefined,
-      confirmSameOwner: confirmSameOwner || undefined,
       gdprConsent: form.gdprConsent,
     });
     if (!parsed.success) {
@@ -197,16 +188,15 @@ function CaptureForm() {
       await publicApi.post(`${publicApiBaseUrl()}/outreach/register/${code}`, parsed.data);
       setDone(true);
     } catch (err) {
-      if (isEmailExistsConflict(err)) {
-        setSameOwnerConfirmed(false);
-        setEmailExistsOpen(true);
+      if (isContactIdentityConflict(err)) {
+        setContactExistsOpen(true);
         return;
       }
 
       const status = axios.isAxiosError(err) ? err.response?.status : undefined;
       const data = axios.isAxiosError(err) ? err.response?.data : undefined;
       const looksSaved =
-        (status === 409 && !isEmailExistsConflict(err)) ||
+        (status === 409 && !isContactIdentityConflict(err)) ||
         (data &&
           typeof data === 'object' &&
           ('id' in data || 'firstName' in data || 'outreachContactId' in data));
@@ -230,36 +220,18 @@ function CaptureForm() {
       return;
     }
 
-    const email = sanitizeEmail(form.email);
-    if (email && !sameOwnerConfirmed) {
-      const exists = await checkEmailAgainstDb(email);
-      if (exists) {
-        submitAfterConfirmRef.current = true;
-        setEmailExistsOpen(true);
-        return;
-      }
+    const exists = await checkContactAgainstDb();
+    if (exists) {
+      setContactExistsOpen(true);
+      return;
     }
 
-    await performSubmit(sameOwnerConfirmed);
+    await performSubmit();
   };
 
-  const onUseAnotherEmail = () => {
-    setEmailExistsOpen(false);
-    setSameOwnerConfirmed(false);
-    submitAfterConfirmRef.current = false;
-    setForm((f) => ({ ...f, email: '' }));
-    setFieldErrors((prev) => ({ ...prev, email: undefined }));
+  const closeContactExistsModal = () => {
+    setContactExistsOpen(false);
     requestAnimationFrame(() => emailInputRef.current?.focus());
-  };
-
-  const onConfirmSameOwner = async () => {
-    setSameOwnerConfirmed(true);
-    setEmailExistsOpen(false);
-    const shouldSubmit = submitAfterConfirmRef.current;
-    submitAfterConfirmRef.current = false;
-    if (shouldSubmit) {
-      await performSubmit(true);
-    }
   };
 
   if (loading) {
@@ -339,12 +311,13 @@ function CaptureForm() {
                       phone: phoneFormatError(next) ?? undefined,
                     }));
                   }}
-                  onBlur={() =>
+                  onBlur={() => {
                     setFieldErrors((prev) => ({
                       ...prev,
                       phone: phoneFormatError(form.phone) ?? undefined,
-                    }))
-                  }
+                    }));
+                    void runContactBlurCheck();
+                  }}
                   mode="replace"
                 />
                 {fieldErrors.phone ? (
@@ -374,25 +347,20 @@ function CaptureForm() {
                   }
                   onChange={(email) => {
                     setForm((f) => ({ ...f, email }));
-                    setSameOwnerConfirmed(false);
                     setFieldErrors((prev) => ({
                       ...prev,
                       email: emailFormatError(email) ?? undefined,
                     }));
                   }}
-                  onBlur={() => void runEmailBlurCheck()}
+                  onBlur={() => void runContactBlurCheck()}
                   mode="replace"
                 />
                 {fieldErrors.email ? (
                   <p className="mt-1 text-xs text-destructive">{fieldErrors.email}</p>
-                ) : checkingEmail ? (
+                ) : checkingContact ? (
                   <p className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground">
                     <Loader2 className="h-3 w-3 animate-spin" />
-                    Checking email…
-                  </p>
-                ) : sameOwnerConfirmed ? (
-                  <p className="mt-1 text-[10px] text-emerald-700">
-                    Confirmed as existing contact — you can submit.
+                    Checking contact details…
                   </p>
                 ) : null}
               </div>
@@ -439,7 +407,7 @@ function CaptureForm() {
               <Button
                 type="submit"
                 className="w-full shadow-brand"
-                disabled={submitting || checkingEmail}
+                disabled={submitting || checkingContact}
               >
                 {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Submit'}
               </Button>
@@ -448,45 +416,39 @@ function CaptureForm() {
         </Card>
       </div>
 
-      {emailExistsOpen ? (
+      {contactExistsOpen ? (
         <div
           className="fixed inset-0 z-[120] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="email-exists-title"
-          onClick={onUseAnotherEmail}
+          aria-labelledby="contact-exists-title"
+          onClick={closeContactExistsModal}
         >
           <div
             className="w-full rounded-t-2xl border border-border bg-card p-5 shadow-xl sm:max-w-md sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-start justify-between gap-3">
-              <h2 id="email-exists-title" className="font-heading text-lg font-bold text-foreground">
-                Email already on file
+              <h2 id="contact-exists-title" className="font-heading text-lg font-bold text-foreground">
+                {CONTACT_IDENTITY_EXISTS_MESSAGE}
               </h2>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8 shrink-0"
-                onClick={onUseAnotherEmail}
+                onClick={closeContactExistsModal}
                 aria-label="Close"
               >
                 <X className="h-4 w-4" />
               </Button>
             </div>
-            <p className="text-sm text-muted-foreground">{EMAIL_EXISTS_MSG}</p>
-            <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-              <Button type="button" variant="outline" className="flex-1" onClick={onUseAnotherEmail}>
-                Use another email
-              </Button>
-              <Button
-                type="button"
-                className="flex-1"
-                disabled={submitting}
-                onClick={() => void onConfirmSameOwner()}
-              >
-                {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Yes, I'm the same person"}
+            <p className="text-sm text-muted-foreground">
+              Use a different email or phone number, or sign in if you already have an account.
+            </p>
+            <div className="mt-5">
+              <Button type="button" className="w-full" onClick={closeContactExistsModal}>
+                OK
               </Button>
             </div>
           </div>

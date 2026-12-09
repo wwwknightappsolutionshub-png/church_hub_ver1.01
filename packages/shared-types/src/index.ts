@@ -1,3 +1,4 @@
+export * from './contact-identity';
 export * from './enums';
 export * from './validation';
 export * from './membership';

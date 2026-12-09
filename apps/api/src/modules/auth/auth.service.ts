@@ -13,6 +13,7 @@ import * as bcrypt from 'bcrypt';
 import { randomBytes, createHash, randomInt, randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.module';
 import {
+  CONTACT_IDENTITY_EXISTS_MESSAGE,
   createDefaultChurchLanding,
   DEFAULT_LANDING_MEMBERSHIP_FORM,
   passwordFormatError,
@@ -135,7 +136,7 @@ export class AuthService {
       where: { email: { equals: email, mode: 'insensitive' } },
     });
     if (existing) {
-      throw new ConflictException('Email already registered');
+      throw new ConflictException(CONTACT_IDENTITY_EXISTS_MESSAGE);
     }
 
     const slugTaken = await this.prisma.church.findUnique({
@@ -222,7 +223,7 @@ export class AuthService {
       where: { email: { equals: pending.email, mode: 'insensitive' } },
     });
     if (existing) {
-      throw new ConflictException('Email already registered');
+      throw new ConflictException(CONTACT_IDENTITY_EXISTS_MESSAGE);
     }
     const slugTaken = await this.prisma.church.findUnique({
       where: { slug: pending.churchSlug },

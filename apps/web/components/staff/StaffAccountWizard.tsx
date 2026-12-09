@@ -11,6 +11,10 @@ import { MultiStepFormDialog } from '@/components/membership/MultiStepFormDialog
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { filterPhoneTyping, flexiblePhoneFormatError } from '@/lib/contact-validation';
+import {
+  CONTACT_IDENTITY_EXISTS_MESSAGE,
+  checkContactIdentity,
+} from '@/lib/contact-identity';
 import { cn } from '@/lib/utils';
 
 export type AccessTypeId =
@@ -232,11 +236,44 @@ export function StaffAccountWizard({
   const [serviceUnitId, setServiceUnitId] = useState(
     initial?.serviceUnitIds?.[0] ?? '',
   );
+  const [contactExists, setContactExists] = useState(false);
+  const [contactChecking, setContactChecking] = useState(false);
 
   useEffect(() => {
     setStep(0);
     setPassword('');
   }, [mode, initial?.id]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void (async () => {
+        if (step !== 0) return;
+        const phoneErr = flexiblePhoneFormatError(phone);
+        if (!email.trim() || !email.includes('@')) {
+          setContactExists(false);
+          return;
+        }
+        if (phone.trim() && phoneErr) {
+          setContactExists(false);
+          return;
+        }
+        setContactChecking(true);
+        try {
+          const result = await checkContactIdentity({
+            email,
+            phone: phone.trim() && !phoneErr ? phone : undefined,
+            excludeUserId: mode === 'edit' ? initial?.id : undefined,
+          });
+          setContactExists(!result.available);
+        } catch {
+          setContactExists(false);
+        } finally {
+          setContactChecking(false);
+        }
+      })();
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [step, email, phone, mode, initial?.id]);
 
   const accessOptions =
     pastoralOfficersOnly && mode === 'create' ? PASTORAL_OFFICER_ACCESS_TYPES : ACCESS_TYPES;
@@ -293,6 +330,10 @@ export function StaffAccountWizard({
         toast.error(phoneErr);
         return false;
       }
+      if (contactExists) {
+        toast.error(CONTACT_IDENTITY_EXISTS_MESSAGE);
+        return false;
+      }
       if (mode === 'edit' && password.trim() && password.trim().length < 8) {
         toast.error('Password must be at least 8 characters');
         return false;
@@ -310,6 +351,10 @@ export function StaffAccountWizard({
   };
 
   const handleSubmit = async () => {
+    if (contactExists) {
+      toast.error(CONTACT_IDENTITY_EXISTS_MESSAGE);
+      return;
+    }
     if (selectedAccess.needsUnit && !serviceUnitId) {
       toast.error('Select the service unit they will oversee');
       return;
@@ -419,6 +464,14 @@ export function StaffAccountWizard({
             <p className="mt-1 text-xs text-muted-foreground">
               Email identifies the account — each person may lead at most one service unit.
             </p>
+            {contactChecking ? (
+              <p className="mt-1 text-xs text-muted-foreground">Checking contact details…</p>
+            ) : null}
+            {contactExists ? (
+              <p className="mt-1 text-xs font-medium text-destructive" role="alert">
+                {CONTACT_IDENTITY_EXISTS_MESSAGE}
+              </p>
+            ) : null}
           </div>
           <div>
             <Label htmlFor="staff-wizard-phone">Phone</Label>

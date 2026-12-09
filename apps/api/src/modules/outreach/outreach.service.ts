@@ -10,7 +10,8 @@ import {
 import { OutreachCaptureSource, Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import * as QRCode from 'qrcode';
-import { sanitizeEmail } from '@church-hub/shared-types';
+import { CONTACT_IDENTITY_EXISTS_MESSAGE, sanitizeEmail } from '@church-hub/shared-types';
+import { normalizeChurchContactPhone } from '../../common/identity/church-contact-identity.util';
 import { PrismaService } from '../../prisma/prisma.module';
 import { FollowUpService } from '../follow-up/follow-up.service';
 import { SmsAdapter } from '../notifications/adapters/sms.adapter';
@@ -38,6 +39,8 @@ import { OutreachDedupeService } from './outreach-dedupe.service';
 import { formatDuplicateMatchesForClient } from './outreach-dedupe.present';
 import { OutreachCampaignService } from './outreach-campaign.service';
 import { SecurityAuditService } from '../../common/security/security-audit.service';
+import { ChurchContactIdentityService } from '../../common/identity/church-contact-identity.service';
+import { ContactIdentityProbeService } from '../../common/identity/contact-identity-probe.service';
 import {
   type CaptureContactTrustOptions,
   type OutreachCaptureInput,
@@ -59,6 +62,8 @@ export class OutreachService {
     private readonly dedupe: OutreachDedupeService,
     private readonly campaigns: OutreachCampaignService,
     private readonly audit: SecurityAuditService,
+    private readonly contactIdentity: ChurchContactIdentityService,
+    private readonly contactProbes: ContactIdentityProbeService,
   ) {}
 
   private contactToPayload(contact: {
@@ -263,6 +268,11 @@ export class OutreachService {
         data: { scanCount: { increment: 1 } },
       });
     }
+
+    await this.contactIdentity.assertUnique(churchId, {
+      emails: [safe.email],
+      phones: [safe.phone],
+    });
 
     const locationLabel = this.composeLocationLabel(safe);
     const addressPostal = safe.addressPostal ?? safe.postcode;
@@ -684,41 +694,41 @@ export class OutreachService {
     };
   }
 
-  /**
-   * Whether this email is already known for the church behind the QR code
-   * (user, member, active follow-up, or prior outreach capture).
-   */
-  async checkRegisterEmail(code: string, emailRaw: string) {
+  async checkRegisterContact(
+    code: string,
+    emailRaw?: string,
+    phoneRaw?: string,
+    meta?: { ipAddress?: string | null; route?: string },
+  ) {
     const qr = await this.resolveQrCode(code);
-    const email = sanitizeEmail(emailRaw);
-    if (!email) return { exists: false as const };
-
-    const churchId = qr.churchId;
-    const emailFilter = { equals: email, mode: 'insensitive' as const };
-
-    const [user, member, followUp, outreach] = await Promise.all([
-      this.prisma.user.findFirst({
-        where: { churchId, email: emailFilter },
-        select: { id: true },
-      }),
-      this.prisma.member.findFirst({
-        where: { churchId, email: emailFilter },
-        select: { id: true },
-      }),
-      this.prisma.followUp.findFirst({
-        where: { churchId, archivedAt: null, contactEmail: emailFilter },
-        select: { id: true },
-      }),
-      this.prisma.outreachContact.findFirst({
-        where: { churchId, email: emailFilter },
-        select: { id: true },
-      }),
-    ]);
-
+    const email = emailRaw ? sanitizeEmail(emailRaw) : '';
+    const phone = phoneRaw ? normalizeChurchContactPhone(phoneRaw) : undefined;
+    if (!email && !phone) {
+      return { available: true as const, exists: false as const, message: null };
+    }
+    this.contactProbes.recordProbe({
+      churchId: qr.churchId,
+      ip: meta?.ipAddress,
+      route: meta?.route ?? `GET /outreach/register/${code}/check-contact`,
+    });
+    const conflicts = await this.contactIdentity.findConflicts(qr.churchId, {
+      emails: email ? [email] : [],
+      phones: phone ? [phone] : [],
+    });
+    const exists = conflicts.length > 0;
     return {
-      exists: Boolean(user || member || followUp || outreach),
-      message:
-        'This email Id exists with us. Can you use another or are you this same owner.',
+      available: !exists,
+      exists,
+      message: exists ? CONTACT_IDENTITY_EXISTS_MESSAGE : null,
+    };
+  }
+
+  /** @deprecated Prefer checkRegisterContact — kept for older clients. */
+  async checkRegisterEmail(code: string, emailRaw: string) {
+    const result = await this.checkRegisterContact(code, emailRaw, undefined);
+    return {
+      exists: result.exists,
+      message: result.message ?? CONTACT_IDENTITY_EXISTS_MESSAGE,
     };
   }
 
@@ -731,22 +741,15 @@ export class OutreachService {
       email?: string;
       notes?: string;
       referredBy?: string;
-      confirmSameOwner?: boolean;
       gdprConsent?: boolean;
     },
   ) {
     const qr = await this.resolveQrCode(code);
     const email = sanitizeEmail(data.email ?? '');
-    if (email) {
-      const check = await this.checkRegisterEmail(code, email);
-      if (check.exists && data.confirmSameOwner !== true) {
-        throw new ConflictException({
-          code: 'EMAIL_EXISTS',
-          message: check.message,
-          exists: true,
-        });
-      }
-    }
+    await this.contactIdentity.assertUnique(qr.churchId, {
+      emails: email ? [email] : [],
+      phones: data.phone ? [data.phone] : [],
+    });
 
     const evangelistId =
       qr.isChurchWide || !qr.memberId ? undefined : qr.memberId;

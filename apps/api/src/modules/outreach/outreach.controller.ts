@@ -8,7 +8,10 @@ import {
   Patch,
   Post,
   Query,
+  Req,
 } from '@nestjs/common';
+import type { Request } from 'express';
+import { clientIpFromRequest } from '../auth/auth-client-ip.util';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import { OutreachConvertStage } from '@prisma/client';
@@ -351,10 +354,27 @@ export class OutreachController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Get('register/:code/check-email')
   @ApiOperation({ summary: 'Check if email already exists for this church (public)' })
   checkRegisterEmail(@Param('code') code: string, @Query('email') email?: string) {
     return this.outreachService.checkRegisterEmail(code, email ?? '');
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Get('register/:code/check-contact')
+  @ApiOperation({ summary: 'Public check: member/user email or phone already on file' })
+  checkRegisterContact(
+    @Param('code') code: string,
+    @Query('email') email?: string,
+    @Query('phone') phone?: string,
+    @Req() req?: Request,
+  ) {
+    return this.outreachService.checkRegisterContact(code, email, phone, {
+      ipAddress: req ? clientIpFromRequest(req) : null,
+      route: `GET /outreach/register/${code}/check-contact`,
+    });
   }
 
   @Public()

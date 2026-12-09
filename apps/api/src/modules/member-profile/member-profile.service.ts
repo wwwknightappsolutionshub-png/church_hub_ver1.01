@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { MemberRoleType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.module';
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
+import { assertChurchContactUnique } from '../../common/identity/church-contact-identity.util';
 
 @Injectable()
 export class MemberProfileService {
@@ -72,6 +73,11 @@ export class MemberProfileService {
         if (!isStaff) {
           throw new NotFoundException('No member profile linked to this account');
         }
+        await assertChurchContactUnique(this.prisma, churchId, {
+          emails: [user.email],
+          phones: [user.phone],
+          excludeUserId: userId,
+        });
         const created = await this.prisma.member.create({
           data: {
             churchId,

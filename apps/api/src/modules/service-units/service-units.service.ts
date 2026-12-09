@@ -17,6 +17,8 @@ import { ModuleAccessService, UserMemberContext } from '../access/module-access.
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
 import { SmsAdapter } from '../notifications/adapters/sms.adapter';
 import { trySendWhatsApp } from '../notifications/try-send-whatsapp';
+import { CONTACT_IDENTITY_EXISTS_MESSAGE } from '@church-hub/shared-types';
+import { assertChurchContactUnique } from '../../common/identity/church-contact-identity.util';
 import { MembershipService } from '../membership/membership.service';
 import { MembershipRegistryService } from '../membership/membership-registry.service';
 import { CommunicationsQueueService } from '../communications/communications-queue.service';
@@ -415,6 +417,10 @@ export class ServiceUnitsService {
 
     let memberId = request.memberId;
     if (!memberId) {
+      await assertChurchContactUnique(this.prisma, churchId, {
+        emails: [request.email],
+        phones: [request.phone],
+      });
       const member = await this.prisma.member.create({
         data: {
           churchId,
@@ -763,6 +769,11 @@ export class ServiceUnitsService {
       }
     }
 
+    await assertChurchContactUnique(this.prisma, churchId, {
+      emails: [user.email],
+      phones: [user.phone],
+      excludeUserId: user.id,
+    });
     const created = await this.prisma.member.create({
       data: {
         churchId,
@@ -2516,9 +2527,7 @@ export class ServiceUnitsService {
       });
       if (existingUser) {
         if (existingUser.member && existingUser.member.id !== member.id) {
-          throw new ConflictException(
-            'That email already belongs to another login account in this church',
-          );
+          throw new ConflictException(CONTACT_IDENTITY_EXISTS_MESSAGE);
         }
         userId = existingUser.id;
         if (!existingUser.member) {
@@ -2534,6 +2543,11 @@ export class ServiceUnitsService {
           where: { name: 'MEMBER' },
           update: {},
           create: { name: 'MEMBER', description: 'Church member' },
+        });
+        await assertChurchContactUnique(this.prisma, churchId, {
+          emails: [email],
+          phones: [member.phone],
+          excludeMemberId: member.id,
         });
         const passwordHash = await bcrypt.hash(randomBytes(24).toString('base64url'), 12);
         const user = await this.prisma.user.create({

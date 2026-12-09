@@ -25,8 +25,14 @@ import { cn } from '@/lib/utils';
 import {
   emailFormatError,
   filterPhoneTyping,
+  parseOptionalFlexiblePhone,
   phoneFormatError,
+  sanitizeEmail,
 } from '@/lib/contact-validation';
+import {
+  CONTACT_IDENTITY_EXISTS_MESSAGE,
+  checkLandingPublicContact,
+} from '@/lib/contact-identity';
 
 type ServiceUnitOption = { id: string; name: string; description?: string | null };
 
@@ -86,6 +92,8 @@ export function LandingMembershipSection({
   const [submitted, setSubmitted] = useState(false);
   const [portalCreated, setPortalCreated] = useState(false);
   const [registrantEmail, setRegistrantEmail] = useState('');
+  const [contactExists, setContactExists] = useState(false);
+  const [contactChecking, setContactChecking] = useState(false);
 
   const effectiveConfig = useMemo(
     () => mergeLandingMembershipFormConfig(config),
@@ -118,6 +126,39 @@ export function LandingMembershipSection({
       .finally(() => setLoadingConfig(false));
   }, [open, churchSlug]);
 
+  useEffect(() => {
+    if (!open) {
+      setContactExists(false);
+      setContactChecking(false);
+      return;
+    }
+    const t = window.setTimeout(() => {
+      void (async () => {
+        const email = sanitizeEmail(form.email);
+        const phone = parseOptionalFlexiblePhone(form.phone);
+        const emailErr = email ? emailFormatError(email) : null;
+        const phoneErr = form.phone.trim() ? phoneFormatError(form.phone) : null;
+        if ((!email || emailErr) && (!phone || phoneErr)) {
+          setContactExists(false);
+          return;
+        }
+        setContactChecking(true);
+        try {
+          const result = await checkLandingPublicContact(churchSlug, {
+            email: email && !emailErr ? email : undefined,
+            phone: phone && !phoneErr ? phone : undefined,
+          });
+          setContactExists(!result.available);
+        } catch {
+          setContactExists(false);
+        } finally {
+          setContactChecking(false);
+        }
+      })();
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [open, churchSlug, form.email, form.phone]);
+
   const update = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
 
   const toggleUnit = (id: string) => {
@@ -134,6 +175,8 @@ export function LandingMembershipSection({
     setPortalCreated(false);
     setRegistrantEmail('');
     setForm(emptyForm);
+    setContactExists(false);
+    setContactChecking(false);
   };
 
   const handleClose = () => {
@@ -181,6 +224,14 @@ export function LandingMembershipSection({
       toast.error('Please accept the Terms of Service and Privacy Policy');
       return;
     }
+    if (contactExists) {
+      toast.error(CONTACT_IDENTITY_EXISTS_MESSAGE);
+      return;
+    }
+    if (contactChecking) {
+      toast.error('Still checking contact details — please wait');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -213,14 +264,22 @@ export function LandingMembershipSection({
       toast.success('Registration successful!');
     } catch (err) {
       if (axios.isAxiosError(err)) {
-        const msg = err.response?.data?.message;
+        const data = err.response?.data as
+          | { message?: string | string[]; error?: string }
+          | undefined;
+        if (err.response?.status === 409 && data?.error === 'ContactIdentityExists') {
+          setContactExists(true);
+          toast.error(CONTACT_IDENTITY_EXISTS_MESSAGE);
+          return;
+        }
+        const msg = data?.message;
         const text =
           typeof msg === 'string'
             ? msg
             : Array.isArray(msg)
               ? msg.join(', ')
               : err.response?.status === 409
-                ? 'An account with this email already exists. Please sign in instead.'
+                ? CONTACT_IDENTITY_EXISTS_MESSAGE
                 : 'Registration failed';
         toast.error(text);
       } else {
@@ -372,6 +431,14 @@ export function LandingMembershipSection({
                 />
               </div>
             </div>
+            {contactChecking ? (
+              <p className="text-xs text-muted-foreground">Checking contact details…</p>
+            ) : null}
+            {contactExists ? (
+              <p className="text-xs font-medium text-destructive" role="alert">
+                {CONTACT_IDENTITY_EXISTS_MESSAGE}
+              </p>
+            ) : null}
             <div>
               <Label htmlFor="mem-address">Address</Label>
               <Input
@@ -561,7 +628,11 @@ export function LandingMembershipSection({
               >
                 Cancel
               </Button>
-              <Button type="submit" className="h-11 touch-manipulation" disabled={saving}>
+              <Button
+                type="submit"
+                className="h-11 touch-manipulation"
+                disabled={saving || contactChecking || contactExists}
+              >
                 {saving ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />

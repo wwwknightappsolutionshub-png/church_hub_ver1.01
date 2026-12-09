@@ -25,7 +25,15 @@ import {
 import { VoiceNotesField } from '@/components/outreach/VoiceNotesField';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { filterPhoneTyping } from '@/lib/contact-validation';
+import {
+  emailFormatError,
+  filterPhoneTyping,
+  parseOptionalFlexiblePhone,
+} from '@/lib/contact-validation';
+import {
+  CONTACT_IDENTITY_EXISTS_MESSAGE,
+  checkContactIdentity,
+} from '@/lib/contact-identity';
 import { cn } from '@/lib/utils';
 
 const formSchema = OutreachCaptureSchema;
@@ -116,6 +124,36 @@ function OutreachCaptureFormInner({
   const voiceNotes = watch('voiceNotes') ?? '';
   const postcode = watch('postcode') ?? '';
   const phoneValue = watch('phone') ?? '';
+  const emailValue = watch('email') ?? '';
+  const [contactExists, setContactExists] = useState(false);
+  const [contactChecking, setContactChecking] = useState(false);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void (async () => {
+        const phoneNorm = parseOptionalFlexiblePhone(phoneValue);
+        const emailErr = emailValue.trim() ? emailFormatError(emailValue) : null;
+        if (!phoneNorm && (!emailValue.trim() || emailErr)) {
+          setContactExists(false);
+          return;
+        }
+        setContactChecking(true);
+        try {
+          const result = await checkContactIdentity({
+            email: emailValue.trim() && !emailErr ? emailValue : undefined,
+            phone: phoneNorm,
+          });
+          setContactExists(!result.available);
+        } catch {
+          setContactExists(false);
+        } finally {
+          setContactChecking(false);
+        }
+      })();
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [emailValue, phoneValue]);
+
   const showIntlAddress =
     phoneValue.trim().replace(/[^\d+]/g, '').length >= 8 && !looksLikeUkPhone(phoneValue);
 
@@ -255,6 +293,10 @@ function OutreachCaptureFormInner({
         toast.error('Active Establishment journey already exists');
         return;
       }
+      if (ax.response?.status === 409) {
+        toast.error(CONTACT_IDENTITY_EXISTS_MESSAGE);
+        return;
+      }
       await queueOutreachCapture(payload as Record<string, unknown>);
       toast.info('Queued offline — will sync automatically');
       await prepareNextCapture();
@@ -262,6 +304,10 @@ function OutreachCaptureFormInner({
   };
 
   const onSubmit = async (data: FormData) => {
+    if (contactExists) {
+      toast.error(CONTACT_IDENTITY_EXISTS_MESSAGE);
+      return;
+    }
     const payload: FormData = {
       ...data,
       clientId: crypto.randomUUID(),
@@ -385,6 +431,14 @@ function OutreachCaptureFormInner({
             </p>
           )}
         </div>
+        {contactChecking ? (
+          <p className="sm:col-span-2 text-xs text-muted-foreground">Checking contact details…</p>
+        ) : null}
+        {contactExists ? (
+          <p className="sm:col-span-2 text-xs font-medium text-destructive" role="alert">
+            {CONTACT_IDENTITY_EXISTS_MESSAGE}
+          </p>
+        ) : null}
         <div className="space-y-1">
           <Input
             placeholder="Email (optional)"

@@ -18,6 +18,7 @@ import {
   mapPastoralNoteRow,
 } from '../../common/crypto/pastoral-notes.crypto';
 import { SecurityAuditService } from '../../common/security/security-audit.service';
+import { ChurchContactIdentityService } from '../../common/identity/church-contact-identity.service';
 import { runWithTenantContextAsync } from '../../prisma/tenant-context';
 import { NotificationsQueueService } from '../notifications/notifications-queue.service';
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
@@ -73,6 +74,7 @@ export class FollowUpService {
     private readonly pipelineResolve: PipelineResolveService,
     private readonly securityAudit: SecurityAuditService,
     private readonly discipleship: DiscipleshipService,
+    private readonly contactIdentity: ChurchContactIdentityService,
   ) {}
 
   private async pipelineFlags(churchId: string): Promise<StageFlagRow[]> {
@@ -412,6 +414,13 @@ export class FollowUpService {
     const assignedNow = assignedToId ? new Date() : null;
     const explicitDue = data.dueAt ? new Date(data.dueAt) : undefined;
 
+    if (!contact.data.memberId) {
+      await this.contactIdentity.assertUnique(churchId, {
+        emails: [contact.data.contactEmail],
+        phones: [contact.data.contactPhone],
+      });
+    }
+
     const followUp = await this.prisma.followUp.create({
       data: {
         churchId,
@@ -533,6 +542,17 @@ export class FollowUpService {
       dueAt = parsedDue;
     }
 
+    if (!existing.memberId && (data.contactEmail !== undefined || data.contactPhone !== undefined)) {
+      await this.contactIdentity.assertUnique(churchId, {
+        emails: [
+          data.contactEmail !== undefined ? data.contactEmail : existing.contactEmail,
+        ],
+        phones: [
+          data.contactPhone !== undefined ? data.contactPhone : existing.contactPhone,
+        ],
+      });
+    }
+
     const progressNow = new Date();
     const assignmentClock =
       data.assignedToId === undefined
@@ -622,6 +642,11 @@ export class FollowUpService {
     const parts = followUp.contactName.trim().split(/\s+/);
     const firstName = parts[0] ?? 'Unknown';
     const lastName = parts.slice(1).join(' ') || 'Guest';
+
+    await this.contactIdentity.assertUnique(churchId, {
+      emails: [followUp.contactEmail],
+      phones: [followUp.contactPhone],
+    });
 
     const member = await this.prisma.member.create({
       data: {

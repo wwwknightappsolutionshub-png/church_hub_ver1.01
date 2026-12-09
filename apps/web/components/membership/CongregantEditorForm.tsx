@@ -9,6 +9,11 @@ import type {
   MembershipRegistryCatalogDto,
 } from '@church-hub/shared-types';
 import { api } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/api-errors';
+import {
+  CONTACT_IDENTITY_EXISTS_MESSAGE,
+  checkContactIdentity,
+} from '@/lib/contact-identity';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -196,6 +201,43 @@ export function CongregantEditorForm({
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(!!memberId);
+  const [contactExists, setContactExists] = useState(false);
+  const [contactChecking, setContactChecking] = useState(false);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void (async () => {
+        const emailErr = form.email?.trim() ? emailFormatError(form.email) : null;
+        const phoneNorm = parseOptionalUkPhone(form.cellPhone ?? form.phone ?? '');
+        if (!form.email?.trim() && !phoneNorm) {
+          setContactExists(false);
+          return;
+        }
+        if (form.email?.trim() && emailErr) {
+          setContactExists(false);
+          return;
+        }
+        setContactChecking(true);
+        try {
+          const workErr = form.workEmail?.trim() ? emailFormatError(form.workEmail) : null;
+          const result = await checkContactIdentity({
+            emails: [
+              form.email?.trim() && !emailErr ? form.email : '',
+              form.workEmail?.trim() && !workErr ? form.workEmail : '',
+            ].filter(Boolean),
+            phone: phoneNorm,
+            excludeMemberId: memberId,
+          });
+          setContactExists(!result.available);
+        } catch {
+          setContactExists(false);
+        } finally {
+          setContactChecking(false);
+        }
+      })();
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [form.email, form.workEmail, form.phone, form.cellPhone, memberId]);
 
   useEffect(() => {
     api
@@ -413,6 +455,10 @@ export function CongregantEditorForm({
         toast.error('Post code is required');
         return false;
       }
+      if (contactExists) {
+        toast.error(CONTACT_IDENTITY_EXISTS_MESSAGE);
+        return false;
+      }
       return true;
     }
     return true;
@@ -460,8 +506,8 @@ export function CongregantEditorForm({
           onClose();
         }
       }
-    } catch {
-      toast.error('Could not save congregant');
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, 'Could not save congregant'));
     } finally {
       setSaving(false);
     }
@@ -675,6 +721,14 @@ export function CongregantEditorForm({
                     onChange={(e) => setField('email', e.target.value)}
                   />
                 </label>
+                {contactChecking ? (
+                  <p className="sm:col-span-2 text-xs text-muted-foreground">Checking contact details…</p>
+                ) : null}
+                {contactExists ? (
+                  <p className="sm:col-span-2 text-xs font-medium text-destructive" role="alert">
+                    {CONTACT_IDENTITY_EXISTS_MESSAGE}
+                  </p>
+                ) : null}
                 <label>
                   <FieldLabel>Work Email</FieldLabel>
                   <Input
