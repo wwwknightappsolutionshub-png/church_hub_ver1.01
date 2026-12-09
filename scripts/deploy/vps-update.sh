@@ -5,6 +5,10 @@
 #   cd /www/wwwroot/church-hub.wazconnect.com
 #   ./scripts/deploy/vps-update.sh
 #
+# Long Next build (typecheck): run under tmux/screen or:
+#   SKIP_GIT=1 GIT_BRANCH=feat/your-branch nohup ./scripts/deploy/vps-update.sh > logs/deploy.log 2>&1 &
+#   tail -f logs/deploy.log
+#
 # Web lifecycle (automatic):
 #   - Stops church-hub-web before Next build (safe — avoids stale standalone)
 #   - After build, always delete+start church-hub-web (reload skips stopped apps)

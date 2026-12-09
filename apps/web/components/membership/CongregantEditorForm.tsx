@@ -226,7 +226,7 @@ export function CongregantEditorForm({
               form.workEmail?.trim() && !workErr ? form.workEmail : '',
             ].filter(Boolean),
             phone: phoneNorm,
-            excludeMemberId: memberId,
+            excludeMemberId: memberId ?? undefined,
           });
           setContactExists(!result.available);
         } catch {
