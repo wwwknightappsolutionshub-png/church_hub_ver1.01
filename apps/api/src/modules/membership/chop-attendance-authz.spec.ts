@@ -39,7 +39,7 @@ describe('canViewChopAttendanceAnalytics', () => {
     );
   });
 
-  it('allows assigned service unit leaders', async () => {
+  it('denies service unit leaders without admin or pastor role', async () => {
     prisma.user.findFirst.mockResolvedValue({
       id: userId,
       roles: [{ role: { name: 'MEMBER' } }],
@@ -47,7 +47,7 @@ describe('canViewChopAttendanceAnalytics', () => {
     prisma.member.findFirst.mockResolvedValue({ id: memberId });
     prisma.serviceUnitLeader.count.mockResolvedValue(1);
     await expect(canViewChopAttendanceAnalytics(prisma as never, userId, churchId)).resolves.toBe(
-      true,
+      false,
     );
   });
 });

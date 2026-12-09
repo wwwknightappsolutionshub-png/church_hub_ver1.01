@@ -102,7 +102,7 @@ export function AnalyticsAttendanceInterpretation({
 }: {
   serviceType?: 'all' | 'sunday' | 'chop';
 }) {
-  const { userRoles } = useModuleAccess();
+  const { userRoles, canViewChopAttendanceAnalytics } = useModuleAccess();
   const useAdminPerformance =
     isPastorRole(userRoles) || isChurchAdminRole(userRoles) || userRoles.includes('LEADER');
 
@@ -113,9 +113,11 @@ export function AnalyticsAttendanceInterpretation({
   );
 
   const showSunday = serviceType === 'all' || serviceType === 'sunday';
-  const showChop = serviceType === 'all' || serviceType === 'chop';
+  const showChop =
+    canViewChopAttendanceAnalytics && (serviceType === 'all' || serviceType === 'chop');
 
-  const fetchChopChartFallback = showChop && (!useAdminPerformance || adminPerfError);
+  const fetchChopChartFallback =
+    showChop && canViewChopAttendanceAnalytics && (!useAdminPerformance || adminPerfError);
   const { data: chopChart, isLoading: chopChartLoading } = useApiQuery<UnitSeries[]>(
     ['chop-attendance-chart'],
     '/membership/chop-attendance/chart?weeks=8',
@@ -178,7 +180,7 @@ export function AnalyticsAttendanceInterpretation({
             title="CHOP Attendance"
             description="Daily morning prayer headcounts — one official row per church per day."
             units={chopUnits}
-            empty="No CHOP attendance recorded yet. Members record morning prayer from the CHOP page."
+            empty="No official CHOP attendance yet. Members submit proposals; admin or pastor publishes from the CHOP inbox."
             accent="gold"
           />
         ) : null}

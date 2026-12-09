@@ -28,10 +28,16 @@ describe('ChurchChopAttendanceService security', () => {
   const securityAudit = { append: jest.fn() };
   const authzDenial = { recordDenial: jest.fn() };
 
+  const chopSubmitAccess = {
+    assertCanUseChopModule: jest.fn().mockResolvedValue(undefined),
+    isChurchStaff: jest.fn().mockImplementation(async (_u: string, id: string) => id === pastorId),
+  };
+
   const service = new ChurchChopAttendanceService(
     prisma as never,
     securityAudit as never,
     authzDenial as never,
+    chopSubmitAccess as never,
   );
 
   beforeEach(() => {
@@ -80,14 +86,30 @@ describe('ChurchChopAttendanceService security', () => {
     expect(authzDenial.recordDenial).toHaveBeenCalled();
   });
 
+  it('member cannot create official CHOP attendance', async () => {
+    await expect(
+      service.create(churchId, memberId, {
+        meetingDate: '2030-01-15',
+        maleCount: 1,
+        femaleCount: 1,
+        childrenCount: 0,
+        testifiersCount: 0,
+        firstTimersCount: 0,
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
   it('maps unique violation to conflict on create', async () => {
     const { Prisma } = await import('@prisma/client');
     prisma.churchChopAttendance.create.mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: '0' }),
     );
+    const recent = new Date();
+    recent.setUTCDate(recent.getUTCDate() - 1);
+    const meetingDate = recent.toISOString().slice(0, 10);
     await expect(
-      service.create(churchId, memberId, {
-        meetingDate: new Date().toISOString().slice(0, 10),
+      service.create(churchId, pastorId, {
+        meetingDate,
         maleCount: 1,
         femaleCount: 1,
         childrenCount: 0,
@@ -97,22 +119,18 @@ describe('ChurchChopAttendanceService security', () => {
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('hides existingId from members on defaults', async () => {
+  it('does not disclose official register state to members on defaults', async () => {
     prisma.churchChopAttendance.findFirst.mockResolvedValue({ id: recordId });
-    prisma.user.findFirst.mockImplementation(({ where }: { where: { id: string } }) => {
-      if (where.id === memberId) {
-        return Promise.resolve({ id: memberId, roles: [{ role: { name: 'MEMBER' } }] });
-      }
-      return Promise.resolve(null);
-    });
+    chopSubmitAccess.isChurchStaff.mockImplementation(async (_u: string, id: string) => id === pastorId);
     const result = await service.getSubmitDefaults(churchId, memberId, '2026-03-08');
-    expect(result.alreadyRecorded).toBe(true);
+    expect(result.alreadyRecorded).toBe(false);
     expect(result.existingId).toBeNull();
+    expect(prisma.churchChopAttendance.findFirst).not.toHaveBeenCalled();
   });
 
   it('rejects all-zero headcounts on create', async () => {
     await expect(
-      service.create(churchId, memberId, {
+      service.create(churchId, pastorId, {
         meetingDate: '2030-01-15',
         maleCount: 0,
         femaleCount: 0,
@@ -123,18 +141,6 @@ describe('ChurchChopAttendanceService security', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('rejects far-future dates for members', async () => {
-    await expect(
-      service.create(churchId, memberId, {
-        meetingDate: '2099-01-01',
-        maleCount: 10,
-        femaleCount: 5,
-        childrenCount: 0,
-        testifiersCount: 0,
-        firstTimersCount: 0,
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException);
-  });
 
   it('rejects far-future dates for staff backfill', async () => {
     await expect(

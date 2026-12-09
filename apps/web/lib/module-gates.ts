@@ -1,4 +1,11 @@
-export type ModuleGateType = 'followUp' | 'serviceUnitHub' | 'departmentTools' | 'profile' | 'sermonNote' | 'ministryCells';
+export type ModuleGateType =
+  | 'followUp'
+  | 'serviceUnitHub'
+  | 'departmentTools'
+  | 'profile'
+  | 'sermonNote'
+  | 'ministryCells'
+  | 'chopAttendance';
 
 export const MODULE_GATE_LABELS: Record<ModuleGateType, string> = {
   followUp: 'Establishment',
@@ -7,6 +14,7 @@ export const MODULE_GATE_LABELS: Record<ModuleGateType, string> = {
   profile: 'My Profile',
   sermonNote: 'Sermon Note',
   ministryCells: 'Ministry/Cells',
+  chopAttendance: 'Morning Prayer (CHOP)',
 };
 
 export interface ModuleGateAccess {
@@ -16,6 +24,7 @@ export interface ModuleGateAccess {
   canAccessMyProfile: boolean;
   canAccessSermonNote?: boolean;
   canAccessMinistryCells?: boolean;
+  canAccessChopAttendance?: boolean;
   accessLoading: boolean;
 }
 
@@ -34,6 +43,8 @@ export function canAccessGate(gate: ModuleGateType, access: ModuleGateAccess): b
       return access.canAccessSermonNote ?? false;
     case 'ministryCells':
       return access.canAccessMinistryCells ?? false;
+    case 'chopAttendance':
+      return access.canAccessChopAttendance ?? false;
   }
 }
 
@@ -58,5 +69,7 @@ export function gateRequirementHint(
       return 'Available to pastors only.';
     case 'ministryCells':
       return 'Available to church admin, pastor, or assigned cell branch leaders.';
+    case 'chopAttendance':
+      return 'Available to active members with Morning Prayer (CHOP) access, or church admin/pastor for review.';
   }
 }

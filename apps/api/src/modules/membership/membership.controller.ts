@@ -32,10 +32,16 @@ import { MemberPrivacyService } from '../member-privacy/member-privacy.service';
 import { AuthUser, ChurchId, CurrentUser } from '../auth/current-user.decorator';
 import { MemberAdmin, MemberCreate, Roles } from '../auth/decorators';
 import { ChurchChopAttendanceService } from './church-chop-attendance.service';
+import { ChurchChopPoolService } from './church-chop-pool.service';
 import {
   CreateChurchChopAttendanceDto,
   UpdateChurchChopAttendanceDto,
 } from './dto/church-chop-attendance.dto';
+import {
+  AcceptChurchChopPoolSubmissionDto,
+  CreateChurchChopPoolSubmissionDto,
+  DeclineChurchChopPoolSubmissionDto,
+} from './dto/church-chop-pool.dto';
 
 @ApiTags('membership')
 @ApiBearerAuth()
@@ -53,6 +59,7 @@ export class MembershipController {
     private readonly membershipFamilyMap: MembershipFamilyMapService,
     private readonly memberPrivacy: MemberPrivacyService,
     private readonly churchChopAttendance: ChurchChopAttendanceService,
+    private readonly churchChopPool: ChurchChopPoolService,
   ) {}
 
   @Get('catalog')
@@ -659,9 +666,99 @@ export class MembershipController {
     return this.churchChopAttendance.list(churchId, { from, to, limit: limitNum });
   }
 
+  @Get('chop-attendance/pool/summary')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: 'CHOP pool inbox summary (pending count — admin / pastor)' })
+  async chopPoolSummary(@ChurchId() churchId: string, @CurrentUser() user: AuthUser, @Req() req: Request) {
+    const pendingCount = await this.churchChopPool.pendingCount(churchId, user.userId, {
+      route: 'GET /membership/chop-attendance/pool/summary',
+      ip: clientIpFromRequest(req),
+    });
+    return { pendingCount };
+  }
+
+  @Get('chop-attendance/pool')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
+  @ApiOperation({ summary: 'CHOP proposal pool (admin / pastor inbox)' })
+  listChopPool(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Query('status') status?: string,
+    @Query('limit') limit?: string,
+    @Req() req?: Request,
+  ) {
+    const limitNum = limit ? Math.min(200, Math.max(1, parseInt(limit, 10) || 50)) : 50;
+    const allowed = ['PENDING', 'ACCEPTED', 'DECLINED'] as const;
+    const statusFilter =
+      status && allowed.includes(status as (typeof allowed)[number])
+        ? (status as (typeof allowed)[number])
+        : undefined;
+    return this.churchChopPool.list(
+      churchId,
+      user.userId,
+      { status: statusFilter, limit: limitNum },
+      {
+        route: 'GET /membership/chop-attendance/pool',
+        ip: req ? clientIpFromRequest(req) : null,
+      },
+    );
+  }
+
+  @Post('chop-attendance/pool')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Submit CHOP attendance proposal to verification pool' })
+  submitChopPool(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() body: CreateChurchChopPoolSubmissionDto,
+    @Req() req: Request,
+  ) {
+    return this.churchChopPool.submit(churchId, user.userId, body, {
+      route: 'POST /membership/chop-attendance/pool',
+      ip: clientIpFromRequest(req),
+    });
+  }
+
+  @Post('chop-attendance/pool/:id/accept')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Accept CHOP pool proposal → official register (last accept wins per date)' })
+  acceptChopPool(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: AcceptChurchChopPoolSubmissionDto,
+    @Req() req: Request,
+  ) {
+    return this.churchChopPool.accept(churchId, user.userId, id, body, {
+      route: 'POST /membership/chop-attendance/pool/:id/accept',
+      ip: clientIpFromRequest(req),
+    });
+  }
+
+  @Post('chop-attendance/pool/:id/decline')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Decline CHOP pool proposal' })
+  declineChopPool(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: DeclineChurchChopPoolSubmissionDto,
+    @Req() req: Request,
+  ) {
+    return this.churchChopPool.decline(churchId, user.userId, id, body, {
+      route: 'POST /membership/chop-attendance/pool/:id/decline',
+      ip: clientIpFromRequest(req),
+    });
+  }
+
   @Post('chop-attendance')
+  @Roles('ADMIN', 'PASTOR')
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Record daily CHOP attendance (first submit wins per date)' })
+  @ApiOperation({ summary: 'Record official CHOP attendance directly (admin / pastor backfill)' })
   createChopAttendance(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,

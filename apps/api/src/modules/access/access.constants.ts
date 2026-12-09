@@ -32,7 +32,7 @@ export const ESTABLISHMENT_MANAGER_UNIT_NAMES = [
 /** Units that grant read-only Establishment (non-WSF). */
 export const ESTABLISHMENT_VIEW_ONLY_UNIT_NAMES = [PRAYER_UNIT_NAME] as const;
 
-export const CHURCH_STAFF_USER_ROLES = ['ADMIN', 'PASTOR'] as const;
+export const CHURCH_STAFF_USER_ROLES = ['ADMIN', 'PASTOR', 'ASSISTANT_PASTOR'] as const;
 
 /** Member profile roles that open Establishment; ADMIN/PASTOR act as managers, EVANGELIST as worker. */
 export const FOLLOW_UP_MEMBER_ROLES = ['ADMIN', 'PASTOR', 'EVANGELIST'] as const;

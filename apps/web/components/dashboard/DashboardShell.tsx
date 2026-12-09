@@ -20,6 +20,7 @@ import {
   buildVisibleMemberCommunityNav,
   buildVisibleMemberWorkNav,
   filterStaffNav,
+  withChopPoolNavBadges,
   type DashboardNavItem,
 } from '@/lib/member-nav';
 import { isChurchAdminRole, isPastorRole, memberHomePath } from '@/lib/session-role';
@@ -122,6 +123,11 @@ function NavLink({
         aria-hidden
       />
       {!collapsed ? <span className="flex-1 truncate">{label}</span> : null}
+      {!collapsed && (item.navBadge ?? 0) > 0 ? (
+        <span className="ml-auto rounded-full bg-amber-500/90 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white">
+          {item.navBadge}
+        </span>
+      ) : null}
     </Link>
   );
 }
@@ -237,6 +243,8 @@ function DesktopSidebar({
     member,
     enabledModules,
     isLoading: accessLoading,
+    canAccessChopAttendance,
+    canReviewChopPool,
   } = useModuleAccess();
 
   const moduleGrants = useApiQuery<{ allow: string[]; deny: string[] }>(
@@ -244,6 +252,19 @@ function DesktopSidebar({
     '/access/module-grants/mine',
     { enabled: Boolean(user) && !isPlatformOperator, retry: false, staleTime: 30_000 },
   );
+
+  const chopPoolSummary = useApiQuery<{ pendingCount: number }>(
+    ['chop-pool-summary'],
+    '/membership/chop-attendance/pool/summary',
+    {
+      enabled: Boolean(user) && !isPlatformOperator && canReviewChopPool,
+      staleTime: 60_000,
+      refetchInterval: 60_000,
+      retry: false,
+    },
+  );
+  const chopPendingNav = chopPoolSummary.data?.pendingCount ?? 0;
+  const chopNavEligible = canAccessChopAttendance || canReviewChopPool;
 
   const isEstablishmentLeader = isEstablishmentVolunteerManager(
     establishmentAccess,
@@ -276,6 +297,7 @@ function DesktopSidebar({
     canAccessMyProfile,
     canAccessSermonNote,
     canAccessMinistryCells,
+    canAccessChopAttendance: chopNavEligible,
     accessLoading,
   };
   const memberWorkNav = useMemo(
@@ -288,13 +310,21 @@ function DesktopSidebar({
       canAccessMyProfile,
       canAccessSermonNote,
       canAccessMinistryCells,
+      chopNavEligible,
       accessLoading,
       enabledModules,
       moduleGrants.data,
     ],
   );
   const memberCommunityNav = useMemo(
-    () => buildVisibleMemberCommunityNav(memberGateAccess, enabledModules),
+    () =>
+      withChopPoolNavBadges(
+        applyModuleGrantNav(
+          buildVisibleMemberCommunityNav(memberGateAccess, enabledModules),
+          moduleGrants.data,
+        ),
+        chopPendingNav,
+      ),
     [
       canAccessFollowUp,
       canAccessServiceUnitHub,
@@ -302,8 +332,11 @@ function DesktopSidebar({
       canAccessMyProfile,
       canAccessSermonNote,
       canAccessMinistryCells,
+      chopNavEligible,
       accessLoading,
       enabledModules,
+      moduleGrants.data,
+      chopPendingNav,
     ],
   );
   const isChurchLeadership =
@@ -332,7 +365,8 @@ function DesktopSidebar({
   }, [pathname]);
 
   const staffNav = useMemo(() => {
-    const finish = (items: DashboardNavItem[]) => applyModuleGrantNav(items, moduleGrants.data);
+    const finish = (items: DashboardNavItem[]) =>
+      withChopPoolNavBadges(applyModuleGrantNav(items, moduleGrants.data), chopPendingNav);
     if (
       oversight.mode === 'workforce' ||
       oversight.mode === 'wsf' ||
@@ -377,6 +411,7 @@ function DesktopSidebar({
     isChurchAdmin,
     enabledModules,
     moduleGrants.data,
+    chopPendingNav,
   ]);
   const discipleshipDenied = (moduleGrants.data?.deny ?? []).some(
     (key) => key === '/dashboard/discipleship' || key.startsWith('/dashboard/discipleship/'),
@@ -420,6 +455,8 @@ function DesktopSidebar({
       ),
       moduleGrants.data,
     );
+    const wrap = (items: DashboardNavItem[]) =>
+      withChopPoolNavBadges(items, chopPendingNav);
     if (
       !isUnitAdminOnly &&
       oversight.mode !== 'workforce' &&
@@ -427,9 +464,9 @@ function DesktopSidebar({
       oversight.mode !== 'cell-minister' &&
       oversight.mode !== 'unit-leader'
     ) {
-      return base;
+      return wrap(base);
     }
-    return base.filter((item) => item.href !== '/dashboard/service-units');
+    return wrap(base.filter((item) => item.href !== '/dashboard/service-units'));
   }, [
     oversight,
     canManageStaff,
@@ -441,6 +478,7 @@ function DesktopSidebar({
     canAccessDepartmentTools,
     enabledModules,
     moduleGrants.data,
+    chopPendingNav,
   ]);
   const homeHref = isPlatformOperator
     ? '/dashboard/platform'
@@ -796,6 +834,8 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
     member,
     enabledModules,
     isLoading: accessLoading,
+    canAccessChopAttendance,
+    canReviewChopPool,
   } = useModuleAccess();
 
   const moduleGrants = useApiQuery<{ allow: string[]; deny: string[] }>(
@@ -803,6 +843,19 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
     '/access/module-grants/mine',
     { enabled: Boolean(user) && !isPlatformOperator, retry: false, staleTime: 30_000 },
   );
+
+  const chopPoolSummary = useApiQuery<{ pendingCount: number }>(
+    ['chop-pool-summary'],
+    '/membership/chop-attendance/pool/summary',
+    {
+      enabled: Boolean(user) && !isPlatformOperator && canReviewChopPool,
+      staleTime: 60_000,
+      refetchInterval: 60_000,
+      retry: false,
+    },
+  );
+  const chopPendingNav = chopPoolSummary.data?.pendingCount ?? 0;
+  const chopNavEligible = canAccessChopAttendance || canReviewChopPool;
 
   const isEstablishmentLeader = isEstablishmentVolunteerManager(
     establishmentAccess,
@@ -822,20 +875,24 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
 
   const memberNav = useMemo(
     () =>
-      applyModuleGrantNav(
-        buildVisibleMemberNav(
-          {
-            canAccessFollowUp,
-            canAccessServiceUnitHub,
-            canAccessDepartmentTools,
-            canAccessMyProfile,
-            canAccessSermonNote,
-            canAccessMinistryCells,
-            accessLoading,
-          },
-          enabledModules,
+      withChopPoolNavBadges(
+        applyModuleGrantNav(
+          buildVisibleMemberNav(
+            {
+              canAccessFollowUp,
+              canAccessServiceUnitHub,
+              canAccessDepartmentTools,
+              canAccessMyProfile,
+              canAccessSermonNote,
+              canAccessMinistryCells,
+              canAccessChopAttendance: chopNavEligible,
+              accessLoading,
+            },
+            enabledModules,
+          ),
+          moduleGrants.data,
         ),
-        moduleGrants.data,
+        chopPendingNav,
       ),
     [
       canAccessFollowUp,
@@ -844,9 +901,11 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
       canAccessMyProfile,
       canAccessSermonNote,
       canAccessMinistryCells,
+      chopNavEligible,
       accessLoading,
       enabledModules,
       moduleGrants.data,
+      chopPendingNav,
     ],
   );
   const isChurchLeadership =
@@ -866,7 +925,8 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
     oversight.mode === 'unit-leader' ||
     (oversight.mode === 'passthrough' && (isUnitAdminOnly || isEstablishmentLeader));
   const staffNav = useMemo(() => {
-    const finish = (items: DashboardNavItem[]) => applyModuleGrantNav(items, moduleGrants.data);
+    const finish = (items: DashboardNavItem[]) =>
+      withChopPoolNavBadges(applyModuleGrantNav(items, moduleGrants.data), chopPendingNav);
     if (
       oversight.mode === 'workforce' ||
       oversight.mode === 'wsf' ||
@@ -911,6 +971,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
     isChurchAdmin,
     enabledModules,
     moduleGrants.data,
+    chopPendingNav,
   ]);
   const discipleshipDenied = (moduleGrants.data?.deny ?? []).some(
     (key) => key === '/dashboard/discipleship' || key.startsWith('/dashboard/discipleship/'),
@@ -954,6 +1015,8 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
       ),
       moduleGrants.data,
     );
+    const wrap = (items: DashboardNavItem[]) =>
+      withChopPoolNavBadges(items, chopPendingNav);
     if (
       !isUnitAdminOnly &&
       oversight.mode !== 'workforce' &&
@@ -961,9 +1024,9 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
       oversight.mode !== 'cell-minister' &&
       oversight.mode !== 'unit-leader'
     ) {
-      return base;
+      return wrap(base);
     }
-    return base.filter((item) => item.href !== '/dashboard/service-units');
+    return wrap(base.filter((item) => item.href !== '/dashboard/service-units'));
   }, [
     oversight,
     canManageStaff,
@@ -975,6 +1038,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
     canAccessDepartmentTools,
     enabledModules,
     moduleGrants.data,
+    chopPendingNav,
   ]);
 
   const displayName = userDisplayName(user, member);

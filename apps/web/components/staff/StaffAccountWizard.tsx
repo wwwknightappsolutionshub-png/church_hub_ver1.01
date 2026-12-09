@@ -17,6 +17,7 @@ export type AccessTypeId =
   | 'admin'
   | 'unit_leader'
   | 'pastor'
+  | 'assistant_pastor'
   | 'provincial_wsf'
   | 'church_member'
   | 'bus_coordinator'
@@ -49,6 +50,10 @@ export const ROLE_DISPLAY: Record<
   PASTOR: {
     label: 'Church Pastor',
     description: 'Pastoral oversight with broad church-wide access.',
+  },
+  ASSISTANT_PASTOR: {
+    label: 'Assistant Pastor',
+    description: 'Pastoral access for an assisting minister below the lead pastor.',
   },
   LEADER: {
     label: 'Unit Leader',
@@ -122,6 +127,15 @@ export const ACCESS_TYPES: Array<{
     icon: Church,
   },
   {
+    id: 'assistant_pastor',
+    label: 'Assistant Pastor',
+    role: 'ASSISTANT_PASTOR',
+    needsUnit: false,
+    description:
+      'Church-wide pastoral tools for an assisting minister. Does not replace the lead pastor account.',
+    icon: Church,
+  },
+  {
     id: 'provincial_wsf',
     label: 'Provincial WSF Leader',
     role: 'PROVINCIAL_LEADER',
@@ -159,9 +173,14 @@ export const ACCESS_TYPES: Array<{
   },
 ];
 
+export const PASTORAL_OFFICER_ACCESS_TYPES = ACCESS_TYPES.filter((a) =>
+  ['pastor', 'assistant_pastor'].includes(a.id),
+);
+
 export function accessTypeFromRoles(roles: string[]): AccessTypeId {
   if (roles.includes('ADMIN')) return 'admin';
   if (roles.includes('PASTOR')) return 'pastor';
+  if (roles.includes('ASSISTANT_PASTOR')) return 'assistant_pastor';
   if (roles.includes('PROVINCIAL_LEADER')) return 'provincial_wsf';
   if (roles.includes('DRIVER')) return 'bus_coordinator';
   if (roles.includes('LEADER')) return 'unit_leader';
@@ -184,6 +203,8 @@ interface Props {
   initial?: StaffWizardInitial | null;
   serviceUnits: ServiceUnitOption[];
   saving?: boolean;
+  /** Church Officers page: only Pastor / Assistant Pastor on create. */
+  pastoralOfficersOnly?: boolean;
   onClose: () => void;
   onSubmit: (payload: Record<string, unknown>) => Promise<void>;
 }
@@ -193,6 +214,7 @@ export function StaffAccountWizard({
   initial,
   serviceUnits,
   saving,
+  pastoralOfficersOnly = false,
   onClose,
   onSubmit,
 }: Props) {
@@ -203,7 +225,9 @@ export function StaffAccountWizard({
   const [phone, setPhone] = useState(initial?.phone ?? '');
   const [password, setPassword] = useState('');
   const [accessType, setAccessType] = useState<AccessTypeId>(
-    accessTypeFromRoles(initial?.roles ?? ['ADMIN']),
+    accessTypeFromRoles(
+      initial?.roles ?? (pastoralOfficersOnly && mode === 'create' ? ['PASTOR'] : ['ADMIN']),
+    ),
   );
   const [serviceUnitId, setServiceUnitId] = useState(
     initial?.serviceUnitIds?.[0] ?? '',
@@ -214,6 +238,8 @@ export function StaffAccountWizard({
     setPassword('');
   }, [mode, initial?.id]);
 
+  const accessOptions =
+    pastoralOfficersOnly && mode === 'create' ? PASTORAL_OFFICER_ACCESS_TYPES : ACCESS_TYPES;
   const selectedAccess = ACCESS_TYPES.find((a) => a.id === accessType)!;
   const displayName =
     [firstName.trim(), lastName.trim()].filter(Boolean).join(' ') || 'this person';
@@ -329,7 +355,13 @@ export function StaffAccountWizard({
 
   return (
     <MultiStepFormDialog
-      title={mode === 'edit' ? 'Edit staff account' : 'Add staff'}
+      title={
+        mode === 'edit'
+          ? 'Edit pastoral officer'
+          : pastoralOfficersOnly
+            ? 'Add pastoral officer'
+            : 'Add staff'
+      }
       subtitle={
         step === 0
           ? 'Enter their name and contact details'
@@ -426,12 +458,19 @@ export function StaffAccountWizard({
 
       {step === 1 ? (
         <div className="mx-auto grid max-w-3xl gap-3">
+          {pastoralOfficersOnly && mode === 'create' ? (
+            <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-3 text-sm text-foreground">
+              Accounts added on this page are <strong>pastoral officers only</strong> — Church Pastor or
+              Assistant Pastor. They receive church-wide pastoral access automatically. To add admins,
+              members, or other roles, use the relevant ministry or membership screens.
+            </div>
+          ) : null}
           <p className="text-sm text-muted-foreground">
             Choose one access type for <span className="font-medium text-foreground">{displayName}</span>.
             Each option explains what they can do in the system.
           </p>
           <ul className="grid gap-3 sm:grid-cols-2">
-            {ACCESS_TYPES.map((option) => {
+            {accessOptions.map((option) => {
               const Icon = option.icon;
               const selected = accessType === option.id;
               return (

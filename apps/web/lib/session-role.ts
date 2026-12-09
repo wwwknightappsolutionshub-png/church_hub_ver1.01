@@ -33,6 +33,11 @@ export function isChurchAdminRole(roles: string[] | undefined): boolean {
 }
 
 export function isPastorRole(roles: string[] | undefined): boolean {
+  return (roles ?? []).some((r) => r === 'PASTOR' || r === 'ASSISTANT_PASTOR');
+}
+
+/** Lead church pastor only (assistant pastors are deletable by admin). */
+export function isLeadPastorRole(roles: string[] | undefined): boolean {
   return (roles ?? []).includes('PASTOR');
 }
 

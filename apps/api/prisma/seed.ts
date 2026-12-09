@@ -37,6 +37,22 @@ async function main() {
   });
 
   await prisma.role.upsert({
+    where: { name: 'ASSISTANT_PASTOR' },
+    update: {},
+    create: {
+      name: 'ASSISTANT_PASTOR',
+      description: 'Assistant pastor',
+      permissions: {
+        create: [
+          { resource: 'follow-up', action: 'read' },
+          { resource: 'follow-up', action: 'write' },
+          { resource: 'membership', action: 'read' },
+        ],
+      },
+    },
+  });
+
+  await prisma.role.upsert({
     where: { name: 'LEADER' },
     update: {},
     create: {

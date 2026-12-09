@@ -21,6 +21,9 @@ import { MembershipFamilyMapService } from './membership-family-map.service';
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
 import { MembershipAnalyticsDigestService } from './membership-analytics-digest.service';
 import { ChurchChopAttendanceService } from './church-chop-attendance.service';
+import { ChurchChopPoolService } from './church-chop-pool.service';
+import { ChurchChopPoolDigestScheduler } from './church-chop-pool-digest.scheduler';
+import { ChopSubmitAccessService } from './chop-submit-access.service';
 
 @Module({
   imports: [forwardRef(() => AuthModule), FollowUpModule, MemberPrivacyModule, SecurityAuditModule],
@@ -41,6 +44,9 @@ import { ChurchChopAttendanceService } from './church-chop-attendance.service';
     EmailAdapter,
     MembershipAnalyticsDigestService,
     ChurchChopAttendanceService,
+    ChurchChopPoolService,
+    ChurchChopPoolDigestScheduler,
+    ChopSubmitAccessService,
   ],
   exports: [
     MembershipImportService,
@@ -56,6 +62,7 @@ import { ChurchChopAttendanceService } from './church-chop-attendance.service';
     MembershipCelebrationsService,
     MembershipFamilyMapService,
     ChurchChopAttendanceService,
+    ChurchChopPoolService,
   ],
 })
 export class MembershipModule {}

@@ -17,10 +17,12 @@ import { trySendWhatsApp } from '../notifications/try-send-whatsapp';
 import {
   CHURCH_ASSIGNABLE_ROLES,
   CreateChurchStaffDto,
+  CreatePastoralOfficerDto,
   UpdateChurchStaffDto,
 } from './dto/church-staff.dto';
 import { detachUserReferences } from '../../common/detach-user-references';
 import { SecurityAuditService } from '../../common/security/security-audit.service';
+import type { Prisma } from '@prisma/client';
 
 @Injectable()
 export class ChurchStaffService {
@@ -202,7 +204,33 @@ export class ChurchStaffService {
       roles: dto.roles,
     });
 
+    await this.securityAudit.append({
+      churchId,
+      actorId: actorUserId,
+      action: 'STAFF_ACCOUNT_CREATED',
+      targetType: 'User',
+      targetId: user.id,
+      metadata: { roles: dto.roles },
+    });
+
     return this.findOne(churchId, user.id);
+  }
+
+  /** Church Officers page — admin-only; pastor or assistant pastor role only. */
+  async createPastoralOfficer(
+    churchId: string,
+    actorUserId: string,
+    dto: CreatePastoralOfficerDto,
+  ) {
+    await this.assertChurchAdmin(actorUserId, churchId);
+    return this.create(churchId, actorUserId, {
+      email: dto.email,
+      password: dto.password,
+      firstName: dto.firstName,
+      lastName: dto.lastName,
+      phone: dto.phone,
+      roles: [dto.role],
+    });
   }
 
   private async sendStaffWelcomeEmail(
@@ -430,7 +458,8 @@ export class ChurchStaffService {
       dto.roles &&
       !dto.roles.includes('LEADER') &&
       !dto.roles.includes('ADMIN') &&
-      !dto.roles.includes('PASTOR')
+      !dto.roles.includes('PASTOR') &&
+      !dto.roles.includes('ASSISTANT_PASTOR')
     ) {
       // No leadership-capable roles left — clear unit-admin leadership.
       await this.syncUnitAdminLeadership(churchId, member.id, []);
@@ -457,12 +486,9 @@ export class ChurchStaffService {
       throw new ForbiddenException('Cannot delete a platform admin account');
     }
 
-    const provinceLeadership = await this.prisma.cellProvince.count({
-      where: { churchId, leaderUserId: id },
-    });
-    if (provinceLeadership > 0) {
+    if (roleNames.includes('PASTOR')) {
       throw new BadRequestException(
-        'Reassign or remove provincial (cell province) leadership in Ministry/Cells before deleting this staff account.',
+        'The church pastor account cannot be deleted here. Deactivate the account or transfer pastoral leadership first.',
       );
     }
 
@@ -493,7 +519,18 @@ export class ChurchStaffService {
 
     await this.auth.revokeRefreshTokensForUser(id);
 
+    let provinceReassignments: Array<{
+      provinceId: string;
+      previousLeaderUserId: string;
+      newLeaderUserId: string;
+    }> = [];
     await this.prisma.$transaction(async (tx) => {
+      provinceReassignments = await this.reassignCellProvincesFromDeletedUser(
+        tx as unknown as Prisma.TransactionClient,
+        churchId,
+        id,
+        actorUserId,
+      );
       await detachUserReferences(tx as never, [id], { churchId });
       await tx.user.delete({ where: { id } });
     });
@@ -504,7 +541,10 @@ export class ChurchStaffService {
       action: 'STAFF_DEACTIVATED',
       targetType: 'User',
       targetId: id,
-      metadata: { reason: 'staff_account_deleted' },
+      metadata: {
+        reason: 'staff_account_deleted',
+        provinceLeaderReassignments: provinceReassignments,
+      },
     });
 
     return { success: true, deleted: true };
@@ -528,8 +568,24 @@ export class ChurchStaffService {
       throw new ForbiddenException('Only pastors and church admins may add staff');
     }
 
-    if (roles.includes('PASTOR')) {
-      throw new ForbiddenException('Pastors cannot create pastor accounts — ask a church admin');
+    if (
+      roles.includes('ADMIN') ||
+      roles.includes('PASTOR') ||
+      roles.includes('ASSISTANT_PASTOR')
+    ) {
+      throw new ForbiddenException(
+        'Pastors cannot create admin or pastoral officer accounts — ask a church admin',
+      );
+    }
+  }
+
+  private async assertChurchAdmin(actorUserId: string, churchId: string) {
+    const actor = await this.prisma.user.findFirst({
+      where: { id: actorUserId, churchId, isActive: true },
+      include: { roles: { include: { role: true } } },
+    });
+    if (!actor?.roles.some((r) => r.role.name === 'ADMIN')) {
+      throw new ForbiddenException('Only church admins may perform this action');
     }
   }
 
@@ -565,6 +621,14 @@ export class ChurchStaffService {
 
     if (newRoles?.includes('PASTOR') && target.id !== actorUserId) {
       throw new ForbiddenException('Pastors cannot assign the pastor role to others');
+    }
+
+    if (newRoles?.includes('ASSISTANT_PASTOR')) {
+      throw new ForbiddenException('Pastors cannot assign assistant pastor — ask a church admin');
+    }
+
+    if (targetNames.includes('ASSISTANT_PASTOR') && target.id !== actorUserId) {
+      throw new ForbiddenException('Pastors cannot modify assistant pastor accounts');
     }
 
     if (newRoles?.includes('ADMIN')) {
@@ -706,6 +770,86 @@ export class ChurchStaffService {
         });
       }
     }
+  }
+
+  private async findProvincialLeaderReplacement(
+    tx: Prisma.TransactionClient,
+    churchId: string,
+    excludeUserId: string,
+    preferUserId: string,
+  ): Promise<string | null> {
+    const existingLeaders = await tx.cellProvince.findMany({
+      where: { churchId },
+      select: { leaderUserId: true },
+    });
+    const leaderSet = new Set(existingLeaders.map((p) => p.leaderUserId));
+    if (preferUserId !== excludeUserId && !leaderSet.has(preferUserId)) {
+      const preferred = await tx.user.findFirst({
+        where: { id: preferUserId, churchId, isActive: true },
+        select: { id: true },
+      });
+      if (preferred) return preferred.id;
+    }
+    const candidates = await tx.user.findMany({
+      where: {
+        churchId,
+        isActive: true,
+        id: { not: excludeUserId },
+        roles: {
+          some: {
+            role: { name: { in: ['ADMIN', 'PASTOR', 'ASSISTANT_PASTOR', 'PROVINCIAL_LEADER'] } },
+          },
+        },
+      },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    for (const c of candidates) {
+      if (!leaderSet.has(c.id)) return c.id;
+    }
+    return null;
+  }
+
+  private async reassignCellProvincesFromDeletedUser(
+    tx: Prisma.TransactionClient,
+    churchId: string,
+    deletedUserId: string,
+    actorUserId: string,
+  ): Promise<
+    Array<{ provinceId: string; previousLeaderUserId: string; newLeaderUserId: string }>
+  > {
+    const provinces = await tx.cellProvince.findMany({
+      where: { churchId, leaderUserId: deletedUserId },
+      select: { id: true, name: true },
+    });
+    const reassignments: Array<{
+      provinceId: string;
+      previousLeaderUserId: string;
+      newLeaderUserId: string;
+    }> = [];
+    for (const province of provinces) {
+      const replacement = await this.findProvincialLeaderReplacement(
+        tx,
+        churchId,
+        deletedUserId,
+        actorUserId,
+      );
+      if (!replacement) {
+        throw new BadRequestException(
+          `Cannot delete this account: province “${province.name}” needs another provincial leader assigned in Ministry/Cells first.`,
+        );
+      }
+      await tx.cellProvince.update({
+        where: { id: province.id, churchId },
+        data: { leaderUserId: replacement },
+      });
+      reassignments.push({
+        provinceId: province.id,
+        previousLeaderUserId: deletedUserId,
+        newLeaderUserId: replacement,
+      });
+    }
+    return reassignments;
   }
 
   private toStaffDto(

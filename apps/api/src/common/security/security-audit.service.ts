@@ -32,7 +32,10 @@ export type SecurityAuditAction =
   | 'CELL_MEMBER_POKE'
   | 'CELL_DEPUTY_REMOVAL_REQUESTED'
   | 'CHOP_ATTENDANCE_RECORDED'
-  | 'CHOP_ATTENDANCE_UPDATED';
+  | 'CHOP_ATTENDANCE_UPDATED'
+  | 'CHOP_POOL_SUBMITTED'
+  | 'CHOP_POOL_ACCEPTED'
+  | 'CHOP_POOL_DECLINED';
 
 export type SecurityAuditTargetType =
   | 'PastoralNote'
@@ -43,6 +46,7 @@ export type SecurityAuditTargetType =
   | 'Authz'
   | 'AuditLog'
   | 'ChurchChopAttendance'
+  | 'ChurchChopAttendancePoolSubmission'
   | 'Other';
 
 export type SecurityAuditQuery = {

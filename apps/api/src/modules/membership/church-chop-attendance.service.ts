@@ -21,6 +21,7 @@ import type {
   UpdateChurchChopAttendanceDto,
 } from './dto/church-chop-attendance.dto';
 import { canViewChopAttendanceAnalytics } from './chop-attendance-authz';
+import { ChopSubmitAccessService } from './chop-submit-access.service';
 
 const CHURCH_STAFF_ROLES = ['ADMIN', 'PASTOR'] as const;
 /** Members may only submit for recent dates; corrections are admin/pastor via PATCH. */
@@ -55,6 +56,7 @@ export class ChurchChopAttendanceService {
     private readonly prisma: PrismaService,
     private readonly securityAudit: SecurityAuditService,
     private readonly authzDenial: AuthzDenialService,
+    private readonly chopSubmitAccess: ChopSubmitAccessService,
   ) {}
 
   async getSubmitDefaults(
@@ -63,7 +65,7 @@ export class ChurchChopAttendanceService {
     meetingDateOnly?: string,
     ctx?: ChopAuthzContext,
   ) {
-    await this.assertActiveChurchUser(userId, churchId, ctx, 'chop_submit_defaults');
+    await this.chopSubmitAccess.assertCanUseChopModule(userId, churchId, ctx, 'chop_submit_defaults');
     const church = await this.prisma.church.findUnique({
       where: { id: churchId },
       select: { timezone: true },
@@ -71,23 +73,30 @@ export class ChurchChopAttendanceService {
     const tz = church?.timezone?.trim() || 'UTC';
     const today = todayDateOnlyInTimeZone(tz);
     const dateOnly = meetingDateOnly?.trim() || today;
-    let meetingDate: Date;
     try {
-      meetingDate = parseChopMeetingDate(dateOnly);
+      parseChopMeetingDate(dateOnly);
     } catch {
       throw new BadRequestException('meetingDate must be YYYY-MM-DD');
     }
+    const staff = await this.chopSubmitAccess.isChurchStaff(userId, churchId);
+    if (!staff) {
+      return {
+        today,
+        meetingDate: dateOnly,
+        alreadyRecorded: false,
+        existingId: null as string | null,
+      };
+    }
+    const meetingDate = parseChopMeetingDate(dateOnly);
     const existing = await this.prisma.churchChopAttendance.findFirst({
       where: { churchId, meetingDate },
       select: { id: true },
     });
-    const staff = await this.isChurchStaff(userId, churchId);
     return {
       today,
       meetingDate: dateOnly,
       alreadyRecorded: Boolean(existing),
-      /** Never expose record ids to members — reduces IDOR probing surface. */
-      existingId: staff ? (existing?.id ?? null) : null,
+      existingId: existing?.id ?? null,
     };
   }
 
@@ -122,16 +131,11 @@ export class ChurchChopAttendanceService {
     userId: string,
     body: CreateChurchChopAttendanceDto,
   ): Promise<ChurchChopAttendanceDto> {
-    await this.assertActiveChurchUser(userId, churchId, undefined, 'chop_create');
+    await this.assertChurchStaff(userId, churchId, undefined, 'chop_create_staff_only');
     this.assertCountsPresent(body);
     const meetingDate = this.parseMeetingDateOrThrow(body.meetingDate, 'meetingDate');
     const dateOnly = formatChopMeetingDateOnly(meetingDate);
-    const staff = await this.isChurchStaff(userId, churchId);
-    if (staff) {
-      await this.assertStaffSubmitDateAllowed(churchId, dateOnly);
-    } else {
-      await this.assertMemberSubmitDateAllowed(churchId, dateOnly);
-    }
+    await this.assertStaffSubmitDateAllowed(churchId, dateOnly);
     try {
       const row = await this.prisma.churchChopAttendance.create({
         data: {

@@ -54,6 +54,8 @@ export interface DashboardNavItem {
   requiresChurchAdmin?: boolean;
   /** Church admin, pastor, or department unit leader/admin */
   requiresDepartmentTools?: boolean;
+  /** Pending CHOP pool count (admin/pastor inbox). */
+  navBadge?: number;
 }
 
 /** Visible to every signed-in church user (not gated by role or tenant module flag). */
@@ -81,7 +83,12 @@ export const MEMBER_WORK_NAV: DashboardNavItem[] = [
 /** Open to all signed-in church users (Community section). */
 export const OPEN_MEMBER_NAV: DashboardNavItem[] = [
   { href: '/dashboard/lounge', label: 'Lounge', icon: Coffee, exact: false },
-  { href: '/dashboard/chop-attendance', label: 'Morning Prayer (CHOP)', icon: HandHeart },
+  {
+    href: '/dashboard/chop-attendance',
+    label: 'Morning Prayer (CHOP)',
+    icon: HandHeart,
+    gate: 'chopAttendance',
+  },
   { href: '/dashboard/prayer-hub', label: 'Prayer Hub', icon: Heart },
   { href: '/dashboard/testimony-hub', label: 'Testimony Hub', icon: Star },
   { href: '/dashboard/suggestions', label: 'Suggestions', icon: Lightbulb },
@@ -403,10 +410,24 @@ export function filterMemberNav(items: DashboardNavItem[], access: ModuleGateAcc
         return access.canAccessMinistryCells ?? false;
       case 'departmentTools':
         return access.canAccessDepartmentTools;
+      case 'chopAttendance':
+        return access.canAccessChopAttendance ?? false;
       default:
         return true;
     }
   });
+}
+
+const CHOP_NAV_HREF = '/dashboard/chop-attendance';
+
+export function withChopPoolNavBadges(
+  items: DashboardNavItem[],
+  pendingCount: number,
+): DashboardNavItem[] {
+  if (pendingCount <= 0) return items;
+  return items.map((item) =>
+    item.href === CHOP_NAV_HREF ? { ...item, navBadge: pendingCount } : item,
+  );
 }
 
 export function buildVisibleMemberNav(

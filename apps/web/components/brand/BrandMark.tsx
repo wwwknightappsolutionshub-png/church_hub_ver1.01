@@ -65,7 +65,7 @@ export function BrandMark({
   const titleSize = size === 'lg' ? 'text-xl' : size === 'sm' ? 'text-base' : 'text-lg';
 
   return (
-    <div className={cn('flex items-center gap-3', className)}>
+    <div className={cn('inline-flex flex-col items-center gap-3 sm:inline-flex sm:flex-row sm:items-center', className)}>
       <div
         className={cn(
           'shrink-0 overflow-hidden rounded-xl shadow-brand',
@@ -75,10 +75,10 @@ export function BrandMark({
       >
         <BrandIcon variant={variant} />
       </div>
-      <div>
+      <div className={cn('text-center sm:text-left', showTagline ? '' : 'flex items-center')}>
         <p
           className={cn(
-            'font-bold leading-none tracking-tight',
+            'font-bold leading-tight tracking-tight',
             titleSize,
             isLight ? 'text-white' : 'text-foreground',
           )}

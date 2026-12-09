@@ -45,6 +45,8 @@ export interface ModuleAccess extends AuthMeResponse {
   workforceLeaderUnitIds?: string[];
   workforceReportingUnitIds?: string[];
   canViewChopAttendanceAnalytics?: boolean;
+  canAccessChopAttendance?: boolean;
+  canReviewChopPool?: boolean;
   otherServiceUnitIds?: string[];
   enabledModules?: ChurchTenantModulesMap;
   mustChangePassword?: boolean;
@@ -125,6 +127,8 @@ export function useModuleAccess() {
     workforceLeaderUnitIds: data?.workforceLeaderUnitIds ?? [],
     workforceReportingUnitIds: data?.workforceReportingUnitIds ?? [],
     canViewChopAttendanceAnalytics: data?.canViewChopAttendanceAnalytics ?? false,
+    canAccessChopAttendance: data?.canAccessChopAttendance ?? false,
+    canReviewChopPool: data?.canReviewChopPool ?? false,
     otherServiceUnitIds: data?.otherServiceUnitIds ?? [],
     enabledModules: data?.enabledModules,
     mustChangePassword: data?.mustChangePassword ?? false,

@@ -35,6 +35,7 @@ const MODULE_OPTIONS = [
   { value: '/dashboard/devotional-hub', label: 'Devotional Hub' },
   { value: '/dashboard/youth', label: 'Youth Hub' },
   { value: '/dashboard/communications', label: 'Communication Hub' },
+  { value: '/dashboard/chop-attendance', label: 'Morning Prayer (CHOP)' },
 ] as const;
 
 const LEADER_ROLE_OPTIONS = [

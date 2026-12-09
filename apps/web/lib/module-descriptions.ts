@@ -12,7 +12,8 @@ export const MODULE_DESCRIPTIONS = {
   communitySupport: 'Review member job and business listings before they go public.',
   mentors: 'Approve mentors and keep mentoring relationships on track.',
   churchLanding: 'Edit the public page visitors see for your church.',
-  staff: 'Invite staff and assign the right access for their role.',
+  staff:
+    'Add or update church pastors and assistant pastors. Every account created here receives pastoral access automatically.',
   communications: 'Send announcements and manage sermons and message templates.',
   pastorReports: 'Read department reports and pastoral alerts in one place.',
   adminReports: 'Review church reports and delivery issues that need attention.',

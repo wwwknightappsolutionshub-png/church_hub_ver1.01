@@ -21,6 +21,7 @@ const EnvSchema = z
     INTEGRATION_SECRETS_KEY: z.string().optional(),
     OUTREACH_PII_KEY: z.string().optional(),
     PASTORAL_NOTES_KEY: z.string().optional(),
+    CHOP_DEVICE_HASH_SECRET: z.string().optional(),
     BACKUP_ENCRYPTION_KEY: z.string().optional(),
     BACKUP_DOWNLOAD_SECRET: z.string().optional(),
     BACKUP_OFFSITE_ENABLED: boolish,
@@ -50,6 +51,14 @@ const EnvSchema = z
         code: z.ZodIssueCode.custom,
         path: ['PASTORAL_NOTES_KEY'],
         message: 'PASTORAL_NOTES_KEY is required in production',
+      });
+    }
+
+    if (!env.CHOP_DEVICE_HASH_SECRET?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['CHOP_DEVICE_HASH_SECRET'],
+        message: 'CHOP_DEVICE_HASH_SECRET is required in production',
       });
     }
 

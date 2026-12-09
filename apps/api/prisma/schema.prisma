@@ -119,6 +119,7 @@ model Church {
   serviceUnitWeeklyReports ServiceUnitWeeklyReport[]
   serviceUnitAttendance    ServiceUnitAttendance[]
   churchChopAttendance     ChurchChopAttendance[]
+  churchChopPoolSubmissions ChurchChopAttendancePoolSubmission[]
   usheringWeeklyHeadcounts UsheringWeeklyHeadcount[]
   automationSettings       ChurchAutomationSettings?
   automationRunLogs        AutomationRunLog[]
@@ -481,6 +482,8 @@ model User {
   cellRollCallRecorded      CellRollCallSession[] @relation("CellRollCallRecorder")
   serviceUnitAttendanceRecorded ServiceUnitAttendance[] @relation("ServiceUnitAttendanceRecorder")
   churchChopAttendanceRecorded  ChurchChopAttendance[]  @relation("ChurchChopAttendanceRecorder")
+  churchChopPoolSubmitted       ChurchChopAttendancePoolSubmission[] @relation("ChurchChopPoolSubmitter")
+  churchChopPoolReviewed        ChurchChopAttendancePoolSubmission[] @relation("ChurchChopPoolReviewer")
   cellIncidentsReported     CellIncident[]     @relation("CellIncidentReporter")
   cellMessagesSent          CellMessage[]      @relation("CellMessageFrom")
   cellMessagesReceived      CellMessage[]      @relation("CellMessageTo")
@@ -2571,6 +2574,42 @@ model ChurchChopAttendance {
   @@unique([churchId, meetingDate])
   @@index([churchId, meetingDate])
   @@map("church_chop_attendance")
+}
+
+enum ChurchChopPoolSubmissionStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+/// Member-proposed CHOP figures awaiting admin/pastor verification.
+model ChurchChopAttendancePoolSubmission {
+  id                String                        @id @default(uuid())
+  churchId          String
+  meetingDate       DateTime
+  maleCount         Int                           @default(0)
+  femaleCount       Int                           @default(0)
+  childrenCount     Int                           @default(0)
+  testifiersCount   Int                           @default(0)
+  firstTimersCount  Int                           @default(0)
+  submittedByUserId String
+  deviceKeyHash     String
+  status            ChurchChopPoolSubmissionStatus @default(PENDING)
+  reviewedByUserId  String?
+  reviewedAt        DateTime?
+  declineReason     String?
+  createdAt         DateTime                      @default(now())
+  updatedAt         DateTime                      @updatedAt
+
+  church      Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  submittedBy User   @relation("ChurchChopPoolSubmitter", fields: [submittedByUserId], references: [id], onDelete: Cascade)
+  reviewedBy  User?  @relation("ChurchChopPoolReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([churchId, status])
+  @@index([churchId, meetingDate])
+  @@index([churchId, submittedByUserId, createdAt])
+  @@index([churchId, deviceKeyHash, createdAt])
+  @@map("church_chop_attendance_pool")
 }
 
 /// Ushering service unit — weekly sanctuary headcounts (Male / Female / Babies / Children / Total)

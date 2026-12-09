@@ -20,6 +20,7 @@ import {
   type ServiceUnitOption,
   type StaffWizardInitial,
 } from '@/components/staff/StaffAccountWizard';
+import { isLeadPastorRole } from '@/lib/session-role';
 
 interface LedServiceUnit {
   id: string;
@@ -101,7 +102,23 @@ export default function ChurchStaffPage() {
         await api.patch(`/church-staff/${editing.id}`, payload);
         toast.success('Staff updated');
       } else {
-        await api.post('/church-staff', payload);
+        const roles = Array.isArray(payload.roles) ? (payload.roles as string[]) : [];
+        if (
+          roles.length !== 1 ||
+          (roles[0] !== 'PASTOR' && roles[0] !== 'ASSISTANT_PASTOR')
+        ) {
+          toast.error('Church Officers only creates Pastor or Assistant Pastor accounts.');
+          setBusy(false);
+          return;
+        }
+        const role = roles[0] as 'PASTOR' | 'ASSISTANT_PASTOR';
+        await api.post('/church-staff/pastoral-officers', {
+          email: payload.email,
+          firstName: payload.firstName,
+          lastName: payload.lastName,
+          phone: payload.phone,
+          role,
+        });
         toast.success('Staff account created — set-password link emailed');
       }
       queryClient.invalidateQueries({ queryKey: ['church-staff'] });
@@ -119,6 +136,13 @@ export default function ChurchStaffPage() {
   };
 
   const removeOrDeactivateStaff = async (u: StaffUser) => {
+    const roleNames = u.roles.map((r) => r.name);
+    if (isLeadPastorRole(roleNames)) {
+      toast.error(
+        'The church pastor account cannot be deleted here. Deactivate the account or transfer pastoral leadership first.',
+      );
+      return;
+    }
     if (u.hardDeleteBlockedReason) {
       const ok = confirm(
         `${u.hardDeleteBlockedReason}\n\nDeactivate this account instead? They will lose login access; pastoral records stay intact.`,
@@ -175,7 +199,7 @@ export default function ChurchStaffPage() {
       actions={
         <Button onClick={openCreate}>
           <Plus className="mr-2 h-4 w-4" />
-          Add staff
+          Add pastoral officer
         </Button>
       }
     >
@@ -185,6 +209,7 @@ export default function ChurchStaffPage() {
           initial={editing}
           serviceUnits={serviceUnits ?? []}
           saving={busy}
+          pastoralOfficersOnly
           onClose={closeWizard}
           onSubmit={saveStaff}
         />

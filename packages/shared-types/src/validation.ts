@@ -432,11 +432,14 @@ export type ResetPasswordInput = z.infer<typeof ResetPasswordSchema>;
 export const CHURCH_ASSIGNABLE_ROLE_VALUES = [
   'ADMIN',
   'PASTOR',
+  'ASSISTANT_PASTOR',
   'LEADER',
   'PROVINCIAL_LEADER',
   'MEMBER',
   'DRIVER',
 ] as const;
+
+export const PASTORAL_OFFICER_ROLE_VALUES = ['PASTOR', 'ASSISTANT_PASTOR'] as const;
 
 /** One person may lead at most one service unit (email-scoped staff account). */
 const serviceUnitIdsSchema = z
@@ -464,7 +467,10 @@ export const CreateChurchStaffSchema = z
     serviceUnitIds: serviceUnitIdsSchema.optional(),
   })
   .superRefine((data, ctx) => {
-    const isChurchWide = data.roles.includes('ADMIN') || data.roles.includes('PASTOR');
+    const isChurchWide =
+      data.roles.includes('ADMIN') ||
+      data.roles.includes('PASTOR') ||
+      data.roles.includes('ASSISTANT_PASTOR');
     if (data.roles.includes('LEADER') && !isChurchWide) {
       if (!data.serviceUnitIds?.length) {
         ctx.addIssue({
@@ -499,7 +505,10 @@ export const UpdateChurchStaffSchema = z
   })
   .superRefine((data, ctx) => {
     if (!data.roles) return;
-    const isChurchWide = data.roles.includes('ADMIN') || data.roles.includes('PASTOR');
+    const isChurchWide =
+      data.roles.includes('ADMIN') ||
+      data.roles.includes('PASTOR') ||
+      data.roles.includes('ASSISTANT_PASTOR');
     if (data.roles.includes('LEADER') && !isChurchWide) {
       // When roles become unit-only LEADER, empty unit list is never valid.
       // Omitting serviceUnitIds is allowed so existing assignments can be kept.

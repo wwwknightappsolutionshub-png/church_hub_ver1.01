@@ -17,11 +17,14 @@ import { IsOptionalFlexiblePhone } from '../../../common/decorators/is-optional-
 export const CHURCH_ASSIGNABLE_ROLES = [
   'ADMIN',
   'PASTOR',
+  'ASSISTANT_PASTOR',
   'LEADER',
   'PROVINCIAL_LEADER',
   'MEMBER',
   'DRIVER',
 ] as const;
+
+export const PASTORAL_OFFICER_ROLES = ['PASTOR', 'ASSISTANT_PASTOR'] as const;
 
 export type ChurchAssignableRole = (typeof CHURCH_ASSIGNABLE_ROLES)[number];
 
@@ -74,6 +77,39 @@ export class CreateChurchStaffDto {
   @ArrayMaxSize(1)
   @IsUUID('4', { each: true })
   serviceUnitIds?: string[];
+}
+
+export class CreatePastoralOfficerDto {
+  @Transform(({ value }) => trimLower(value))
+  @IsEmail()
+  @MaxLength(255)
+  email!: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  password?: string;
+
+  @Transform(({ value }) => trimString(value))
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  firstName!: string;
+
+  @Transform(({ value }) => trimString(value))
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  lastName!: string;
+
+  @IsOptional()
+  @IsOptionalFlexiblePhone()
+  @MaxLength(40)
+  phone?: string;
+
+  @IsIn(PASTORAL_OFFICER_ROLES)
+  role!: (typeof PASTORAL_OFFICER_ROLES)[number];
 }
 
 export class UpdateChurchStaffDto {

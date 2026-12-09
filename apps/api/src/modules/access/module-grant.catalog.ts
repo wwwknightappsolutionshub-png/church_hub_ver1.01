@@ -10,6 +10,7 @@ export const DELEGABLE_MODULE_KEYS = [
   '/dashboard/devotional-hub',
   '/dashboard/youth',
   '/dashboard/communications',
+  '/dashboard/chop-attendance',
 ] as const;
 
 export const GRANT_LEADER_ROLES = [
@@ -30,6 +31,7 @@ export const API_PATH_MODULE: ReadonlyArray<readonly [string, DelegableModuleKey
   ['/youth', '/dashboard/youth'],
   ['/devotional-hub', '/dashboard/devotional-hub'],
   ['/communications', '/dashboard/communications'],
+  ['/membership/chop-attendance', '/dashboard/chop-attendance'],
 ];
 
 export function moduleKeyForApiPath(url: string): DelegableModuleKey | null {

@@ -269,7 +269,7 @@ export default function LoginPage() {
       <AuthMobileBrand />
 
       <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto bg-background p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6 lg:min-h-[100dvh]">
-        <div className="w-full max-w-md">
+        <div className="w-full max-w-md text-center sm:text-left">
           <h1 className="text-2xl font-bold">
             {trialToken
               ? 'Continue your Church_Hub trial'

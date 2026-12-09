@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { MemberRoleType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.module';
 import { MemberStatus } from '@prisma/client';
@@ -24,6 +25,9 @@ import {
 import { isUnitDeputyRole } from '../service-units/service-unit-leader-roles';
 import { splitOversightUnits } from './oversight-units';
 import { canViewChopAttendanceAnalytics } from '../membership/chop-attendance-authz';
+import { ModuleGrantsService } from './module-grants.service';
+
+const CHOP_MODULE_KEY = '/dashboard/chop-attendance';
 import { WorkforceReportingAssignmentsService } from './workforce-reporting-assignments.service';
 import {
   ESTABLISHMENT_ACCESS_NONE,
@@ -52,6 +56,7 @@ export class ModuleAccessService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly workforceReportingAssignments: WorkforceReportingAssignmentsService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   async resolveContext(userId: string, churchId: string): Promise<UserMemberContext | null> {
@@ -650,6 +655,8 @@ export class ModuleAccessService {
       workforceReportingUnitIds: [] as string[],
       canUseDashboardUnitSwitcher: false,
       canViewChopAttendanceAnalytics: false,
+      canAccessChopAttendance: false,
+      canReviewChopPool: false,
     };
   }
 
@@ -695,6 +702,8 @@ export class ModuleAccessService {
         workforceReportingUnitIds: [] as string[],
         canUseDashboardUnitSwitcher: false,
         canViewChopAttendanceAnalytics: false,
+        canAccessChopAttendance: false,
+        canReviewChopPool: false,
       };
     }
 
@@ -730,6 +739,8 @@ export class ModuleAccessService {
         workforceReportingUnitIds: [] as string[],
         canUseDashboardUnitSwitcher: false,
         canViewChopAttendanceAnalytics: false,
+        canAccessChopAttendance: false,
+        canReviewChopPool: false,
       };
     }
 
@@ -742,6 +753,18 @@ export class ModuleAccessService {
         ? await this.workforceReportingAssignments.reportingUnitIds(ctx.churchId, ctx.memberId)
         : [];
     const chopAnalytics = await canViewChopAttendanceAnalytics(this.prisma, userId, churchId);
+    const canReviewChopPool = this.isChurchStaff(ctx);
+    let canAccessChopAttendance =
+      canReviewChopPool || this.canAccessCommunityHub(ctx);
+    if (canAccessChopAttendance && !canReviewChopPool) {
+      const grants = this.moduleRef.get(ModuleGrantsService, { strict: false });
+      if (grants) {
+        const decision = await grants.decision(userId, churchId);
+        if (decision.deny.includes(CHOP_MODULE_KEY)) {
+          canAccessChopAttendance = false;
+        }
+      }
+    }
 
     return {
       isPlatformAdmin: false,
@@ -773,6 +796,8 @@ export class ModuleAccessService {
       otherServiceUnitIds: oversightUnits.otherServiceUnitIds,
       workforceReportingUnitIds,
       canViewChopAttendanceAnalytics: chopAnalytics,
+      canAccessChopAttendance,
+      canReviewChopPool,
     };
   }
 

@@ -33,6 +33,7 @@ describeE2e('CHOP attendance cross-tenant IDOR', () => {
   let adminToken: string;
   let churchBId: string | null = null;
   let chopRowId: string | null = null;
+  let poolRowId: string | null = null;
 
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
   const day = '2030-06-15';
@@ -79,9 +80,28 @@ describeE2e('CHOP attendance cross-tenant IDOR', () => {
       },
     });
     chopRowId = row.id;
+    const pool = await prisma.churchChopAttendancePoolSubmission.create({
+      data: {
+        churchId: churchB.id,
+        meetingDate: parseChopMeetingDate(day),
+        maleCount: 5,
+        femaleCount: 5,
+        childrenCount: 1,
+        testifiersCount: 0,
+        firstTimersCount: 0,
+        submittedByUserId: pastorB.id,
+        deviceKeyHash: 'test-hash-b-only',
+      },
+    });
+    poolRowId = pool.id;
   }, 120_000);
 
   afterAll(async () => {
+    if (poolRowId) {
+      await prisma.churchChopAttendancePoolSubmission
+        .delete({ where: { id: poolRowId } })
+        .catch(() => undefined);
+    }
     if (chopRowId) {
       await prisma.churchChopAttendance.delete({ where: { id: chopRowId } }).catch(() => undefined);
     }
@@ -99,6 +119,23 @@ describeE2e('CHOP attendance cross-tenant IDOR', () => {
       .set(auth(adminToken))
       .send({ maleCount: 99 });
     expect(res.status).toBe(404);
+  });
+
+  it('denies Church A admin from accepting Church B pool row', async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/api/v1/membership/chop-attendance/pool/${poolRowId}/accept`)
+      .set(auth(adminToken))
+      .send({ maleCount: 99 });
+    expect(res.status).toBe(404);
+  });
+
+  it('pool inbox for Church A does not include Church B rows', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/membership/chop-attendance/pool?status=PENDING')
+      .set(auth(adminToken));
+    expect(res.status).toBe(200);
+    const rows = res.body as Array<{ id: string }>;
+    expect(rows.some((r) => r.id === poolRowId)).toBe(false);
   });
 
   it('returns empty list scoped to Church A only (no Church B rows)', async () => {
