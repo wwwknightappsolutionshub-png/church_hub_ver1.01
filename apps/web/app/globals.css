@@ -6,6 +6,8 @@
 
 @layer base {
   :root {
+    --font-montserrat: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
+    --font-anek: 'Anek Latin', ui-sans-serif, system-ui, sans-serif;
     --font-sans: var(--font-montserrat);
     --font-display: var(--font-anek);
     --font-mono: var(--font-montserrat);

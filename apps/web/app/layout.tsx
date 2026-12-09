@@ -1,25 +1,12 @@
 import type { Metadata, Viewport } from 'next';
-import { Anek_Latin, Montserrat } from 'next/font/google';
 import './globals.css';
 import { Providers } from './providers';
 import { getSiteUrl } from '@/lib/site-url';
 import { MARKETING_DESCRIPTION, MARKETING_TITLE } from '@/lib/marketing-seo';
 
-const montserrat = Montserrat({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  display: 'swap',
-  adjustFontFallback: false,
-  variable: '--font-montserrat',
-});
-
-const anek = Anek_Latin({
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600', '700'],
-  display: 'swap',
-  adjustFontFallback: false,
-  variable: '--font-anek',
-});
+/** Runtime Google Fonts — avoids next/font build-time fetch (VPS builds often block fonts.gstatic.com). */
+const GOOGLE_FONTS_HREF =
+  'https://fonts.googleapis.com/css2?family=Anek+Latin:wght@300;400;500;600;700&family=Montserrat:wght@400;500;600;700;800&display=swap';
 
 const siteUrl = getSiteUrl();
 const title = MARKETING_TITLE;
@@ -101,7 +88,12 @@ export const dynamic = 'force-dynamic';
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning className={`${montserrat.variable} ${anek.variable}`}>
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link href={GOOGLE_FONTS_HREF} rel="stylesheet" />
+      </head>
       <body className="font-sans antialiased overscroll-none">
         <Providers>{children}</Providers>
       </body>
