@@ -62,9 +62,7 @@ export async function revokeRefreshTokensForUser(prisma: PrismaService, userId: 
   });
 }
 
-/**
- * Link member to user (create if needed) and grant CELL_MINISTER. Returns userId.
- */
+/** Link member to login user (create if needed). Does not grant CELL_MINISTER. */
 export async function resolveUserIdForCellMinisterMember(
   prisma: PrismaService,
   churchId: string,
@@ -150,6 +148,5 @@ export async function resolveUserIdForCellMinisterMember(
     needsWelcome = !!user && (user.mustChangePassword || user.lastLoginAt == null);
   }
 
-  await grantCellMinisterRole(prisma, userId);
   return { userId, createdUser, needsWelcome };
 }

@@ -3,6 +3,7 @@ import { AuthModule } from '../auth/auth.module';
 import { FollowUpModule } from '../follow-up/follow-up.module';
 import { MemberPrivacyModule } from '../member-privacy/member-privacy.module';
 import { SecurityAuditModule } from '../../common/security/security-audit.module';
+import { ChurchContactIdentityModule } from '../../common/identity/church-contact-identity.module';
 import { MembershipService } from './membership.service';
 import { MembershipController } from './membership.controller';
 import { MembershipImportController } from './membership-import.controller';
@@ -26,7 +27,13 @@ import { ChurchChopPoolDigestScheduler } from './church-chop-pool-digest.schedul
 import { ChopSubmitAccessService } from './chop-submit-access.service';
 
 @Module({
-  imports: [forwardRef(() => AuthModule), FollowUpModule, MemberPrivacyModule, SecurityAuditModule],
+  imports: [
+    forwardRef(() => AuthModule),
+    FollowUpModule,
+    MemberPrivacyModule,
+    SecurityAuditModule,
+    ChurchContactIdentityModule,
+  ],
   controllers: [MembershipController, MembershipImportController, MembershipRegistryController],
   providers: [
     MembershipImportService,

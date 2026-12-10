@@ -119,4 +119,57 @@ describe('Ministry cells cross-tenant IDOR', () => {
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
+
+  it('provision leadership login scopes member by churchId (IDOR contract)', async () => {
+    const memberId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const prisma = {
+      member: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: memberId,
+          userId: 'leader-user',
+          email: 'lead@example.com',
+          workEmail: null,
+          firstName: 'Lead',
+          lastName: 'Er',
+          phone: null,
+        }),
+      },
+      user: {
+        findFirst: jest.fn().mockImplementation(({ where }: { where: Record<string, unknown> }) => {
+          if (where.id === 'leader-user') {
+            return Promise.resolve({
+              id: 'leader-user',
+              mustChangePassword: false,
+              lastLoginAt: new Date(),
+              member: { id: memberId },
+            });
+          }
+          return Promise.resolve(null);
+        }),
+      },
+      cellBranch: { findFirst: jest.fn().mockResolvedValue(null) },
+      cellLeadershipDeputy: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const access = { assertLeadership: jest.fn() };
+    const service = new MinistryCellsService(
+      prisma as never,
+      access as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { append: jest.fn() } as never,
+    );
+    await service.provisionCellLeadershipMemberLogin(
+      { userId: 'admin', churchId: churchA, roles: ['ADMIN'] } as never,
+      churchA,
+      memberId,
+    );
+    expect(prisma.member.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: memberId, churchId: churchA } }),
+    );
+  });
 });

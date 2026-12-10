@@ -1015,4 +1015,114 @@ export class MembershipService {
       })),
     };
   }
+
+  async lookupMemberByContact(
+    actor: AuthUser,
+    churchId: string,
+    input: { email?: string; phone?: string },
+    ip?: string | null,
+  ) {
+    const email = input.email?.trim().toLowerCase() || null;
+    const phoneNorm = normalizeOptionalUkPhone(input.phone);
+    if (!email && !phoneNorm) {
+      throw new BadRequestException('Provide email or phone to look up');
+    }
+
+    let member: {
+      id: string;
+      firstName: string;
+      lastName: string;
+      email: string | null;
+      workEmail: string | null;
+      phone: string | null;
+      cellPhone: string | null;
+      homePhone: string | null;
+      workPhone: string | null;
+      userId: string | null;
+    } | null = null;
+
+    if (email) {
+      member = await this.prisma.member.findFirst({
+        where: {
+          churchId,
+          deletedAt: null,
+          OR: [
+            { email: { equals: email, mode: 'insensitive' } },
+            { workEmail: { equals: email, mode: 'insensitive' } },
+          ],
+        },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+          workEmail: true,
+          phone: true,
+          cellPhone: true,
+          homePhone: true,
+          workPhone: true,
+          userId: true,
+        },
+      });
+    }
+    if (!member && phoneNorm) {
+      const conflicts = await this.contactIdentity.findConflicts(churchId, {
+        phones: [phoneNorm],
+      });
+      const hit = conflicts.find((c) => c.kind === 'member');
+      if (hit) {
+        member = await this.prisma.member.findFirst({
+          where: { id: hit.id, churchId, deletedAt: null },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            workEmail: true,
+            phone: true,
+            cellPhone: true,
+            homePhone: true,
+            workPhone: true,
+            userId: true,
+          },
+        });
+      }
+    }
+
+    await this.securityAudit.append({
+      churchId,
+      actorId: actor.userId,
+      action: 'MEMBER_CONTACT_LOOKUP',
+      targetType: 'Member',
+      targetId: member?.id ?? null,
+      ip: ip ?? undefined,
+      metadata: {
+        found: Boolean(member),
+        hadEmail: Boolean(email),
+        hadPhone: Boolean(phoneNorm),
+      },
+    });
+
+    if (!member) {
+      return { found: false as const };
+    }
+
+    const phones = [
+      member.phone,
+      member.cellPhone,
+      member.homePhone,
+      member.workPhone,
+    ].filter((p): p is string => Boolean(p?.trim()));
+
+    return {
+      found: true as const,
+      memberId: member.id,
+      firstName: member.firstName,
+      lastName: member.lastName,
+      email: (member.email ?? member.workEmail)?.trim() ?? null,
+      phones,
+      userId: member.userId,
+      hasLogin: Boolean(member.userId),
+    };
+  }
 }

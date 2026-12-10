@@ -6,6 +6,9 @@ import { ChevronRight, Loader2, Search, UserPlus, X } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { toast } from 'sonner';
+import { api } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { cn } from '@/lib/utils';
 import { CellLeaderRegisterForm } from '@/components/ministry-cells/CellLeaderRegisterForm';
@@ -13,10 +16,13 @@ import { CellLeaderRegisterForm } from '@/components/ministry-cells/CellLeaderRe
 export type DeputyCandidate = { id: string; name: string; email: string };
 
 type CellMinisterCandidate = {
+  memberId: string;
+  userId: string | null;
   id: string;
   firstName: string;
   lastName: string;
   email: string;
+  needsLogin?: boolean;
 };
 
 export type CellPersonPickerSource =
@@ -25,7 +31,9 @@ export type CellPersonPickerSource =
 
 function formatMinister(c: CellMinisterCandidate) {
   const name = `${c.firstName} ${c.lastName}`.trim();
-  return c.email ? `${name} (${c.email})` : name;
+  const contact = c.email ? ` (${c.email})` : '';
+  const login = c.needsLogin ? ' — no login yet' : '';
+  return `${name}${contact}${login}`;
 }
 
 function formatDeputy(c: DeputyCandidate) {
@@ -130,7 +138,7 @@ export function CellPersonPicker({
 
   useEffect(() => {
     if (source.type !== 'cell-minister' || !value) return;
-    const hit = ministerCandidates.find((c) => c.id === value);
+    const hit = ministerCandidates.find((c) => c.userId === value || c.id === value);
     if (hit) setSelectedLabel(formatMinister(hit));
   }, [ministerCandidates, value, source.type]);
 
@@ -139,11 +147,27 @@ export function CellPersonPicker({
     return filterDeputyCandidates(source.candidates, debouncedSearch);
   }, [source, debouncedSearch]);
 
-  const pickMinister = (c: CellMinisterCandidate) => {
-    onChange(c.id);
-    setSelectedLabel(formatMinister(c));
-    setDirectoryOpen(false);
-    setSearch('');
+  const pickMinister = async (c: CellMinisterCandidate) => {
+    try {
+      let userId = c.userId;
+      if (!userId && c.needsLogin) {
+        const prov = await api.post<{ userId: string }>(
+          '/ministry-cells/leadership/provision-member-login',
+          { memberId: c.memberId },
+        );
+        userId = prov.data.userId;
+      }
+      if (!userId) {
+        toast.error('Could not resolve a login for this person');
+        return;
+      }
+      onChange(userId);
+      setSelectedLabel(formatMinister({ ...c, needsLogin: false, userId }));
+      setDirectoryOpen(false);
+      setSearch('');
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, 'Could not prepare login for this person'));
+    }
   };
 
   const pickDeputy = (c: DeputyCandidate) => {
@@ -211,7 +235,7 @@ export function CellPersonPicker({
               <h2 id={`${idPrefix}-directory-title`} className="text-base font-semibold">
                 Church directory
               </h2>
-              <p className="text-xs text-muted-foreground">Search by name or email</p>
+              <p className="text-xs text-muted-foreground">Search by name, email, or phone</p>
             </div>
             <Button
               type="button"
@@ -260,8 +284,7 @@ export function CellPersonPicker({
                   ministerCandidates.length === 0 &&
                   !isFetching ? (
                     <li className="px-4 py-6 text-center text-sm text-muted-foreground">
-                      No eligible people found. Try Add New or check they have a congregant login
-                      linked to their member record.
+                      No eligible people found. Try Add New or a different search.
                     </li>
                   ) : null}
                 {ministerCandidates.map((c) => (
@@ -272,7 +295,7 @@ export function CellPersonPicker({
                         'w-full px-4 py-2.5 text-left text-sm hover:bg-muted',
                         c.id === value && 'bg-muted/80 font-medium',
                       )}
-                      onClick={() => pickMinister(c)}
+                      onClick={() => void pickMinister(c)}
                     >
                       {formatMinister(c)}
                     </button>

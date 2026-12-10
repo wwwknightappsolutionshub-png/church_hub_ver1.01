@@ -58,6 +58,7 @@ import { MemberPrivacyService } from '../member-privacy/member-privacy.service';
 import { SecurityAuditService } from '../../common/security/security-audit.service';
 import {
   grantCellMinisterRole,
+  resolveUserIdForCellMinisterMember,
   revokeRefreshTokensForUser,
   syncCellMinisterRoleForUser,
 } from './cell-minister-role.util';
@@ -533,7 +534,7 @@ export class MinistryCellsService {
     user: AuthUser,
     churchId: string,
     branchId: string,
-    body: { leaderUserId: string },
+    body: { leaderUserId?: string; memberId?: string },
   ) {
     await this.access.assertLeadership(user, churchId);
     const branch = await this.getBranchOrThrow(churchId, branchId);
@@ -542,10 +543,25 @@ export class MinistryCellsService {
         'This cell already has a minister. Remove the current minister before reassigning.',
       );
     }
-    await this.assertLeaderAvailable(churchId, body.leaderUserId);
+    let leaderUserId = body.leaderUserId;
+    let assignedMemberId: string | undefined;
+    if (body.memberId) {
+      assignedMemberId = body.memberId;
+      await this.assertMemberEligibleForCellLeadership(churchId, body.memberId);
+      const linked = await resolveUserIdForCellMinisterMember(
+        this.prisma,
+        churchId,
+        body.memberId,
+      );
+      leaderUserId = linked.userId;
+    }
+    if (!leaderUserId) {
+      throw new BadRequestException('leaderUserId or memberId is required');
+    }
+    await this.assertLeaderAvailable(churchId, leaderUserId);
     const wrote = await this.prisma.cellBranch.updateMany({
       where: { id: branchId, churchId },
-      data: { leaderUserId: body.leaderUserId },
+      data: { leaderUserId },
     });
     if (wrote.count !== 1) throw new NotFoundException('Branch not found');
     const updated = await this.prisma.cellBranch.findFirst({
@@ -554,16 +570,20 @@ export class MinistryCellsService {
     });
     if (!updated) throw new NotFoundException('Branch not found');
 
-    await grantCellMinisterRole(this.prisma, body.leaderUserId);
-    await this.sendCellMinisterWelcome(churchId, body.leaderUserId, updated.name);
+    await grantCellMinisterRole(this.prisma, leaderUserId);
+    await this.sendCellMinisterWelcome(churchId, leaderUserId, updated.name);
 
     await this.securityAudit.append({
       churchId,
       actorId: user.userId,
       action: 'CELL_MINISTER_ASSIGNED',
       targetType: 'User',
-      targetId: body.leaderUserId,
-      metadata: { branchId, branchName: updated.name },
+      targetId: leaderUserId,
+      metadata: {
+        branchId,
+        branchName: updated.name,
+        ...(assignedMemberId ? { memberId: assignedMemberId } : {}),
+      },
     });
 
     return updated;
@@ -2981,37 +3001,102 @@ export class MinistryCellsService {
       excludeBranchId: query.excludeBranchId,
     });
     const q = (query.search?.trim() ?? '').slice(0, 80);
-    const rows =
-      q.length >= 2
-        ? await this.prisma.user.findMany({
+    const tokens = q.split(/\s+/).filter((t) => t.length > 0);
+    const memberRows =
+      tokens.length >= 1 && q.length >= 2
+        ? await this.prisma.member.findMany({
             where: {
               churchId,
-              isActive: true,
-              member: { isNot: null },
-              ...(excluded.size > 0 ? { id: { notIn: [...excluded] } } : {}),
-              OR: [
-                { firstName: { contains: q, mode: 'insensitive' } },
-                { lastName: { contains: q, mode: 'insensitive' } },
-                { email: { contains: q, mode: 'insensitive' } },
-              ],
+              deletedAt: null,
+              AND: tokens.map((token) => ({
+                OR: [
+                  { firstName: { contains: token, mode: 'insensitive' } },
+                  { lastName: { contains: token, mode: 'insensitive' } },
+                  { email: { contains: token, mode: 'insensitive' } },
+                  { workEmail: { contains: token, mode: 'insensitive' } },
+                  { phone: { contains: token, mode: 'insensitive' } },
+                  { cellPhone: { contains: token, mode: 'insensitive' } },
+                ],
+              })),
             },
-            select: { id: true, firstName: true, lastName: true, email: true },
+            select: {
+              id: true,
+              userId: true,
+              firstName: true,
+              lastName: true,
+              email: true,
+              workEmail: true,
+              user: { select: { id: true, isActive: true } },
+            },
             orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
-            take: 40,
+            take: 60,
           })
         : [];
 
-    const includeId = query.includeUserId?.trim();
-    if (includeId && !rows.some((r) => r.id === includeId)) {
-      const extra = await this.prisma.user.findFirst({
-        where: { id: includeId, churchId, isActive: true, member: { isNot: null } },
-        select: { id: true, firstName: true, lastName: true, email: true },
+    const rows = memberRows
+      .filter((m) => {
+        if (m.userId && (!m.user || !m.user.isActive)) return false;
+        if (m.userId && excluded.has(m.userId)) return false;
+        return true;
+      })
+      .slice(0, 40)
+      .map((m) => {
+        const email = (m.email ?? m.workEmail)?.trim() ?? null;
+        const userId = m.userId ?? null;
+        return {
+          memberId: m.id,
+          userId,
+          id: userId ?? m.id,
+          firstName: m.firstName,
+          lastName: m.lastName,
+          email: email ?? '',
+          needsLogin: !userId,
+        };
       });
-      if (extra && (await this.mayIncludeCellMinisterCandidate(churchId, includeId, excluded, query.excludeBranchId))) {
+
+    const includeId = query.includeUserId?.trim();
+    if (includeId && !rows.some((r) => r.userId === includeId || r.id === includeId)) {
+      const extraUser = await this.prisma.user.findFirst({
+        where: { id: includeId, churchId, isActive: true, member: { isNot: null } },
+        select: { id: true, firstName: true, lastName: true, email: true, member: { select: { id: true } } },
+      });
+      if (
+        extraUser?.member &&
+        (await this.mayIncludeCellMinisterCandidate(churchId, includeId, excluded, query.excludeBranchId))
+      ) {
+        const extra = {
+          memberId: extraUser.member.id,
+          userId: extraUser.id,
+          id: extraUser.id,
+          firstName: extraUser.firstName,
+          lastName: extraUser.lastName,
+          email: extraUser.email ?? '',
+          needsLogin: false,
+        };
         return [extra, ...rows];
       }
     }
     return rows;
+  }
+
+  async provisionCellLeadershipMemberLogin(
+    user: AuthUser,
+    churchId: string,
+    memberId: string,
+  ) {
+    await this.access.assertLeadership(user, churchId);
+    await this.assertMemberEligibleForCellLeadership(churchId, memberId);
+    const result = await resolveUserIdForCellMinisterMember(this.prisma, churchId, memberId);
+    await this.assertLeaderAvailable(churchId, result.userId);
+    await this.securityAudit.append({
+      churchId,
+      actorId: user.userId,
+      action: 'CELL_LEADERSHIP_LOGIN_PROVISIONED',
+      targetType: 'Member',
+      targetId: memberId,
+      metadata: { userId: result.userId, createdUser: result.createdUser },
+    });
+    return { userId: result.userId, createdUser: result.createdUser };
   }
 
   /** includeUserId may only surface the current minister for the branch being edited. */
@@ -3080,6 +3165,34 @@ export class MinistryCellsService {
     });
     if (!branch) throw new NotFoundException('Branch not found');
     return branch;
+  }
+
+  private async assertMemberEligibleForCellLeadership(churchId: string, memberId: string) {
+    const member = await this.prisma.member.findFirst({
+      where: { id: memberId, churchId, deletedAt: null },
+      select: { id: true, userId: true, email: true, workEmail: true },
+    });
+    if (!member) throw new NotFoundException('Member not found');
+
+    const email = (member.email ?? member.workEmail)?.trim().toLowerCase();
+    if (!email) {
+      throw new BadRequestException(
+        'Email is required on the member profile to assign a cell minister login',
+      );
+    }
+
+    if (member.userId) {
+      await this.assertLeaderAvailable(churchId, member.userId);
+      return;
+    }
+
+    const existingUser = await this.prisma.user.findFirst({
+      where: { email, churchId, isActive: true },
+      select: { id: true },
+    });
+    if (existingUser) {
+      await this.assertLeaderAvailable(churchId, existingUser.id);
+    }
   }
 
   private async assertLeaderAvailable(

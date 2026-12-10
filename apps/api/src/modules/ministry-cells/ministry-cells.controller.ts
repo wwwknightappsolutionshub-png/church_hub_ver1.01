@@ -59,8 +59,10 @@ import {
 import {
   AssignCellMinisterSchema,
   PokeCellMemberSchema,
+  ProvisionCellLeadershipLoginSchema,
   type AssignCellMinisterInput,
   type PokeCellMemberInput,
+  type ProvisionCellLeadershipLoginInput,
 } from './dto/assign-cell-minister.dto';
 import {
   DeputyRemovalRequestSchema,
@@ -799,6 +801,17 @@ export class MinistryCellsController {
     },
   ) {
     return this.service.createReminder(user, churchId, body);
+  }
+
+  @Post('leadership/provision-member-login')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  provisionCellLeadershipMemberLogin(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @ZodBody(ProvisionCellLeadershipLoginSchema) body: ProvisionCellLeadershipLoginInput,
+  ) {
+    return this.service.provisionCellLeadershipMemberLogin(user, churchId, body.memberId);
   }
 
   @Get('cell-minister-candidates')

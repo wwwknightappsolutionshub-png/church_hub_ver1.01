@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Delete,
   Get,
   Param,
@@ -37,6 +38,7 @@ import { MemberAdmin, MemberCreate, Roles } from '../auth/decorators';
 import { ChurchChopAttendanceService } from './church-chop-attendance.service';
 import { ChurchChopPoolService } from './church-chop-pool.service';
 import { ChurchContactIdentityService } from '../../common/identity/church-contact-identity.service';
+import { ContactIdentityProbeService } from '../../common/identity/contact-identity-probe.service';
 import { CONTACT_IDENTITY_EXISTS_MESSAGE } from '@church-hub/shared-types';
 import {
   assertContactIdentityExcludeAllowed,
@@ -73,6 +75,7 @@ export class MembershipController {
     private readonly churchChopPool: ChurchChopPoolService,
     private readonly contactIdentity: ChurchContactIdentityService,
     private readonly membershipAccess: MembershipAccessService,
+    private readonly contactProbes: ContactIdentityProbeService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -133,6 +136,40 @@ export class MembershipController {
   @Get('stats')
   getStats(@ChurchId() churchId: string) {
     return this.membershipService.getStats(churchId);
+  }
+
+  @Get('members/lookup')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Look up a congregant by email or phone (Pastor / Admin)' })
+  async lookupMemberByContact(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Req() req: Request,
+    @Query('email') email?: string,
+    @Query('phone') phone?: string,
+  ) {
+    const canView = await this.membershipAccess.canViewMembershipDirectory(user.userId, churchId);
+    if (!canView) {
+      throw new ForbiddenException('Church admin or pastor access required');
+    }
+    const emailNorm = email ? normalizeChurchContactEmail(email) : undefined;
+    const phoneNorm = phone ? normalizeChurchContactPhone(phone) : undefined;
+    if (!emailNorm && !phoneNorm) {
+      throw new BadRequestException('Provide a valid email or phone to look up');
+    }
+    const ip = clientIpFromRequest(req);
+    this.contactProbes.recordProbe({
+      churchId,
+      ip,
+      route: 'membership/members/lookup',
+    });
+    return this.membershipService.lookupMemberByContact(
+      user,
+      churchId,
+      { email: emailNorm ?? undefined, phone: phoneNorm ?? undefined },
+      ip,
+    );
   }
 
   @Get('members')
