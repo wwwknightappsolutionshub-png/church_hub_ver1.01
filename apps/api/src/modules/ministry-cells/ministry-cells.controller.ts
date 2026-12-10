@@ -101,6 +101,7 @@ export class MinistryCellsController {
   }
 
   @Post('wsf/teaching')
+  @Roles('ADMIN', 'PASTOR')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(

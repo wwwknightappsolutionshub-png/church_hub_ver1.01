@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -196,7 +197,7 @@ export class MinistryCellsService {
         select: { submittedAt: true },
       }),
       this.prisma.cellTeachingResource.findMany({
-        where: { churchId, OR: [{ branchId: null }, { branchId: branch.id }] },
+        where: { churchId, branchId: null },
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
         select: { id: true, title: true, description: true, fileUrl: true, content: true, branchId: true },
       }),
@@ -268,17 +269,16 @@ export class MinistryCellsService {
   }
 
   async uploadCellTeaching(user: AuthUser, churchId: string, file: Express.Multer.File) {
+    await this.access.assertLeadership(user, churchId);
     if (!file?.buffer?.length) throw new BadRequestException('Choose a PDF outline');
-    const { branch } = await this.wsfBranch(user, churchId);
-    const saved = await this.uploads.saveCellOutline(churchId, branch.id, file);
+    const saved = await this.uploads.saveCellOutline(churchId, 'church-wide', file);
     const title = (file.originalname || 'Teaching outline').replace(/\.pdf$/i, '').slice(0, 160);
     return this.prisma.cellTeachingResource.create({
       data: {
         churchId,
-        branchId: branch.id,
         title,
         fileUrl: saved.url,
-        description: 'Uploaded for this cell',
+        description: 'Church-wide teaching outline',
       },
       select: { id: true, title: true, fileUrl: true, branchId: true },
     });
@@ -1444,6 +1444,35 @@ export class MinistryCellsService {
     return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }
 
+  private attendanceMeetingDateKey(meetingDate: Date | null, weekStart: Date): string {
+    return normalizeCellMeetingDateUtc(meetingDate ?? weekStart).toISOString().slice(0, 10);
+  }
+
+  private async assertAttendanceMeetingDateAvailable(
+    churchId: string,
+    branchId: string,
+    meetingDateUtc: Date,
+    excludeAttendanceId?: string,
+  ) {
+    const key = meetingDateUtc.toISOString().slice(0, 10);
+    const rows = await this.prisma.cellAttendance.findMany({
+      where: {
+        churchId,
+        branchId,
+        ...(excludeAttendanceId ? { id: { not: excludeAttendanceId } } : {}),
+      },
+      select: { id: true, meetingDate: true, weekStart: true },
+    });
+    const clash = rows.find(
+      (row) => this.attendanceMeetingDateKey(row.meetingDate, row.weekStart) === key,
+    );
+    if (clash) {
+      throw new ConflictException(
+        'Attendance for this meeting date is already recorded. Edit the existing entry instead.',
+      );
+    }
+  }
+
   async recordAttendance(
     user: AuthUser,
     churchId: string,
@@ -1482,11 +1511,13 @@ export class MinistryCellsService {
     if (!meetingDateRaw) {
       throw new BadRequestException('Meeting date is required (Saturday only)');
     }
-    const meetingDate = assertCellMeetingSaturday(meetingDateRaw);
+    const meetingDate = normalizeCellMeetingDateUtc(assertCellMeetingSaturday(meetingDateRaw));
     const weekStart = body.weekStart ? new Date(body.weekStart) : this.startOfWeek(meetingDate);
     if (Number.isNaN(weekStart.getTime())) {
       throw new BadRequestException('Invalid week start');
     }
+
+    await this.assertAttendanceMeetingDateAvailable(churchId, branchId, meetingDate);
 
     return this.prisma.cellAttendance.create({
       data: {
@@ -1568,10 +1599,17 @@ export class MinistryCellsService {
     const meetingDateRaw = body.meetingDate
       ? body.meetingDate
       : (existing.meetingDate ?? existing.weekStart).toISOString().slice(0, 10);
-    const meetingDate = assertCellMeetingSaturday(meetingDateRaw);
+    const meetingDate = normalizeCellMeetingDateUtc(assertCellMeetingSaturday(meetingDateRaw));
     const weekStart = body.weekStart
       ? new Date(body.weekStart)
       : this.startOfWeek(meetingDate);
+
+    await this.assertAttendanceMeetingDateAvailable(
+      churchId,
+      branchId,
+      meetingDate,
+      attendanceId,
+    );
 
     const row = await this.prisma.cellAttendance.update({
       where: { id: attendanceId },

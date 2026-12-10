@@ -144,6 +144,15 @@ export function BranchWeeklyAttendancePanel({
     return Math.round((sum / sample.length) * 10) / 10;
   }, [records]);
 
+  const duplicateForSelectedDate = useMemo(() => {
+    if (!form.meetingDate || editingId) return null;
+    return (
+      records.find(
+        (r) => toDateInput(r.meetingDate ?? r.weekStart) === form.meetingDate,
+      ) ?? null
+    );
+  }, [records, form.meetingDate, editingId]);
+
   const patchCount = (key: keyof Omit<WeeklyForm, 'meetingDate'>, raw: string) => {
     const next = sanitizeWholeNumberInput(raw);
     setForm((prev) => ({ ...prev, [key]: next }));
@@ -213,6 +222,11 @@ export function BranchWeeklyAttendancePanel({
   const save = async () => {
     if (!validateForm()) {
       toast.error('Fix the highlighted fields — counts must be whole numbers');
+      return;
+    }
+    if (duplicateForSelectedDate) {
+      toast.error('Attendance for this date already exists — use Edit in the history table');
+      startEdit(duplicateForSelectedDate);
       return;
     }
     setBusy(true);
@@ -311,6 +325,18 @@ export function BranchWeeklyAttendancePanel({
             {fieldErrors.meetingDate ? (
               <p className="mt-1 text-xs text-destructive">{fieldErrors.meetingDate}</p>
             ) : null}
+            {duplicateForSelectedDate ? (
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                Attendance for this Saturday is already saved.{' '}
+                <button
+                  type="button"
+                  className="font-medium underline"
+                  onClick={() => startEdit(duplicateForSelectedDate)}
+                >
+                  Edit existing entry
+                </button>
+              </p>
+            ) : null}
           </div>
 
           <div>
@@ -373,7 +399,12 @@ export function BranchWeeklyAttendancePanel({
                     Cancel
                   </Button>
                 ) : null}
-                <Button type="button" className="h-10" onClick={() => void save()} disabled={busy}>
+                <Button
+                  type="button"
+                  className="h-10"
+                  onClick={() => void save()}
+                  disabled={busy || Boolean(duplicateForSelectedDate)}
+                >
                   {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                   {editingId ? 'Save changes' : 'Record attendance'}
                 </Button>
