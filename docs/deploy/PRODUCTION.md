@@ -125,6 +125,32 @@ Database rollbacks are **forward-only** unless a release doc specifies a safe re
 | Stop deploy mid-build then `pm2 start` only one app | Leaves partial standalone / version skew |
 | Compile-time Google Fonts (`next/font/google`) on VPS | Build-time network failures; use runtime fonts in `layout.tsx` |
 
+## Faster deploys (optional)
+
+**Wall-clock** on the VPS is dominated by **`next build`** (often 10–25+ minutes on 8 GiB + swap). You cannot make the first compile instant without moving builds off the server, but you can reduce **downtime** and **repeat** deploy time:
+
+| Approach | Effect |
+|----------|--------|
+| **Default (updated `vps-update.sh`)** | API is **restarted after the API build** and stays up during the long web compile — `/api` works while the UI is down. |
+| **`BUILD_WEB_ONLY=1`** | UI-only change: skip Nest compile; ~minutes saved. |
+| **`BUILD_API_ONLY=1`** | API-only change: skip `next build`; web stays on previous standalone until you deploy web. |
+| **`DEPLOY_SKIP_BUILD=1`** | Same git commit as `logs/.last-deploy-sha`: skip both compiles (migrate + PM2 only). Use after a failed health check or PM2 fix — not after code changes. |
+| **`FORCE_REBUILD=1`** | Ignore skip flags; full compile. |
+| **Build in CI, ship artifacts** | Fastest production path long-term: GitHub Actions runs `preflight`, uploads `apps/api/dist` + `apps/web/.next/standalone`, VPS rsync + migrate + PM2 (custom pipeline — not wired yet). |
+| **Server** | Free RAM before deploy (`free -h`); heavy swap slows Node — avoid running other large builds in parallel. |
+
+Example UI hotfix on VPS (same commit family, web files only):
+
+```bash
+FORCE_REBUILD=0 BUILD_WEB_ONLY=1 nohup ./scripts/deploy/vps-update.sh > logs/deploy-web-only.log 2>&1 &
+```
+
+Re-run without recompiling (e.g. migrate/PM2 fix only):
+
+```bash
+DEPLOY_SKIP_BUILD=1 nohup ./scripts/deploy/vps-update.sh > logs/deploy-skip-build.log 2>&1 &
+```
+
 ## Related docs
 
 | Doc | Purpose |

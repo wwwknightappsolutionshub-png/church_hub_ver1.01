@@ -22,6 +22,10 @@
 #   GIT_TAG          — informational; set by vps-deploy-release.sh after checkout
 #   SKIP_GIT=1       — skip git fetch/pull/checkout (used by vps-deploy-release.sh)
 #   FORCE_GIT_RESET=1 — git reset --hard origin/$GIT_BRANCH
+#   FORCE_REBUILD=1  — always compile (default when commit or env changes)
+#   DEPLOY_SKIP_BUILD=1 — skip compile if logs/.last-deploy-sha matches HEAD and artifacts exist
+#   BUILD_API_ONLY=1 — compile API only; reuse existing web standalone
+#   BUILD_WEB_ONLY=1 — compile web only; reload API without nest build (web+api must already match)
 
 set -euo pipefail
 
@@ -53,6 +57,22 @@ wait_pm2_online() {
   done
   echo "pm2 $name -> still '$status' after ${max}s" >&2
   return 1
+}
+
+start_church_hub_api() {
+  if [[ "$(pm2_app_status church-hub-api)" == "online" ]]; then
+    echo "==> PM2 reload API"
+    pm2 reload "$ECOSYSTEM" --only church-hub-api --update-env
+  elif pm2 describe church-hub-api >/dev/null 2>&1; then
+    echo "==> PM2 start API (was stopped/errored)"
+    pm2 start "$ECOSYSTEM" --only church-hub-api --update-env
+  else
+    echo "==> PM2 start API (first run)"
+    pm2 start "$ECOSYSTEM" --only church-hub-api --update-env
+  fi
+  if ! wait_pm2_online church-hub-api 45; then
+    deploy_failed "church-hub-api did not reach online status" api
+  fi
 }
 
 wait_http_ok() {
@@ -168,20 +188,12 @@ corepack prepare pnpm@9.14.2 --activate 2>/dev/null || true
 echo "==> pnpm install"
 pnpm install --frozen-lockfile --prod=false
 
-echo "==> Free RAM before heavy builds (stop web+api briefly; both restart after)"
-free -h || true
-if pm2 describe church-hub-web >/dev/null 2>&1; then
-  pm2 stop church-hub-web 2>/dev/null || true
-fi
-if pm2 describe church-hub-api >/dev/null 2>&1; then
-  pm2 stop church-hub-api 2>/dev/null || true
-fi
-free -h || true
+WEB="$ROOT/apps/web"
+STANDALONE="$WEB/.next/standalone"
+LAST_SHA_FILE="$ROOT/logs/.last-deploy-sha"
+FULL_SHA="$(git rev-parse HEAD)"
+API_DIST="$ROOT/apps/api/dist/src/main.js"
 
-echo "==> Build shared-types + API"
-export NODE_ENV=production
-# Cap heap below typical VPS free RAM; with swap, 3072 is safer than 4096.
-export NODE_OPTIONS="--max-old-space-size=3072"
 run_build() {
   if command -v setsid >/dev/null 2>&1; then
     setsid "$@"
@@ -190,39 +202,91 @@ run_build() {
     "$@"
   fi
 }
-run_build pnpm --filter @church-hub/shared-types build
-run_build pnpm --filter @church-hub/api exec prisma generate
-run_build pnpm --filter @church-hub/api build
 
-echo "==> Build web (NEXT_PUBLIC_* from .env)"
+NEED_API_BUILD=1
+NEED_WEB_BUILD=1
+if [[ "${FORCE_REBUILD:-0}" == "1" ]]; then
+  echo "==> FORCE_REBUILD=1 — full compile"
+elif [[ "${BUILD_API_ONLY:-0}" == "1" ]]; then
+  NEED_WEB_BUILD=0
+  echo "==> BUILD_API_ONLY=1 — skip web compile"
+elif [[ "${BUILD_WEB_ONLY:-0}" == "1" ]]; then
+  NEED_API_BUILD=0
+  echo "==> BUILD_WEB_ONLY=1 — skip API compile"
+elif [[ "${DEPLOY_SKIP_BUILD:-0}" == "1" && -f "$LAST_SHA_FILE" && "$(cat "$LAST_SHA_FILE")" == "$FULL_SHA" ]]; then
+  if [[ -f "$API_DIST" && -f "$STANDALONE/apps/web/server.js" ]]; then
+    NEED_API_BUILD=0
+    NEED_WEB_BUILD=0
+    echo "==> DEPLOY_SKIP_BUILD=1 — commit unchanged; reusing existing artifacts"
+  else
+    echo "==> DEPLOY_SKIP_BUILD requested but artifacts missing — building anyway"
+  fi
+fi
+
+export NODE_ENV=production
 export NODE_OPTIONS="--max-old-space-size=3072"
-run_build pnpm --filter @church-hub/web build
-WEB="$ROOT/apps/web"
-STANDALONE="$WEB/.next/standalone"
+
+if [[ "$NEED_API_BUILD" == "1" ]]; then
+  echo "==> Free RAM for API build (stop web+api; API restarts before web compile)"
+  free -h || true
+  if pm2 describe church-hub-web >/dev/null 2>&1; then
+    pm2 stop church-hub-web 2>/dev/null || true
+  fi
+  if pm2 describe church-hub-api >/dev/null 2>&1; then
+    pm2 stop church-hub-api 2>/dev/null || true
+  fi
+  free -h || true
+
+  echo "==> Build shared-types + API"
+  run_build pnpm --filter @church-hub/shared-types build
+  run_build pnpm --filter @church-hub/api exec prisma generate
+  run_build pnpm --filter @church-hub/api build
+
+  export CHURCHHUB_ROOT="$ROOT"
+  echo "==> Start API before web build (keeps /api up during long Next compile)"
+  start_church_hub_api
+elif [[ "${BUILD_WEB_ONLY:-0}" == "1" ]]; then
+  export CHURCHHUB_ROOT="$ROOT"
+  echo "==> BUILD_WEB_ONLY: reload API env without compile"
+  start_church_hub_api
+fi
+
+if [[ "$NEED_WEB_BUILD" == "1" ]]; then
+  if [[ "$NEED_API_BUILD" == "0" ]]; then
+    if pm2 describe church-hub-web >/dev/null 2>&1; then
+      pm2 stop church-hub-web 2>/dev/null || true
+    fi
+  fi
+  echo "==> Build web (NEXT_PUBLIC_* from .env)"
+  export NODE_OPTIONS="--max-old-space-size=3072"
+  run_build pnpm --filter @church-hub/web build
+fi
+
 if [[ ! -f "$STANDALONE/apps/web/server.js" ]]; then
   echo "ERROR: standalone server missing at $STANDALONE/apps/web/server.js" >&2
   exit 1
 fi
-mkdir -p "$STANDALONE/apps/web/.next"
-rsync -a "$WEB/.next/static/" "$STANDALONE/apps/web/.next/static/"
-rsync -a "$WEB/public/" "$STANDALONE/apps/web/public/"
+if [[ "$NEED_WEB_BUILD" == "1" ]]; then
+  mkdir -p "$STANDALONE/apps/web/.next"
+  rsync -a "$WEB/.next/static/" "$STANDALONE/apps/web/.next/static/"
+  rsync -a "$WEB/public/" "$STANDALONE/apps/web/public/"
 
-# opengraph-image / twitter-image routes require sharp in standalone output
-if ! (cd "$STANDALONE" && node -e "require('sharp')" 2>/dev/null); then
-  echo "==> Installing sharp into standalone bundle"
-  (cd "$STANDALONE" && npm install sharp@0.33.5 --omit=dev --no-package-lock --no-save) || {
-    echo "ERROR: sharp install failed — OG image routes will crash web" >&2
-    exit 1
-  }
-fi
-if ! (cd "$STANDALONE" && node -e "require('sharp')" 2>/dev/null); then
-  deploy_failed "sharp missing in standalone after install — aborting deploy" web
-fi
-LOGIN_CHUNK_FILE=$(find "$STANDALONE/apps/web/.next/static/chunks/app/login" -name 'page-*.js' 2>/dev/null | head -1 || true)
-if [[ -z "$LOGIN_CHUNK_FILE" ]]; then
-  echo "WARN: login page chunk missing under standalone .next/static" >&2
-else
-  echo "Login chunk present: $(basename "$LOGIN_CHUNK_FILE")"
+  if ! (cd "$STANDALONE" && node -e "require('sharp')" 2>/dev/null); then
+    echo "==> Installing sharp into standalone bundle"
+    (cd "$STANDALONE" && npm install sharp@0.33.5 --omit=dev --no-package-lock --no-save) || {
+      echo "ERROR: sharp install failed — OG image routes will crash web" >&2
+      exit 1
+    }
+  fi
+  if ! (cd "$STANDALONE" && node -e "require('sharp')" 2>/dev/null); then
+    deploy_failed "sharp missing in standalone after install — aborting deploy" web
+  fi
+  LOGIN_CHUNK_FILE=$(find "$STANDALONE/apps/web/.next/static/chunks/app/login" -name 'page-*.js' 2>/dev/null | head -1 || true)
+  if [[ -z "$LOGIN_CHUNK_FILE" ]]; then
+    echo "WARN: login page chunk missing under standalone .next/static" >&2
+  else
+    echo "Login chunk present: $(basename "$LOGIN_CHUNK_FILE")"
+  fi
 fi
 
 echo "==> Database migrations"
@@ -237,20 +301,7 @@ export CHURCHHUB_ROOT="$ROOT"
 echo "==> Rotate PM2 logs (avoid stale errors from prior deploys)"
 rotate_pm2_logs
 
-if [[ "$(pm2_app_status church-hub-api)" == "online" ]]; then
-  echo "==> PM2 reload API"
-  pm2 reload "$ECOSYSTEM" --only church-hub-api --update-env
-elif pm2 describe church-hub-api >/dev/null 2>&1; then
-  echo "==> PM2 start API (was stopped/errored)"
-  pm2 start "$ECOSYSTEM" --only church-hub-api --update-env
-else
-  echo "==> PM2 start API (first run)"
-  pm2 start "$ECOSYSTEM" --only church-hub-api --update-env
-fi
-
-if ! wait_pm2_online church-hub-api 45; then
-  deploy_failed "church-hub-api did not reach online status after reload" api
-fi
+start_church_hub_api
 
 echo "==> PM2 restart web (always after successful standalone build)"
 pm2 delete church-hub-web 2>/dev/null || true
@@ -279,4 +330,5 @@ if ! wait_http_ok "http://127.0.0.1:${WEB_PORT}/images/auth-side-visual.svg" "au
   deploy_failed "web static assets not reachable on :${WEB_PORT}" web
 fi
 
+echo "$FULL_SHA" >"$LAST_SHA_FILE"
 echo "Deployed $GIT_COMMIT under PM2. Nginx: / -> ${WEB_PORT}, /api/ -> ${API_PORT}"

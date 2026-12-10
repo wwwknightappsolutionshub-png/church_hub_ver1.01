@@ -163,7 +163,7 @@ export function CellLeaderRegisterForm({
         value={lookupPhone}
         onChange={(e) => setLookupPhone(filterPhoneTyping(e.target.value))}
       />
-      <motionButtons busy={busy} onCancel={onCancel} onLookup={() => void runLookup()} />
+      <LookupActions busy={busy} onCancel={onCancel} onLookup={() => void runLookup()} />
       {hit ? (
         <div className="space-y-2 rounded-md border border-border bg-background p-3 text-sm">
           <p className="font-medium">
@@ -185,7 +185,7 @@ export function CellLeaderRegisterForm({
   );
 }
 
-function motionButtons({
+function LookupActions({
   busy,
   onCancel,
   onLookup,
