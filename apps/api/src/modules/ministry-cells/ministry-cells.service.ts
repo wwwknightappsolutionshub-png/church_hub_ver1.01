@@ -21,6 +21,8 @@ import { CommunicationsQueueService } from '../communications/communications-que
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
 import { SmsAdapter } from '../notifications/adapters/sms.adapter';
 import { trySendWhatsApp } from '../notifications/try-send-whatsapp';
+import { AuthService } from '../auth/auth.service';
+import { AutomationEmailTemplatesService } from '../automation/automation-email-templates.service';
 import { UploadsService } from '../uploads/uploads.service';
 import {
   escapeHtml,
@@ -112,6 +114,8 @@ export class MinistryCellsService {
     private readonly memberPrivacy: MemberPrivacyService,
     private readonly uploads: UploadsService,
     private readonly securityAudit: SecurityAuditService,
+    private readonly auth: AuthService,
+    private readonly emailTemplates: AutomationEmailTemplatesService,
   ) {}
 
   async getContext(user: AuthUser, churchId: string) {
@@ -3245,33 +3249,93 @@ export class MinistryCellsService {
   private async sendCellMinisterWelcome(churchId: string, userId: string, cellName: string) {
     const user = await this.prisma.user.findFirst({
       where: { id: userId, churchId },
-      select: { email: true, firstName: true, lastName: true, phone: true },
-    });
-    const church = await this.prisma.church.findUnique({
-      where: { id: churchId },
-      select: { name: true },
-    });
-    if (!user?.email) return;
-    const subject = `You are now Cell Minister for ${cellName}`;
-    const body = `Hello ${user.firstName},\n\nYou have been assigned as Cell Minister for ${cellName} at ${church?.name ?? 'your church'}.\n\nSign in to Church Hub to use your Cell Minister workspace: roll call, attendance, members, and reminders.\n`;
-    await this.email.send({
-      to: user.email,
-      subject,
-      body,
-      html: `<p>${escapeHtml(body).replace(/\n/g, '<br/>')}</p>`,
-      churchId,
-      purpose: 'onboarding',
-    });
-    await this.prisma.notification.create({
-      data: {
-        churchId,
-        userId,
-        title: subject,
-        body: body.slice(0, 2000),
-        type: 'GENERAL',
-        data: { kind: 'CELL_MINISTER_WELCOME', cellName },
+      select: {
+        email: true,
+        firstName: true,
+        lastName: true,
+        phone: true,
+        mustChangePassword: true,
+        lastLoginAt: true,
       },
     });
+    if (!user?.email) return;
+
+    const needsPasswordSetup =
+      user.mustChangePassword || user.lastLoginAt == null;
+
+    let setPasswordUrl = '';
+    if (needsPasswordSetup) {
+      try {
+        setPasswordUrl = await this.auth.createPasswordSetupLink(userId);
+      } catch (err) {
+        this.logger.warn(
+          `Password setup link failed for cell minister ${user.email}: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+      }
+    }
+
+    try {
+      const church = await this.prisma.church.findUnique({
+        where: { id: churchId },
+        select: { name: true },
+      });
+      const hasLink = Boolean(setPasswordUrl);
+      const setPasswordBlock = hasLink
+        ? `<p style="margin:0;"><a href="${setPasswordUrl}" style="display:inline-block;background:#1e3a5f;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:600;">Set your password</a></p>
+<p style="margin:12px 0 0;font-size:12px;color:#94a3b8;word-break:break-all;">Or copy this link:<br/>${setPasswordUrl}</p>`
+        : `<p style="margin:0;font-size:13px;color:#64748b;">Sign in with your existing ChurchHub password.</p>`;
+
+      const rendered = await this.emailTemplates.render(churchId, 'CELL_MINISTER_WELCOME', {
+        churchName: church?.name ?? 'Your church',
+        cellName,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        fullName: `${user.firstName} ${user.lastName}`.trim(),
+        email: user.email,
+        setPasswordUrl:
+          setPasswordUrl || 'Contact your church admin if you need a password reset.',
+        passwordSetupBlurb: hasLink
+          ? 'For security, we do not send passwords by email. Use the secure link below to choose your password (expires in 45 minutes).'
+          : 'Your ChurchHub login is ready — use the password you already set.',
+        setPasswordBlock,
+      });
+      const plain = rendered.bodyHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      await this.email.send({
+        to: user.email,
+        subject: rendered.subject,
+        body: plain,
+        html: rendered.bodyHtml,
+        churchId,
+        purpose: 'onboarding',
+      });
+      const waBody = hasLink
+        ? `${rendered.subject}\n\nHi ${user.firstName}, you are Cell Minister for ${cellName}. Check your email for a one-time set-password link (expires in 45 minutes).`
+        : `${rendered.subject}\n\nHi ${user.firstName}, you are Cell Minister for ${cellName}. Sign in with your existing ChurchHub password.`;
+      await trySendWhatsApp(this.sms, this.logger, {
+        to: user.phone,
+        body: waBody,
+        churchId,
+        label: 'Cell minister welcome',
+      });
+      await this.prisma.notification.create({
+        data: {
+          churchId,
+          userId,
+          title: rendered.subject,
+          body: plain.slice(0, 2000),
+          type: 'GENERAL',
+          data: { kind: 'CELL_MINISTER_WELCOME', cellName },
+        },
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Cell minister welcome email failed for ${user.email}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
   }
 
   private async resolveProvinceIdForPostcode(

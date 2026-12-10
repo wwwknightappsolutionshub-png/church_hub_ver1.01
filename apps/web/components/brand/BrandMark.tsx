@@ -5,6 +5,8 @@ interface BrandMarkProps {
   variant?: 'light' | 'dark';
   showTagline?: boolean;
   size?: 'sm' | 'md' | 'lg';
+  /** Stack icon above wordmark (hero/auth). Default: horizontal row for nav bars. */
+  stacked?: boolean;
 }
 
 /** Shared Church_Hub mark — geometric hub node + gold accent. */
@@ -58,6 +60,7 @@ export function BrandMark({
   variant = 'dark',
   showTagline = false,
   size = 'md',
+  stacked = false,
 }: BrandMarkProps) {
   const isLight = variant === 'light';
   const iconBox =
@@ -65,7 +68,13 @@ export function BrandMark({
   const titleSize = size === 'lg' ? 'text-xl' : size === 'sm' ? 'text-base' : 'text-lg';
 
   return (
-    <div className={cn('inline-flex flex-col items-center gap-3 sm:inline-flex sm:flex-row sm:items-center', className)}>
+    <div
+      className={cn(
+        'inline-flex max-w-full items-center gap-2',
+        stacked ? 'flex-col gap-3 sm:flex-row sm:items-center' : 'flex-row',
+        className,
+      )}
+    >
       <div
         className={cn(
           'shrink-0 overflow-hidden rounded-xl shadow-brand',
@@ -75,7 +84,12 @@ export function BrandMark({
       >
         <BrandIcon variant={variant} />
       </div>
-      <div className={cn('text-center sm:text-left', showTagline ? '' : 'flex items-center')}>
+      <div
+        className={cn(
+          stacked ? 'text-center sm:text-left' : 'min-w-0 text-left',
+          showTagline ? '' : 'flex items-center',
+        )}
+      >
         <p
           className={cn(
             'font-bold leading-tight tracking-tight',

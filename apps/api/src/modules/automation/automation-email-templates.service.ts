@@ -48,6 +48,25 @@ const SYSTEM_DEFAULTS: Record<
 <p>After you can sign in, open Service Unit Hub to manage your unit.</p>`,
     }),
   },
+  CELL_MINISTER_WELCOME: {
+    name: 'Cell Minister Welcome',
+    subject: 'You are Cell Minister for {{cellName}} — {{churchName}}',
+    sortOrder: 8,
+    bodyHtml: celebrationEmailShell({
+      eyebrow: 'Cell Leadership',
+      headline: 'Welcome, {{firstName}}!',
+      subhead: 'You have been appointed Cell Minister',
+      bodyHtml: `<p>Dear {{fullName}},</p>
+<p>You have been assigned as <strong>Cell Minister</strong> for <strong>{{cellName}}</strong> at <strong>{{churchName}}</strong>.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;background:#f8fafc;border-left:4px solid ${BRAND};border-radius:8px;">
+<tr><td style="padding:16px 20px;font-family:system-ui,sans-serif;">
+<p style="margin:0 0 8px;"><strong>Sign-in email:</strong> {{email}}</p>
+<p style="margin:0 0 12px;font-size:13px;color:#64748b;">{{passwordSetupBlurb}}</p>
+{{setPasswordBlock}}
+</td></tr></table>
+<p>After you can sign in, open your Cell Minister workspace for roll call, members, and reminders.</p>`,
+    }),
+  },
   ABSENTEE_FOLLOWUP: {
     name: 'Absentee Follow-up',
     subject: 'We missed you at {{churchName}}',

@@ -35,7 +35,7 @@ export function MarketingFooter() {
       <div className="relative mx-auto max-w-7xl px-6 py-12 lg:px-8 lg:py-14">
         <div className="grid gap-10 lg:grid-cols-12 lg:gap-8">
           <div className="lg:col-span-6">
-            <BrandMark variant="light" showTagline />
+            <BrandMark variant="light" showTagline stacked />
             <p className="mt-5 max-w-md text-sm leading-relaxed text-sidebar-foreground/75">
               Enterprise church community management — membership, discipleship, evangelism,
               and every ministry in one secure platform built for multi-campus operations.

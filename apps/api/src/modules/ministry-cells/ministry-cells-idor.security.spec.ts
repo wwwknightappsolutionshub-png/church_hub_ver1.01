@@ -109,6 +109,8 @@ describe('Ministry cells cross-tenant IDOR', () => {
       {} as never,
       {} as never,
       { append: jest.fn() } as never,
+      {} as never,
+      {} as never,
     );
     await expect(
       service.assignBranchMinister(
@@ -162,6 +164,8 @@ describe('Ministry cells cross-tenant IDOR', () => {
       {} as never,
       {} as never,
       { append: jest.fn() } as never,
+      {} as never,
+      {} as never,
     );
     await service.provisionCellLeadershipMemberLogin(
       { userId: 'admin', churchId: churchA, roles: ['ADMIN'] } as never,

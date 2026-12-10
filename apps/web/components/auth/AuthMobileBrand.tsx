@@ -24,7 +24,7 @@ export function AuthMobileBrand() {
         aria-hidden
       />
       <div className="relative flex flex-col items-center text-center">
-        <BrandMark variant="light" showTagline size="lg" />
+        <BrandMark variant="light" showTagline size="lg" stacked />
         <p className="mt-3 text-xs text-white/65">Sign in to your church workspace</p>
       </div>
     </div>

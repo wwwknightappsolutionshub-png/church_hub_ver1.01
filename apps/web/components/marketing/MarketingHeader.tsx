@@ -17,10 +17,11 @@ export function MarketingHeader() {
   const [open, setOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border/60 bg-background/80 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6 lg:px-8">
-        <Link href="/">
-          <BrandMark showTagline />
+    <header className="sticky top-0 z-50 border-b border-border/60 bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6 lg:px-8">
+        <Link href="/" className="min-w-0 shrink">
+          <BrandMark size="sm" className="sm:hidden" />
+          <BrandMark size="md" className="hidden sm:inline-flex" />
         </Link>
 
         <nav className="hidden items-center gap-8 lg:flex">
@@ -49,32 +50,36 @@ export function MarketingHeader() {
 
         <button
           type="button"
-          className="rounded-lg p-2 lg:hidden"
+          className="-mr-1 shrink-0 rounded-lg p-2 lg:hidden"
           onClick={() => setOpen(!open)}
           aria-label="Toggle menu"
+          aria-expanded={open}
         >
           {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
       </div>
 
       {open && (
-        <div className="border-t border-border bg-background px-6 py-4 lg:hidden">
-          <nav className="flex flex-col gap-3">
+        <div className="border-t border-border bg-background px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 lg:hidden">
+          <p className="mb-4 text-xs font-medium tracking-wide text-muted-foreground">
+            Unified System. One Body
+          </p>
+          <nav className="flex flex-col gap-1">
             {navLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className="text-sm font-medium"
+                className="rounded-md px-2 py-2.5 text-sm font-medium hover:bg-muted"
                 onClick={() => setOpen(false)}
               >
                 {link.label}
               </Link>
             ))}
-            <div className="mt-2 flex flex-col gap-2">
-              <Button variant="outline" asChild>
+            <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
+              <Button variant="outline" asChild className="h-10 w-full justify-center">
                 <Link href="/login">Sign in</Link>
               </Button>
-              <Button asChild>
+              <Button asChild className="h-10 w-full justify-center">
                 <Link href="/register">Start free trial</Link>
               </Button>
             </div>
