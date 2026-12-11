@@ -40,6 +40,7 @@ import {
   type AnalyticsReportMeta,
 } from '@/lib/ministry-cells-analytics-report';
 import { Button } from '@/components/ui/button';
+import { DASHBOARD_MODAL_OVERLAY_CN, dashboardModalPanelCn } from '@/components/ui/responsive-dashboard-modal';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DateField } from '@/components/ui/date-field';
 import { Input } from '@/components/ui/input';
@@ -550,11 +551,11 @@ export function MinistryCellsAnalyticsPanel({
       analytics
         ? createPortal(
             <div
-              className="fixed inset-0 z-[120] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+              className={DASHBOARD_MODAL_OVERLAY_CN}
               onClick={() => setPreviewOpen(false)}
             >
               <div
-                className="flex max-h-[min(94vh,40rem)] w-full max-w-4xl flex-col overflow-hidden rounded-t-2xl bg-background shadow-xl sm:rounded-2xl"
+                className={dashboardModalPanelCn('max-w-4xl max-h-[min(94vh,40rem)]')}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="analytics-report-preview-title"

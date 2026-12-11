@@ -236,7 +236,7 @@ export function FamilyEditorDialog({
 
   if (loading) {
     const overlay = (
-      <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50">
+      <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     );

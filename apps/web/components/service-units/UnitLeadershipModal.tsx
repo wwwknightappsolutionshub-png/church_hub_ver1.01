@@ -14,13 +14,13 @@ import {
   parseOptionalFlexiblePhone,
 } from '@/lib/contact-validation';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
-import { useMobileOrTabletViewport } from '@/lib/hooks/use-mobile-or-tablet-viewport';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { formatMemberName } from '@/lib/service-unit-utils';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ResponsiveDashboardModal } from '@/components/ui/responsive-dashboard-modal';
 import { cn } from '@/lib/utils';
 
 type Mode = 'roster' | 'form';
@@ -31,6 +31,8 @@ interface ChurchMemberOption {
   firstName: string;
   lastName: string;
   email?: string | null;
+  /** Present when the API omits the address (unit admin roster). */
+  hasEmail?: boolean;
   phone?: string | null;
 }
 
@@ -67,7 +69,6 @@ export function UnitLeadershipModal({
 }) {
   const queryClient = useQueryClient();
   const { isChurchStaff } = useModuleAccess();
-  const { isMobileTablet } = useMobileOrTabletViewport();
   const active = open || embedded;
   const [mode, setMode] = useState<Mode>('roster');
   const [busy, setBusy] = useState(false);
@@ -186,7 +187,8 @@ export function UnitLeadershipModal({
         }
         if (mode === 'roster') {
           const selected = rosterOptions.find((m) => m.id === memberId);
-          if (!selected?.email?.trim()) {
+          const hasEmail = Boolean(selected?.email?.trim() || selected?.hasEmail);
+          if (!hasEmail) {
             toast.error(
               'Selected member needs an email on their profile before they can receive a login invite',
             );
@@ -258,9 +260,7 @@ export function UnitLeadershipModal({
         'flex w-full flex-col overflow-hidden bg-background',
         embedded
           ? 'max-h-[100dvh] max-w-2xl rounded-xl border border-border shadow-sm'
-          : isMobileTablet
-            ? 'max-h-[min(88dvh,calc(100dvh-5rem))] max-w-lg rounded-t-2xl border border-border shadow-xl'
-            : 'max-h-[100dvh] max-w-lg rounded-xl border border-border shadow-xl',
+          : 'max-h-full w-full max-w-lg',
       )}
     >
         <div className="border-b border-border px-4 py-3 sm:px-5">
@@ -402,12 +402,7 @@ export function UnitLeadershipModal({
           )}
         </div>
 
-        <div
-          className={cn(
-            'flex shrink-0 justify-end gap-2 border-t border-border bg-background px-4 py-3 sm:px-5',
-            isMobileTablet && !embedded && 'pb-[max(0.75rem,env(safe-area-inset-bottom))]',
-          )}
-        >
+        <div className="flex shrink-0 justify-end gap-2 border-t border-border bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
           {!embedded ? (
             <Button type="button" variant="outline" onClick={handleClose}>
               Cancel
@@ -431,20 +426,13 @@ export function UnitLeadershipModal({
   if (embedded) return body;
 
   return (
-    <div
-      className={cn(
-        'fixed inset-0 z-[120] flex justify-center bg-black/55',
-        isMobileTablet ? 'items-end p-0' : 'items-center p-4',
-      )}
-      role="dialog"
-      aria-modal
-      onClick={(e) => {
-        if (e.target === e.currentTarget) handleClose();
-      }}
+    <ResponsiveDashboardModal
+      open={open}
+      onClose={handleClose}
+      panelClassName="max-w-lg"
+      aria-label={title}
     >
-      <div className={cn(isMobileTablet && 'w-full max-w-lg')} onClick={(e) => e.stopPropagation()}>
-        {body}
-      </div>
-    </div>
+      {body}
+    </ResponsiveDashboardModal>
   );
 }

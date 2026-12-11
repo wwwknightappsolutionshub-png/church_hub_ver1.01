@@ -8,6 +8,7 @@ import axios from 'axios';
 import { BrandMark } from '@/components/brand/BrandMark';
 import { SpeakableField } from '@/components/outreach/SpeakableField';
 import { Button } from '@/components/ui/button';
+import { ResponsiveDashboardModal } from '@/components/ui/responsive-dashboard-modal';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   emailFormatError,
@@ -417,17 +418,13 @@ function CaptureForm() {
       </div>
 
       {contactExistsOpen ? (
-        <div
-          className="fixed inset-0 z-[120] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
+        <ResponsiveDashboardModal
+          open
+          onClose={closeContactExistsModal}
+          panelClassName="max-w-md bg-card p-5"
           aria-labelledby="contact-exists-title"
-          onClick={closeContactExistsModal}
         >
-          <div
-            className="w-full rounded-t-2xl border border-border bg-card p-5 shadow-xl sm:max-w-md sm:rounded-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div>
             <div className="mb-3 flex items-start justify-between gap-3">
               <h2 id="contact-exists-title" className="font-heading text-lg font-bold text-foreground">
                 {CONTACT_IDENTITY_EXISTS_MESSAGE}
@@ -452,7 +449,7 @@ function CaptureForm() {
               </Button>
             </div>
           </div>
-        </div>
+        </ResponsiveDashboardModal>
       ) : null}
     </div>
   );

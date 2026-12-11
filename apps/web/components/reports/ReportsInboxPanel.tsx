@@ -22,6 +22,7 @@ import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { DashboardModuleShell } from '@/components/layout/DashboardModuleShell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DASHBOARD_MODAL_OVERLAY_CN, dashboardModalPanelCn } from '@/components/ui/responsive-dashboard-modal';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -519,11 +520,11 @@ function UnitAttendanceReportItemCard({
       {open
         ? createPortal(
             <div
-              className="fixed inset-0 z-[120] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+              className={DASHBOARD_MODAL_OVERLAY_CN}
               onClick={() => setOpen(false)}
             >
               <div
-                className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-background p-4 shadow-xl sm:rounded-2xl sm:p-6"
+                className={dashboardModalPanelCn('max-w-3xl overflow-y-auto p-4 sm:p-6')}
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="mb-4 flex items-start justify-between gap-3">

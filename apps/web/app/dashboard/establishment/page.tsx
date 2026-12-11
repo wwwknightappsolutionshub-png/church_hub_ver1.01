@@ -57,6 +57,7 @@ import {
   EnterpriseTabNav,
 } from '@/components/layout/EnterpriseModuleShell';
 import { Button } from '@/components/ui/button';
+import { DASHBOARD_MODAL_OVERLAY_CN, dashboardModalPanelCn } from '@/components/ui/responsive-dashboard-modal';
 import { Input } from '@/components/ui/input';
 import { FormSelect } from '@/components/ui/form-select';
 import { ServiceUnitMembersPanel } from '@/components/service-units/ServiceUnitMembersPanel';
@@ -814,11 +815,11 @@ function FollowUpPageContent() {
       {showAddUnitMember && canAddEstablishmentMember && addUnitId
         ? createPortal(
         <div
-          className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
+          className={DASHBOARD_MODAL_OVERLAY_CN}
           onClick={() => setShowAddUnitMember(false)}
         >
           <div
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-background p-4 shadow-xl sm:rounded-2xl"
+            className={dashboardModalPanelCn('max-w-2xl overflow-y-auto p-4')}
             role="dialog"
             aria-modal="true"
             aria-label="Add establishment unit member"

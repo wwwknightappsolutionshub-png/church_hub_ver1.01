@@ -7,7 +7,9 @@ import { Loader2, MessageSquare } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
+import { CalendarDayDetailInline } from '@/components/oversight/CalendarDayDetailInline';
 import { Button } from '@/components/ui/button';
+import { DASHBOARD_MODAL_OVERLAY_CN, dashboardModalPanelCn } from '@/components/ui/responsive-dashboard-modal';
 
 type CalendarItem = { name: string; event: string; kind: 'birthday' | 'occasion' | 'meeting' };
 type CalendarDay = { date: string; items: CalendarItem[] };
@@ -113,8 +115,8 @@ export function WorkforceCalendar() {
           <button
             key={day.date}
             type="button"
-            className={`min-h-24 rounded-xl border p-2 text-left text-sm ${dayClass(day.items)}`}
-            onClick={() => setSelected(day.date)}
+            className={`min-h-24 rounded-xl border p-2 text-left text-sm ${dayClass(day.items)} ${selected === day.date ? 'ring-2 ring-primary ring-offset-2' : ''}`}
+            onClick={() => setSelected(day.date === selected ? null : day.date)}
           >
             <span className="font-medium">{day.date.slice(8)}</span>
             <span className="mt-2 block truncate text-xs">{day.items[0]?.name ?? ''}</span>
@@ -122,63 +124,12 @@ export function WorkforceCalendar() {
         ))}
       </div>
       {selectedDay ? (
-        <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onClick={() => setSelected(null)}>
-          <div
-            className="max-h-[min(80vh,calc(100dvh-5rem))] w-full max-w-lg overflow-auto rounded-t-2xl bg-background p-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:pb-4"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="workforce-day-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <h2 id="workforce-day-title" className="font-display text-lg">
-                {selectedDay.date}
-              </h2>
-              <Button type="button" variant="ghost" onClick={() => setSelected(null)}>
-                Close
-              </Button>
-            </div>
-            <ul className="space-y-2 md:hidden">
-              {selectedDay.items.length === 0 ? (
-                <li className="py-4 text-sm text-muted-foreground">Nothing is scheduled on this day.</li>
-              ) : (
-                selectedDay.items.map((item, index) => (
-                  <li
-                    key={`${item.name}-${item.event}-${index}`}
-                    className="rounded-lg border border-border px-3 py-2 text-sm"
-                  >
-                    <p className="font-medium">{item.name}</p>
-                    <p className="mt-0.5 break-words text-muted-foreground">{item.event}</p>
-                  </li>
-                ))
-              )}
-            </ul>
-            <table className="hidden w-full text-left text-sm md:table">
-              <thead>
-                <tr className="border-b">
-                  <th className="py-2 font-medium">Name</th>
-                  <th className="py-2 font-medium">Event celebrated</th>
-                </tr>
-              </thead>
-              <tbody>
-                {selectedDay.items.length === 0 ? (
-                  <tr>
-                    <td className="py-4 text-muted-foreground" colSpan={2}>
-                      Nothing is scheduled on this day.
-                    </td>
-                  </tr>
-                ) : (
-                  selectedDay.items.map((item, index) => (
-                    <tr key={`${item.name}-${item.event}-${index}`} className="border-b">
-                      <td className="py-2 pr-3">{item.name}</td>
-                      <td className="py-2">{item.event}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <CalendarDayDetailInline
+          date={selectedDay.date}
+          items={selectedDay.items}
+          onClose={() => setSelected(null)}
+          titleId="workforce-day-title"
+        />
       ) : null}
     </div>
   );
@@ -379,9 +330,9 @@ export function WorkforceReplyModal() {
       </button>
       {open
         ? createPortal(
-        <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4" onClick={() => setOpen(false)}>
+        <div className={DASHBOARD_MODAL_OVERLAY_CN} onClick={() => setOpen(false)}>
           <div
-            className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border-4 border-primary bg-background shadow-2xl sm:rounded-2xl"
+            className={dashboardModalPanelCn('max-w-2xl border-4 border-primary shadow-2xl')}
             role="dialog"
             aria-modal="true"
             aria-labelledby="workforce-reply-title"

@@ -32,7 +32,9 @@ import {
   readOperationalEmailSchedules,
 } from '../notifications/operational-email-schedule';
 import { AuthService } from '../auth/auth.service';
+import { SecurityAuditService } from '../../common/security/security-audit.service';
 import { AutomationEmailTemplatesService } from '../automation/automation-email-templates.service';
+import { escapeHtml } from '../notifications/report-digest.util';
 import type { AssignServiceUnitMemberDto, UpdateServiceUnitMemberDto } from './dto/assign-service-unit-member.dto';
 import type {
   CreateServiceUnitDto,
@@ -93,6 +95,7 @@ export class ServiceUnitsService {
     private readonly registry: MembershipRegistryService,
     private readonly commQueue: CommunicationsQueueService,
     private readonly auth: AuthService,
+    private readonly audit: SecurityAuditService,
     private readonly emailTemplates: AutomationEmailTemplatesService,
     private readonly sms: SmsAdapter,
   ) {}
@@ -2365,12 +2368,44 @@ export class ServiceUnitsService {
       throw new ForbiddenException('Unit Admin or church staff required to assign leaders');
     }
     await this.getUnit(churchId, serviceUnitId);
-    return this.prisma.member.findMany({
-      where: { churchId, deletedAt: null },
-      select: { id: true, firstName: true, lastName: true, email: true, phone: true },
-      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
-      take: 500,
-    });
+    const churchStaff = this.moduleAccess.canAssignUnitAdmin(ctx);
+    const rows = churchStaff
+      ? await this.prisma.member.findMany({
+          where: { churchId, deletedAt: null },
+          select: { id: true, firstName: true, lastName: true, email: true },
+          orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+          take: 500,
+        })
+      : (
+          await this.prisma.serviceUnitMember.findMany({
+            where: {
+              serviceUnitId,
+              member: { churchId, deletedAt: null },
+            },
+            select: {
+              member: {
+                select: { id: true, firstName: true, lastName: true, email: true },
+              },
+            },
+            take: 500,
+          })
+        ).map((row) => row.member);
+    return rows.map((row) =>
+      churchStaff
+        ? {
+            id: row.id,
+            firstName: row.firstName,
+            lastName: row.lastName,
+            email: row.email,
+            hasEmail: Boolean(row.email?.trim()),
+          }
+        : {
+            id: row.id,
+            firstName: row.firstName,
+            lastName: row.lastName,
+            hasEmail: Boolean(row.email?.trim()),
+          },
+    );
   }
 
   async addLeader(
@@ -2399,6 +2434,16 @@ export class ServiceUnitsService {
         : null;
     const makeUnitAdmin = data.isUnitAdmin === true && !deputyRole;
 
+    if (!makeUnitAdmin && !deputyRole) {
+      throw new BadRequestException('Choose Unit Leader, Assistant, or Secretary');
+    }
+
+    if (!data.memberId?.trim() && !this.moduleAccess.canAssignUnitAdmin(ctx)) {
+      throw new ForbiddenException(
+        'Only church admin or pastor can add a new person while assigning leadership',
+      );
+    }
+
     if (makeUnitAdmin) {
       if (!this.moduleAccess.canAssignUnitAdmin(ctx)) {
         throw new ForbiddenException(
@@ -2423,6 +2468,22 @@ export class ServiceUnitsService {
 
     const memberId = await this.resolveLeaderMemberId(churchId, data);
 
+    if (!this.moduleAccess.canAssignUnitAdmin(ctx)) {
+      const onRoster = await this.prisma.serviceUnitMember.findFirst({
+        where: {
+          serviceUnitId,
+          memberId,
+          member: { churchId, deletedAt: null },
+        },
+        select: { id: true },
+      });
+      if (!onRoster) {
+        throw new ForbiddenException(
+          'Unit Admin can only assign Assistant or Secretary from people already in this unit',
+        );
+      }
+    }
+
     if (makeUnitAdmin) {
       await this.assertSoleUnitAdminLeadership(churchId, memberId, serviceUnitId);
     }
@@ -2431,9 +2492,8 @@ export class ServiceUnitsService {
       await this.assertSoleDeputySlot(serviceUnitId, deputyRole, memberId);
     }
 
-    const storedRole =
-      deputyRole ?? (data.role?.trim() || (makeUnitAdmin ? 'LEADER' : 'LEADER'));
-    const moderator = data.isModerator ?? (makeUnitAdmin || !!deputyRole);
+    const storedRole = deputyRole ?? 'LEADER';
+    const moderator = makeUnitAdmin || !!deputyRole;
 
     const priorLeader = await this.prisma.serviceUnitLeader.findUnique({
       where: { serviceUnitId_memberId: { serviceUnitId, memberId } },
@@ -2465,13 +2525,29 @@ export class ServiceUnitsService {
         isUnitAdmin: makeUnitAdmin,
       },
       include: {
-        member: { select: { id: true, firstName: true, lastName: true, email: true, phone: true } },
+        member: { select: { id: true, firstName: true, lastName: true } },
       },
     });
 
     if (newlyUnitAdmin) {
       await this.provisionUnitLeaderLoginAndWelcome(churchId, serviceUnitId, memberId);
+    } else if (priorLeader?.isUnitAdmin && !makeUnitAdmin) {
+      await this.revokeUnitLeaderSessions(churchId, memberId);
     }
+
+    await this.audit.append({
+      churchId,
+      actorId: userId,
+      action: 'UNIT_LEADER_ASSIGNED',
+      targetType: 'Member',
+      targetId: memberId,
+      metadata: {
+        serviceUnitId,
+        role: storedRole,
+        isUnitAdmin: makeUnitAdmin,
+        demotedUnitAdmin: Boolean(priorLeader?.isUnitAdmin && !makeUnitAdmin),
+      },
+    });
 
     return leader;
   }
@@ -2622,21 +2698,23 @@ export class ServiceUnitsService {
         select: { name: true },
       });
       const hasLink = Boolean(data.setPasswordUrl);
+      const safeLink = escapeHtml(data.setPasswordUrl);
       const setPasswordBlock = hasLink
-        ? `<p style="margin:0;"><a href="${data.setPasswordUrl}" style="display:inline-block;background:#1e3a5f;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:600;">Set your password</a></p>
-<p style="margin:12px 0 0;font-size:12px;color:#94a3b8;word-break:break-all;">Or copy this link:<br/>${data.setPasswordUrl}</p>`
+        ? `<p style="margin:0;"><a href="${safeLink}" style="display:inline-block;background:#1e3a5f;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:600;">Set your password</a></p>
+<p style="margin:12px 0 0;font-size:12px;color:#94a3b8;word-break:break-all;">Or copy this link:<br/>${safeLink}</p>`
         : `<p style="margin:0;font-size:13px;color:#64748b;">Sign in with your existing ChurchHub password.</p>`;
 
       const rendered = await this.emailTemplates.render(churchId, 'UNIT_LEADER_WELCOME', {
-        churchName: church?.name ?? 'Your church',
-        unitName: data.unitName,
-        firstName: data.firstName,
-        lastName: data.lastName,
-        fullName: `${data.firstName} ${data.lastName}`.trim(),
-        email: data.email,
-        setPasswordUrl:
+        churchName: escapeHtml(church?.name ?? 'Your church'),
+        unitName: escapeHtml(data.unitName),
+        firstName: escapeHtml(data.firstName),
+        lastName: escapeHtml(data.lastName),
+        fullName: escapeHtml(`${data.firstName} ${data.lastName}`.trim()),
+        email: escapeHtml(data.email),
+        setPasswordUrl: escapeHtml(
           data.setPasswordUrl ||
-          'Contact your church admin if you need a password reset.',
+            'Contact your church admin if you need a password reset.',
+        ),
         passwordSetupBlurb: hasLink
           ? 'For security, we do not send passwords by email. Use the secure link below to choose your password (expires in 45 minutes).'
           : 'Your ChurchHub login is ready — use the password you already set.',
@@ -2695,10 +2773,10 @@ export class ServiceUnitsService {
     if (!firstName || !lastName) {
       throw new BadRequestException('Provide memberId or first and last name');
     }
-    const email = data.email?.trim() || undefined;
+    const email = data.email?.trim().toLowerCase() || undefined;
     if (email) {
       const existing = await this.prisma.member.findFirst({
-        where: { churchId, email },
+        where: { churchId, email: { equals: email, mode: 'insensitive' }, deletedAt: null },
         select: { id: true },
       });
       if (existing) return existing.id;
@@ -2753,7 +2831,33 @@ export class ServiceUnitsService {
       throw new ForbiddenException('Unit Admin or church staff required to remove leaders');
     }
 
-    return this.prisma.serviceUnitLeader.delete({ where: { id: leaderId } });
+    const removed = await this.prisma.serviceUnitLeader.delete({ where: { id: leaderId } });
+    if (leader.isUnitAdmin) {
+      await this.revokeUnitLeaderSessions(churchId, leader.memberId);
+    }
+    await this.audit.append({
+      churchId,
+      actorId: userId,
+      action: 'UNIT_LEADER_REMOVED',
+      targetType: 'Member',
+      targetId: leader.memberId,
+      metadata: {
+        serviceUnitId,
+        leaderId,
+        wasUnitAdmin: leader.isUnitAdmin,
+      },
+    });
+    return removed;
+  }
+
+  private async revokeUnitLeaderSessions(churchId: string, memberId: string) {
+    const member = await this.prisma.member.findFirst({
+      where: { id: memberId, churchId },
+      select: { userId: true },
+    });
+    if (member?.userId) {
+      await this.auth.revokeRefreshTokensForUser(member.userId);
+    }
   }
 
   async listMeetings(userId: string, churchId: string, serviceUnitId: string) {

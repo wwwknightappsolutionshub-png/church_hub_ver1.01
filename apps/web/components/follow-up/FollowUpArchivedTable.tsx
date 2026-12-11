@@ -9,6 +9,7 @@ import { stageLabelMap, type ResolvedPipeline } from '@/lib/pipeline-definition'
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { ResponsiveDashboardModal } from '@/components/ui/responsive-dashboard-modal';
 import { cn } from '@/lib/utils';
 
 export interface ArchivedLead {
@@ -156,17 +157,15 @@ export function FollowUpArchivedTable({
         </table>
       </div>
 
-      {emailFor && (
-        <div
-          className="fixed inset-0 z-[120] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => !sending && setEmailFor(null)}
+      {emailFor ? (
+        <ResponsiveDashboardModal
+          open
+          onClose={() => {
+            if (!sending) setEmailFor(null);
+          }}
+          panelClassName="max-w-md space-y-3 bg-card p-5"
         >
-          <div
-            className="w-full max-w-md space-y-3 rounded-t-2xl border border-border bg-card p-5 shadow-xl sm:rounded-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div>
             <h3 className="font-heading text-lg font-bold">Re-contact by email</h3>
             <p className="text-sm text-muted-foreground">
               {emailFor.contactName} · {emailFor.contactEmail}
@@ -189,8 +188,8 @@ export function FollowUpArchivedTable({
               </Button>
             </div>
           </div>
-        </div>
-      )}
+        </ResponsiveDashboardModal>
+      ) : null}
     </div>
   );
 }

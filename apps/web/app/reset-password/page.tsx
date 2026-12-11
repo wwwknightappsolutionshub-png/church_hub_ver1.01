@@ -15,6 +15,7 @@ import {
 import { AuthMobileBrand } from '@/components/auth/AuthMobileBrand';
 import { AuthSideVisual } from '@/components/auth/AuthSideVisual';
 import { Button } from '@/components/ui/button';
+import { ResponsiveDashboardModal } from '@/components/ui/responsive-dashboard-modal';
 import { Input } from '@/components/ui/input';
 
 type TokenStatus = 'checking' | 'valid' | 'unusable' | 'missing';
@@ -256,13 +257,16 @@ export default function ResetPasswordPage() {
       <AuthSideVisual variant="login" />
 
       {showRequestModal ? (
-        <div
-          className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal
+        <ResponsiveDashboardModal
+          open
+          onClose={() => {
+            setShowRequestModal(false);
+            setResendDone(false);
+          }}
+          panelClassName="max-w-md p-5 shadow-lg"
           aria-labelledby="request-new-link-title"
         >
-          <div className="w-full max-w-md rounded-t-2xl border border-border bg-background p-5 shadow-lg sm:rounded-2xl">
+          <div>
             <h2 id="request-new-link-title" className="text-lg font-semibold">
               Request a new link
             </h2>
@@ -315,7 +319,7 @@ export default function ResetPasswordPage() {
               </p>
             ) : null}
           </div>
-        </div>
+        </ResponsiveDashboardModal>
       ) : null}
     </div>
   );

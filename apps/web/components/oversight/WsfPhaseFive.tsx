@@ -8,7 +8,9 @@ import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
+import { CalendarDayDetailInline } from '@/components/oversight/CalendarDayDetailInline';
 import { Button } from '@/components/ui/button';
+import { DASHBOARD_MODAL_OVERLAY_CN, dashboardModalPanelCn } from '@/components/ui/responsive-dashboard-modal';
 
 type Person = { id: string; name: string; kind: string };
 type Thread = { id: string; personName: string; personKind: string; lastBody: string };
@@ -112,29 +114,19 @@ export function WsfCalendar() {
       {calendar.isLoading ? <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /> : null}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         {(calendar.data ?? []).map((row) => (
-          <button key={row.date} type="button" className={`min-h-24 rounded-xl border p-2 text-left text-sm ${dayClass(row.items)}`} onClick={() => setSelected(row.date)}>
+          <button key={row.date} type="button" className={`min-h-24 rounded-xl border p-2 text-left text-sm ${dayClass(row.items)} ${selected === row.date ? 'ring-2 ring-primary ring-offset-2' : ''}`} onClick={() => setSelected(row.date === selected ? null : row.date)}>
             <span className="font-medium">{row.date.slice(8)}</span>
             <span className="mt-2 block truncate text-xs">{row.items[0]?.name ?? ''}</span>
           </button>
         ))}
       </div>
       {day ? (
-        <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/40 sm:items-center sm:p-4" onClick={() => setSelected(null)}>
-          <div className="max-h-[80vh] w-full max-w-lg overflow-auto rounded-t-2xl bg-background p-4 sm:rounded-2xl" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-display text-lg">{day.date}</h2>
-              <Button type="button" variant="ghost" onClick={() => setSelected(null)}>Close</Button>
-            </div>
-            <table className="w-full text-left text-sm">
-              <thead><tr className="border-b"><th className="py-2">Name</th><th className="py-2">Event celebrated</th></tr></thead>
-              <tbody>
-                {day.items.length === 0 ? <tr><td className="py-4 text-muted-foreground" colSpan={2}>Nothing is scheduled on this day.</td></tr> : day.items.map((item, index) => (
-                  <tr key={`${item.name}-${index}`} className="border-b"><td className="py-2 pr-3">{item.name}</td><td className="py-2">{item.event}</td></tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <CalendarDayDetailInline
+          date={day.date}
+          items={day.items}
+          onClose={() => setSelected(null)}
+          titleId="wsf-calendar-day-title"
+        />
       ) : null}
     </div>
   );
@@ -214,8 +206,8 @@ export function WsfReplyModal() {
       </button>
       {open
         ? createPortal(
-        <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 sm:items-center sm:p-4" onClick={() => setOpen(false)}>
-          <div className="max-h-[85vh] w-full max-w-2xl overflow-auto rounded-t-2xl bg-background p-4 sm:rounded-2xl" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
+        <div className={DASHBOARD_MODAL_OVERLAY_CN} onClick={() => setOpen(false)}>
+          <div className={dashboardModalPanelCn('max-w-2xl overflow-y-auto p-4')} role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="font-display text-lg">WSF messages</h2>
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Close</Button>
