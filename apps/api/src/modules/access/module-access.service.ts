@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { MemberRoleType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.module';
@@ -814,6 +814,37 @@ export class ModuleAccessService {
       return false;
     }
     return true;
+  }
+
+  /** Outreach stats / command centre parity with mobile “manager” outreach layout. */
+  async canViewOutreachManagerInsights(userId: string, churchId: string): Promise<boolean> {
+    const ctx = await this.resolveContext(userId, churchId);
+    if (!ctx) return false;
+    if (this.isChurchStaff(ctx)) return true;
+    if (ctx.memberRoles.includes('EVANGELIST')) return true;
+    const establishmentAccess = await this.resolveEstablishmentAccess(ctx);
+    if (establishmentAccess.mode === 'manager' || establishmentAccess.mode === 'worker') {
+      return true;
+    }
+    if (ctx.establishmentLeaderUnitIds.length > 0) return true;
+    const oversight = await this.resolveOversightUnitIds(ctx);
+    if (oversight.workforceLeaderUnitIds.length > 0) return true;
+    if (ctx.memberId) {
+      const reporting = await this.workforceReportingAssignments.reportingUnitIds(
+        ctx.churchId,
+        ctx.memberId,
+      );
+      if (reporting.length > 0) return true;
+    }
+    return false;
+  }
+
+  async assertOutreachManagerInsights(userId: string, churchId: string): Promise<void> {
+    if (!(await this.canViewOutreachManagerInsights(userId, churchId))) {
+      throw new ForbiddenException(
+        'Outreach analytics are limited to evangelism, workforce, harvesters, and church leadership',
+      );
+    }
   }
 
   async assertServiceUnitView(userId: string, churchId: string, serviceUnitId: string) {

@@ -52,6 +52,7 @@ import {
 import type { AssignCellDeputyDto } from './dto/cell-deputy.dto';
 import {
   assertCellMeetingSaturday,
+  assertRollCallMeetingDateWindow,
   normalizeCellMeetingDateUtc,
 } from './cell-meeting-date.util';
 import type { UpsertCellRollCallInput } from './dto/cell-roll-call.dto';
@@ -669,7 +670,12 @@ export class MinistryCellsService {
   }
 
   async getBranchDetail(user: AuthUser, churchId: string, branchId: string) {
-    await this.access.assertBranchAccess(user, churchId, branchId);
+    const ctx = await this.access.assertCanAccess(user, churchId);
+    if (ctx.role === 'cellLeader') {
+      await this.access.assertBranchMinisterWrite(user, churchId, branchId);
+    } else {
+      await this.access.assertBranchAccess(user, churchId, branchId);
+    }
     const branch = await this.prisma.cellBranch.findFirst({
       where: { id: branchId, churchId },
       include: {
@@ -1153,7 +1159,7 @@ export class MinistryCellsService {
     branchId: string,
     memberId: string,
   ) {
-    await this.access.assertBranchAccess(user, churchId, branchId);
+    await this.access.assertBranchMinisterWrite(user, churchId, branchId);
     await this.getBranchOrThrow(churchId, branchId);
     const member = await this.prisma.member.findFirst({
       where: { id: memberId, churchId },
@@ -1166,9 +1172,18 @@ export class MinistryCellsService {
       throw new BadRequestException('Member is already assigned to another cell branch');
     }
     if (existing) return existing;
-    return this.prisma.cellBranchMember.create({
+    const row = await this.prisma.cellBranchMember.create({
       data: { churchId, branchId, memberId },
     });
+    await this.securityAudit.append({
+      churchId,
+      actorId: user.userId,
+      action: 'CELL_BRANCH_MEMBER_ADDED',
+      targetType: 'CellBranch',
+      targetId: branchId,
+      metadata: { memberId },
+    });
+    return row;
   }
 
   /**
@@ -1181,7 +1196,7 @@ export class MinistryCellsService {
     branchId: string,
     data: Record<string, unknown>,
   ) {
-    await this.access.assertBranchAccess(user, churchId, branchId);
+    await this.access.assertBranchMinisterWrite(user, churchId, branchId);
     await this.getBranchOrThrow(churchId, branchId);
     const viewer = await this.memberPrivacy.resolveViewerFromDb(user, churchId);
     const sanitized = this.memberPrivacy.sanitizeOpsMemberWritePayload(viewer, data);
@@ -1222,12 +1237,20 @@ export class MinistryCellsService {
     branchId: string,
     memberId: string,
   ) {
-    await this.access.assertBranchAccess(user, churchId, branchId);
+    await this.access.assertBranchMinisterWrite(user, churchId, branchId);
     const row = await this.prisma.cellBranchMember.findFirst({
       where: { churchId, branchId, memberId },
     });
     if (!row) throw new NotFoundException('Member not in this branch');
     await this.prisma.cellBranchMember.delete({ where: { id: row.id } });
+    await this.securityAudit.append({
+      churchId,
+      actorId: user.userId,
+      action: 'CELL_BRANCH_MEMBER_REMOVED',
+      targetType: 'CellBranch',
+      targetId: branchId,
+      metadata: { memberId },
+    });
     return { ok: true };
   }
 
@@ -1333,8 +1356,12 @@ export class MinistryCellsService {
   ) {
     await this.access.assertLeadership(user, churchId);
     if (body.id) {
+      const existing = await this.prisma.cellTeachingResource.findFirst({
+        where: { id: body.id, churchId, branchId: null },
+      });
+      if (!existing) throw new NotFoundException('Teaching resource not found');
       return this.prisma.cellTeachingResource.update({
-        where: { id: body.id },
+        where: { id: existing.id },
         data: {
           title: body.title.trim(),
           description: body.description?.trim() || null,
@@ -1358,7 +1385,11 @@ export class MinistryCellsService {
 
   async deleteTeaching(user: AuthUser, churchId: string, id: string) {
     await this.access.assertLeadership(user, churchId);
-    await this.prisma.cellTeachingResource.delete({ where: { id } });
+    const existing = await this.prisma.cellTeachingResource.findFirst({
+      where: { id, churchId, branchId: null },
+    });
+    if (!existing) throw new NotFoundException('Teaching resource not found');
+    await this.prisma.cellTeachingResource.delete({ where: { id: existing.id } });
     return { ok: true };
   }
 
@@ -1642,7 +1673,7 @@ export class MinistryCellsService {
     from?: string,
     to?: string,
   ) {
-    await this.access.assertBranchAccess(user, churchId, branchId);
+    await this.access.assertBranchMinisterWrite(user, churchId, branchId);
     const where: Prisma.CellRollCallSessionWhereInput = { churchId, branchId };
     if (from || to) {
       where.meetingDate = {};
@@ -1673,7 +1704,7 @@ export class MinistryCellsService {
     branchId: string,
     sessionId: string,
   ) {
-    await this.access.assertBranchAccess(user, churchId, branchId);
+    await this.access.assertBranchMinisterWrite(user, churchId, branchId);
     const session = await this.prisma.cellRollCallSession.findFirst({
       where: { id: sessionId, churchId, branchId },
       include: {
@@ -1687,10 +1718,19 @@ export class MinistryCellsService {
       },
     });
     if (!session) throw new NotFoundException('Roll call session not found');
+    const branchMemberIds = new Set(
+      (
+        await this.prisma.cellBranchMember.findMany({
+          where: { churchId, branchId },
+          select: { memberId: true },
+        })
+      ).map((row) => row.memberId),
+    );
+    const entries = session.entries.filter((e) => branchMemberIds.has(e.memberId));
     return {
       id: session.id,
       meetingDate: session.meetingDate.toISOString(),
-      entries: session.entries.map((e) => ({
+      entries: entries.map((e) => ({
         memberId: e.memberId,
         status: e.status,
         name: `${e.member.firstName} ${e.member.lastName}`.trim(),
@@ -1705,7 +1745,7 @@ export class MinistryCellsService {
     body: UpsertCellRollCallInput,
   ) {
     await this.access.assertBranchMinisterWrite(user, churchId, branchId);
-    const meetingDate = normalizeCellMeetingDateUtc(body.meetingDate);
+    const meetingDate = assertRollCallMeetingDateWindow(body.meetingDate);
     const memberIds = [...new Set(body.entries.map((e) => e.memberId))];
     const roster = await this.prisma.cellBranchMember.findMany({
       where: { churchId, branchId, memberId: { in: memberIds } },
@@ -1968,7 +2008,7 @@ export class MinistryCellsService {
     branchId: string,
     sessionsLimit = 12,
   ) {
-    await this.access.assertBranchAccess(user, churchId, branchId);
+    await this.access.assertBranchMinisterWrite(user, churchId, branchId);
     const sessions = await this.prisma.cellRollCallSession.findMany({
       where: { churchId, branchId },
       orderBy: { meetingDate: 'desc' },

@@ -14,6 +14,7 @@ import {
   parseOptionalFlexiblePhone,
 } from '@/lib/contact-validation';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
+import { useMobileOrTabletViewport } from '@/lib/hooks/use-mobile-or-tablet-viewport';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { formatMemberName } from '@/lib/service-unit-utils';
 import { Button } from '@/components/ui/button';
@@ -66,6 +67,7 @@ export function UnitLeadershipModal({
 }) {
   const queryClient = useQueryClient();
   const { isChurchStaff } = useModuleAccess();
+  const { isMobileTablet } = useMobileOrTabletViewport();
   const active = open || embedded;
   const [mode, setMode] = useState<Mode>('roster');
   const [busy, setBusy] = useState(false);
@@ -253,10 +255,12 @@ export function UnitLeadershipModal({
   const body = (
     <div
       className={cn(
-        'flex max-h-[100dvh] w-full flex-col overflow-hidden bg-background',
+        'flex w-full flex-col overflow-hidden bg-background',
         embedded
-          ? 'max-w-2xl rounded-xl border border-border shadow-sm'
-          : 'max-w-lg rounded-t-2xl border border-border shadow-xl sm:rounded-xl',
+          ? 'max-h-[100dvh] max-w-2xl rounded-xl border border-border shadow-sm'
+          : isMobileTablet
+            ? 'max-h-[min(88dvh,calc(100dvh-5rem))] max-w-lg rounded-t-2xl border border-border shadow-xl'
+            : 'max-h-[100dvh] max-w-lg rounded-xl border border-border shadow-xl',
       )}
     >
         <div className="border-b border-border px-4 py-3 sm:px-5">
@@ -398,7 +402,12 @@ export function UnitLeadershipModal({
           )}
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-border px-4 py-3 sm:px-5">
+        <div
+          className={cn(
+            'flex shrink-0 justify-end gap-2 border-t border-border bg-background px-4 py-3 sm:px-5',
+            isMobileTablet && !embedded && 'pb-[max(0.75rem,env(safe-area-inset-bottom))]',
+          )}
+        >
           {!embedded ? (
             <Button type="button" variant="outline" onClick={handleClose}>
               Cancel
@@ -423,14 +432,19 @@ export function UnitLeadershipModal({
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
+      className={cn(
+        'fixed inset-0 z-[120] flex justify-center bg-black/55',
+        isMobileTablet ? 'items-end p-0' : 'items-center p-4',
+      )}
       role="dialog"
       aria-modal
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
     >
-      <div onClick={(e) => e.stopPropagation()}>{body}</div>
+      <div className={cn(isMobileTablet && 'w-full max-w-lg')} onClick={(e) => e.stopPropagation()}>
+        {body}
+      </div>
     </div>
   );
 }

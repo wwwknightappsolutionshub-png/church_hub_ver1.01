@@ -18,6 +18,8 @@ import { OutreachCommandCentrePanel } from '@/components/outreach/OutreachComman
 import { OutreachScorecardPanel } from '@/components/outreach/OutreachScorecardPanel';
 import { OutreachMapPanel } from '@/components/outreach/OutreachMapPanel';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
+import { useMobileOrTabletViewport } from '@/lib/hooks/use-mobile-or-tablet-viewport';
+import { hasOutreachManagerMobileView } from '@/lib/outreach-mobile-access';
 import { isChurchLeadershipRole } from '@/lib/session-role';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
@@ -34,8 +36,22 @@ interface OutreachStats {
 
 export default function OutreachPage() {
   const queryClient = useQueryClient();
-  const { userRoles } = useModuleAccess();
+  const access = useModuleAccess();
+  const { userRoles } = access;
   const isLeader = isChurchLeadershipRole(userRoles);
+  const { isMobileTablet, isNarrow, ready: viewportReady } = useMobileOrTabletViewport();
+  const outreachManagerOnMobile = hasOutreachManagerMobileView({
+    userRoles: access.userRoles,
+    memberRoles: access.memberRoles,
+    establishmentAccess: access.establishmentAccess,
+    establishmentLeaderUnitIds: access.establishmentLeaderUnitIds,
+    workforceLeaderUnitIds: access.workforceLeaderUnitIds,
+    workforceReportingUnitIds: access.workforceReportingUnitIds,
+  });
+  const onPhoneOrTabletLayout =
+    outreachManagerOnMobile === false &&
+    (isMobileTablet || (!viewportReady && isNarrow));
+  const mobileCaptureOnly = onPhoneOrTabletLayout;
   const [showImport, setShowImport] = useState(false);
   const [campaignId, setCampaignId] = useState('');
   const [dateFrom] = useState('');
@@ -54,7 +70,9 @@ export default function OutreachPage() {
 
   const { pendingCount, online, syncing, syncNow } = useOfflineSync(refreshData);
 
-  const { data: stats } = useApiQuery<OutreachStats>(['outreach-stats'], '/outreach/stats');
+  const { data: stats } = useApiQuery<OutreachStats>(['outreach-stats'], '/outreach/stats', {
+    enabled: !mobileCaptureOnly,
+  });
 
   const handleSync = async () => {
     try {
@@ -75,29 +93,31 @@ export default function OutreachPage() {
       eyebrow="Evangelism"
       title="Outreach"
       description={MODULE_DESCRIPTIONS.outreach}
-      badge={<Badge variant="success">Offline-ready</Badge>}
+      badge={mobileCaptureOnly ? null : <Badge variant="success">Offline-ready</Badge>}
       actions={
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant={showImport ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setShowImport((v) => !v)}
-          >
-            <FileUp className="mr-1.5 h-4 w-4" />
-            {showImport ? 'Hide CSV import' : 'Import CSV'}
-          </Button>
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/dashboard/outreach/field">Field mode</Link>
-          </Button>
-          <Button variant="secondary" size="sm" asChild>
-            <Link href="/dashboard/establishment">Establishment</Link>
-          </Button>
-        </div>
+        mobileCaptureOnly ? null : (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant={showImport ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setShowImport((v) => !v)}
+            >
+              <FileUp className="mr-1.5 h-4 w-4" />
+              {showImport ? 'Hide CSV import' : 'Import CSV'}
+            </Button>
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/dashboard/outreach/field">Field mode</Link>
+            </Button>
+            <Button variant="secondary" size="sm" asChild>
+              <Link href="/dashboard/establishment">Establishment</Link>
+            </Button>
+          </div>
+        )
       }
     >
       <div className="space-y-6">
-        {stats && (
+        {stats && !mobileCaptureOnly && (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Card className="border-violet-200/60 bg-violet-50/40 dark:bg-violet-950/20">
               <CardContent className="flex items-center gap-3 p-4">
@@ -132,7 +152,7 @@ export default function OutreachPage() {
           </div>
         )}
 
-        {showImport && (
+        {showImport && !mobileCaptureOnly && (
           <Card className="shadow-sm">
             <CardHeader>
               <CardTitle>Bulk import contacts</CardTitle>
@@ -151,16 +171,37 @@ export default function OutreachPage() {
           </Card>
         )}
 
-        <div className="grid gap-6 lg:grid-cols-3">
-          <div className="space-y-6 lg:col-span-2">
-            <Card className="shadow-sm">
-              <CardHeader>
-                <CardTitle>Lead capture</CardTitle>
-                <CardDescription>
-                  Add a new guest or contact. They appear as New Contact in Establishment.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
+        <div className={mobileCaptureOnly ? 'space-y-4' : 'grid gap-6 lg:grid-cols-3'}>
+          <div className={mobileCaptureOnly ? 'space-y-4' : 'space-y-6 lg:col-span-2'}>
+            <Card className={mobileCaptureOnly ? 'border-0 shadow-none' : 'shadow-sm'}>
+              {!mobileCaptureOnly ? (
+                <CardHeader>
+                  <CardTitle>Lead capture</CardTitle>
+                  <CardDescription>
+                    Add a new guest or contact. They appear as New Contact in Establishment.
+                  </CardDescription>
+                </CardHeader>
+              ) : null}
+              <CardContent className={mobileCaptureOnly ? 'px-0 pt-0' : undefined}>
+                {mobileCaptureOnly && (pendingCount > 0 || !online) ? (
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-xs dark:border-amber-900/50 dark:bg-amber-950/30">
+                    <span className="text-amber-950 dark:text-amber-100">
+                      {!online
+                        ? 'Offline — captures queue until you sync.'
+                        : `${pendingCount} capture(s) waiting to sync.`}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="h-8"
+                      disabled={!online || syncing}
+                      onClick={() => void handleSync()}
+                    >
+                      {syncing ? 'Syncing…' : 'Sync now'}
+                    </Button>
+                  </div>
+                ) : null}
                 <OutreachCaptureForm
                   online={online}
                   onSuccess={refreshData}
@@ -169,7 +210,7 @@ export default function OutreachPage() {
                 />
               </CardContent>
             </Card>
-            {isLeader ? (
+            {isLeader && !mobileCaptureOnly ? (
               <div className="grid gap-4 xl:grid-cols-2">
                 <OutreachCommandCentrePanel
                   campaignId={campaignId}
@@ -188,24 +229,26 @@ export default function OutreachPage() {
             ) : null}
           </div>
 
-          <div className="space-y-4">
-            {isLeader ? (
-              <OutreachCampaignPanel
-                selectedCampaignId={campaignId}
-                onSelectCampaign={setCampaignId}
-                canManage={isLeader}
+          {!mobileCaptureOnly ? (
+            <div className="space-y-4">
+              {isLeader ? (
+                <OutreachCampaignPanel
+                  selectedCampaignId={campaignId}
+                  onSelectCampaign={setCampaignId}
+                  canManage={isLeader}
+                />
+              ) : null}
+              <EvangelistQrPanel />
+              <SyncQueuePanel
+                online={online}
+                pendingCount={pendingCount}
+                syncing={syncing}
+                onSync={handleSync}
+                serverPending={stats?.pendingSync}
               />
-            ) : null}
-            <EvangelistQrPanel />
-            <SyncQueuePanel
-              online={online}
-              pendingCount={pendingCount}
-              syncing={syncing}
-              onSync={handleSync}
-              serverPending={stats?.pendingSync}
-            />
-            <SyncConflictsPanel />
-          </div>
+              <SyncConflictsPanel />
+            </div>
+          ) : null}
         </div>
       </div>
     </DashboardModuleShell>

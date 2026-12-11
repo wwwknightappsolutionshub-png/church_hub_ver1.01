@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api-errors';
+import { nearestSaturdayLocalIso, toLocalCalendarIso } from '@/lib/cell-calendar-date';
+import { inspectRollCallMeetingDate } from '@/lib/cell-roll-call-date';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
+import { useMobileOrTabletViewport } from '@/lib/hooks/use-mobile-or-tablet-viewport';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import { Label } from '@/components/ui/label';
@@ -14,16 +17,9 @@ import { cn } from '@/lib/utils';
 type RosterMember = { memberId: string; name: string; attendanceRatePercent: number | null };
 type RollCallStatus = 'PRESENT' | 'ABSENT' | 'EXCUSED';
 
-function nearestSaturdayIso(): string {
-  const d = new Date();
-  const day = d.getDay();
-  const diff = day === 6 ? 0 : day === 0 ? -1 : -(day + 1);
-  d.setDate(d.getDate() + diff);
-  return d.toISOString().slice(0, 10);
-}
-
 export function BranchRollCallPanel({ branchId }: { branchId: string }) {
-  const [meetingDate, setMeetingDate] = useState(nearestSaturdayIso());
+  const { isMobileTablet } = useMobileOrTabletViewport();
+  const [meetingDate, setMeetingDate] = useState(() => nearestSaturdayLocalIso());
   const [statusByMember, setStatusByMember] = useState<Record<string, RollCallStatus>>({});
   const [busy, setBusy] = useState(false);
 
@@ -34,39 +30,75 @@ export function BranchRollCallPanel({ branchId }: { branchId: string }) {
   );
 
   const roster = useMemo(() => stats.data ?? [], [stats.data]);
+  const rosterMemberIds = useMemo(() => new Set(roster.map((m) => m.memberId)), [roster]);
+  const rosterSignature = useMemo(
+    () => roster.map((m) => m.memberId).sort().join(','),
+    [roster],
+  );
 
-  const loadSession = async () => {
+  const applyMobileDateRules = useCallback(
+    (iso: string): boolean => {
+      if (!isMobileTablet) return true;
+      const issue = inspectRollCallMeetingDate(iso);
+      if (issue === 'future') {
+        toast.error('Date is in future, try later');
+        return false;
+      }
+      if (issue === 'too_far_past') {
+        toast.error(
+          'Selected date is far behind than allowed, please message the church admin for support',
+        );
+        return false;
+      }
+      return true;
+    },
+    [isMobileTablet],
+  );
+
+  const handleMeetingDateChange = (value: string) => {
+    if (!applyMobileDateRules(value)) return;
+    setMeetingDate(value);
+  };
+
+  const loadSession = useCallback(async () => {
+    if (!roster.length) return;
     try {
       const sessions = await api.get<{ id: string }[]>(
         `/ministry-cells/branches/${branchId}/roll-call/sessions`,
         { params: { from: meetingDate, to: meetingDate } },
       );
       const first = sessions.data[0];
+      const map: Record<string, RollCallStatus> = {};
+      for (const m of roster) map[m.memberId] = 'ABSENT';
+
       if (!first) {
-        const init: Record<string, RollCallStatus> = {};
-        for (const m of roster) init[m.memberId] = 'ABSENT';
-        setStatusByMember(init);
+        setStatusByMember(map);
         return;
       }
+
       const detail = await api.get<{
         entries: { memberId: string; status: RollCallStatus }[];
       }>(`/ministry-cells/branches/${branchId}/roll-call/sessions/${first.id}`);
-      const map: Record<string, RollCallStatus> = {};
-      for (const m of roster) map[m.memberId] = 'ABSENT';
-      for (const e of detail.data.entries) map[e.memberId] = e.status;
+
+      for (const e of detail.data.entries) {
+        if (rosterMemberIds.has(e.memberId)) {
+          map[e.memberId] = e.status;
+        }
+      }
       setStatusByMember(map);
     } catch {
       const init: Record<string, RollCallStatus> = {};
       for (const m of roster) init[m.memberId] = 'ABSENT';
       setStatusByMember(init);
     }
-  };
+  }, [branchId, meetingDate, roster, rosterMemberIds]);
 
   useEffect(() => {
-    if (roster.length) void loadSession();
-  }, [meetingDate, branchId, roster.length]);
+    void loadSession();
+  }, [loadSession, rosterSignature]);
 
   const save = async () => {
+    if (!applyMobileDateRules(meetingDate)) return;
     setBusy(true);
     try {
       const entries = roster.map((m) => ({
@@ -101,8 +133,12 @@ export function BranchRollCallPanel({ branchId }: { branchId: string }) {
             id="roll-call-meeting-date"
             aria-label="Saturday meeting"
             value={meetingDate}
-            onChange={setMeetingDate}
-            isDateDisabled={(day) => day.getDay() !== 6}
+            onChange={handleMeetingDateChange}
+            isDateDisabled={(day) => {
+              if (day.getDay() !== 6) return true;
+              if (!isMobileTablet) return false;
+              return inspectRollCallMeetingDate(toLocalCalendarIso(day)) !== null;
+            }}
           />
         </div>
       </div>

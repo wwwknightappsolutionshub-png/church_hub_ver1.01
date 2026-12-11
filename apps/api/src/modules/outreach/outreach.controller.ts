@@ -36,6 +36,7 @@ import {
 import { resolveOutreachCaptureBaseUrl } from './outreach-capture-url.util';
 import type { z } from 'zod';
 import { formatDuplicateMatchesForClient } from './outreach-dedupe.present';
+import { ModuleAccessService } from '../access/module-access.service';
 
 const LEADER_ROLES = ['ADMIN', 'PASTOR', 'LEADER'] as const;
 
@@ -54,6 +55,7 @@ export class OutreachController {
     private readonly dedupe: OutreachDedupeService,
     private readonly intelligence: OutreachIntelligenceService,
     private readonly config: ConfigService,
+    private readonly moduleAccess: ModuleAccessService,
   ) {}
 
   private appBaseUrl(requestOrigin?: string) {
@@ -68,8 +70,9 @@ export class OutreachController {
 
   @Get('stats')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Outreach stats (all church users)' })
-  getStats(@ChurchId() churchId: string) {
+  @ApiOperation({ summary: 'Outreach stats (evangelism / leadership roles)' })
+  async getStats(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    await this.moduleAccess.assertOutreachManagerInsights(user.userId, churchId);
     return this.outreachService.getStats(churchId);
   }
 

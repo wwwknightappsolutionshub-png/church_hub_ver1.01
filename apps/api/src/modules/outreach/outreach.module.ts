@@ -4,6 +4,7 @@ import { BusModule } from '../bus/bus.module';
 import { MembershipModule } from '../membership/membership.module';
 import { AutomationModule } from '../automation/automation.module';
 import { SecurityAuditModule } from '../../common/security/security-audit.module';
+import { AccessModule } from '../access/access.module';
 import { OutreachService } from './outreach.service';
 import { OutreachPipelineService } from './outreach-pipeline.service';
 import { OutreachSyncConflictService } from './outreach-sync-conflict.service';
@@ -16,6 +17,7 @@ import { OutreachImportController } from './outreach-import.controller';
 
 @Module({
   imports: [
+    AccessModule,
     FollowUpModule,
     BusModule,
     MembershipModule,
