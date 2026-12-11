@@ -111,7 +111,7 @@ export function UnitLeadershipModal({
     return taken;
   }, [unitMembers]);
 
-  const rosterOptions = useMemo(() => {
+  const rosterOptions = useMemo((): ChurchMemberOption[] => {
     if (variant === 'add-leader') {
       const adminIds = new Set(
         unitMembers.filter((r) => r.unitRole === 'UNIT_ADMIN').map((r) => r.memberId),
@@ -121,7 +121,10 @@ export function UnitLeadershipModal({
     return unitMembers
       .filter((r) => r.unitRole === 'MEMBER' || (!r.leaderId && r.unitRole !== 'UNIT_ADMIN'))
       .filter((r) => r.unitRole !== 'ASSISTANT' && r.unitRole !== 'SECRETARY' && r.unitRole !== 'UNIT_ADMIN')
-      .map((r) => r.member);
+      .map((r) => ({
+        ...r.member,
+        hasEmail: Boolean(r.member.email?.trim()),
+      }));
   }, [variant, churchMembers, unitMembers]);
 
   if (!active) return null;
@@ -185,10 +188,10 @@ export function UnitLeadershipModal({
             return;
           }
         }
-        if (mode === 'roster') {
+        if (mode === 'roster' && (deputiesOnly ? false : deputySlot === 'LEADER')) {
           const selected = rosterOptions.find((m) => m.id === memberId);
-          const hasEmail = Boolean(selected?.email?.trim() || selected?.hasEmail);
-          if (!hasEmail) {
+          const memberHasEmail = Boolean(selected?.email?.trim() || selected?.hasEmail);
+          if (!memberHasEmail) {
             toast.error(
               'Selected member needs an email on their profile before they can receive a login invite',
             );
