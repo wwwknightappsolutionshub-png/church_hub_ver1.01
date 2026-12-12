@@ -152,7 +152,29 @@ describe('ChurchChopAttendanceService security', () => {
         testifiersCount: 0,
         firstTimersCount: 0,
       }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toMatchObject({
+      constructor: BadRequestException,
+      message: 'Sorry, this is not allowed',
+    });
+  });
+
+  it('rejects testifiers above total present on create', async () => {
+    const recent = new Date();
+    recent.setUTCDate(recent.getUTCDate() - 1);
+    const meetingDate = recent.toISOString().slice(0, 10);
+    await expect(
+      service.create(churchId, pastorId, {
+        meetingDate,
+        maleCount: 2,
+        femaleCount: 0,
+        childrenCount: 0,
+        testifiersCount: 5,
+        firstTimersCount: 0,
+      }),
+    ).rejects.toMatchObject({
+      constructor: BadRequestException,
+      message: 'Testifiers cannot exceed total present.',
+    });
   });
 
   it('logs AUTHZ_DENIED pathway when analytics access denied', async () => {

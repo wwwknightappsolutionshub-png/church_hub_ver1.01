@@ -16,7 +16,7 @@ export function useServiceUnitPresence(serviceUnitId?: string, memberId?: string
     const socket: Socket = io(`${API_URL}/realtime`, { transports: ['websocket'] });
 
     const heartbeat = () => {
-      api.post(`/service-units/${serviceUnitId}/presence/heartbeat`, { memberId }).catch(() => {});
+      api.post(`/service-units/${serviceUnitId}/presence/heartbeat`, {}).catch(() => {});
     };
 
     socket.on('connect', () => {

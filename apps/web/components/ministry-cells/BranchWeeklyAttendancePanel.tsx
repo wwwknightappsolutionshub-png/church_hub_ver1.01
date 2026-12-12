@@ -174,6 +174,9 @@ export function BranchWeeklyAttendancePanel({
         next[key] = `${label} must be a whole number`;
       }
     }
+    if (counts.testifiers > counts.present) {
+      next.testifiersCount = 'Cannot exceed total present';
+    }
     setFieldErrors(next);
     return Object.keys(next).length === 0;
   };

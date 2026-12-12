@@ -347,7 +347,12 @@ export function UnitLeadershipModal({
                     }
                   />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent
+                  position="popper"
+                  side="bottom"
+                  collisionPadding={16}
+                  className="z-[300] max-h-[min(50dvh,280px)]"
+                >
                   {rosterOptions.map((m) => (
                     <SelectItem key={m.id} value={m.id}>
                       {formatMemberName(m)}

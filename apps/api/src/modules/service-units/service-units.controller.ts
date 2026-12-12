@@ -564,12 +564,21 @@ export class ServiceUnitsController {
   }
 
   @Get(':id/presence')
-  getPresence(@Param('id') id: string) {
-    return this.serviceUnits.getOnlineMembers(id);
+  getPresence(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.serviceUnits.getPresenceForViewer(user.userId, churchId, id);
   }
 
   @Post(':id/presence/heartbeat')
-  heartbeat(@Param('id') id: string, @Body() body: { memberId: string }) {
-    return this.serviceUnits.heartbeatPresence(id, body.memberId);
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  heartbeat(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.serviceUnits.heartbeatPresence(user.userId, churchId, id);
   }
 }

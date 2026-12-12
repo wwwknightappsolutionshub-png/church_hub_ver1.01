@@ -18,10 +18,35 @@ import { getChopDeviceKey } from '@/lib/chop-device-id';
 
 type ChopDefaults = {
   today: string;
+  minDate?: string;
+  maxDate?: string;
   meetingDate: string;
   alreadyRecorded: boolean;
   existingId: string | null;
 };
+
+const CHOP_DATE_DENIED = 'Sorry, this is not allowed';
+
+function sanitizeChopCountInput(raw: string): string {
+  return raw.replace(/\D/g, '');
+}
+
+function pickChopDate(
+  value: string,
+  bounds: { minDate?: string; maxDate?: string },
+  onDenied: () => void,
+): string | null {
+  if (!value) return value;
+  if (bounds.minDate && value < bounds.minDate) {
+    onDenied();
+    return null;
+  }
+  if (bounds.maxDate && value > bounds.maxDate) {
+    onDenied();
+    return null;
+  }
+  return value;
+}
 
 type ChopRecord = {
   id: string;
@@ -125,6 +150,18 @@ export default function ChopAttendancePage() {
     (Number(counts.maleCount) || 0) +
     (Number(counts.femaleCount) || 0) +
     (Number(counts.childrenCount) || 0);
+  const testifiers = Number(counts.testifiersCount) || 0;
+  const countsInvalid = testifiers > total;
+
+  const dateBounds = {
+    minDate: dateStatus?.minDate ?? defaults?.minDate,
+    maxDate: dateStatus?.maxDate ?? defaults?.maxDate,
+  };
+
+  const onMeetingDateChange = (value: string) => {
+    const next = pickChopDate(value, dateBounds, () => toast.error(CHOP_DATE_DENIED));
+    if (next != null) setMeetingDate(next);
+  };
 
   const staffDirectBlocked = Boolean(canCorrect && dateStatus?.alreadyRecorded && !editingId);
 
@@ -146,6 +183,10 @@ export default function ChopAttendancePage() {
   };
 
   const saveMemberProposal = async () => {
+    if (countsInvalid) {
+      toast.error('Testifiers cannot exceed total present.');
+      return;
+    }
     setBusy(true);
     try {
       await api.post('/membership/chop-attendance/pool', {
@@ -168,6 +209,10 @@ export default function ChopAttendancePage() {
   };
 
   const saveStaffOfficial = async () => {
+    if (countsInvalid) {
+      toast.error('Testifiers cannot exceed total present.');
+      return;
+    }
     setBusy(true);
     try {
       if (editingId) {
@@ -221,6 +266,18 @@ export default function ChopAttendancePage() {
 
   const acceptPool = async () => {
     if (!reviewId) return;
+    if (countsInvalid) {
+      toast.error('Testifiers cannot exceed total present.');
+      return;
+    }
+    if (
+      meetingDate &&
+      ((dateBounds.minDate && meetingDate < dateBounds.minDate) ||
+        (dateBounds.maxDate && meetingDate > dateBounds.maxDate))
+    ) {
+      toast.error(CHOP_DATE_DENIED);
+      return;
+    }
     setBusy(true);
     try {
       await api.post(`/membership/chop-attendance/pool/${reviewId}/accept`, buildPayload());
@@ -301,7 +358,9 @@ export default function ChopAttendancePage() {
                 type="date"
                 className="mt-1 max-w-xs"
                 value={meetingDate}
-                onChange={(e) => setMeetingDate(e.target.value)}
+                min={dateBounds.minDate}
+                max={dateBounds.maxDate}
+                onChange={(e) => onMeetingDateChange(e.target.value)}
                 disabled={busy}
               />
             </div>
@@ -310,6 +369,7 @@ export default function ChopAttendancePage() {
               total={total}
               busy={busy}
               meetingDate={meetingDate}
+              disabled={countsInvalid}
               primaryLabel="Send for verification"
               onPrimary={saveMemberProposal}
             />
@@ -343,7 +403,9 @@ export default function ChopAttendancePage() {
                     type="date"
                     className="mt-1 max-w-xs"
                     value={meetingDate}
-                    onChange={(e) => setMeetingDate(e.target.value)}
+                    min={dateBounds.minDate}
+                max={dateBounds.maxDate}
+                onChange={(e) => onMeetingDateChange(e.target.value)}
                     disabled={busy}
                   />
                 </div>
@@ -442,7 +504,9 @@ export default function ChopAttendancePage() {
                 type="date"
                 className="mt-1 max-w-xs"
                 value={meetingDate}
-                onChange={(e) => setMeetingDate(e.target.value)}
+                min={dateBounds.minDate}
+                max={dateBounds.maxDate}
+                onChange={(e) => onMeetingDateChange(e.target.value)}
                 disabled={busy || Boolean(reviewId)}
               />
             </div>
@@ -456,7 +520,7 @@ export default function ChopAttendancePage() {
               total={total}
               busy={busy}
               meetingDate={meetingDate}
-              disabled={staffDirectBlocked && !editingId}
+              disabled={(staffDirectBlocked && !editingId) || countsInvalid}
               primaryLabel={editingId ? 'Save corrections' : 'Record official'}
               onPrimary={saveStaffOfficial}
               extra={
@@ -566,7 +630,9 @@ function ChopCountFields({
             inputMode="numeric"
             className="mt-1"
             value={counts[key]}
-            onChange={(e) => setCounts((prev) => ({ ...prev, [key]: e.target.value }))}
+            onChange={(e) =>
+              setCounts((prev) => ({ ...prev, [key]: sanitizeChopCountInput(e.target.value) }))
+            }
             disabled={busy || disabled}
           />
         </div>

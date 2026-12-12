@@ -1537,6 +1537,10 @@ export class MinistryCellsService {
       body.presentCount != null && Number.isFinite(Number(body.presentCount))
         ? this.nonNegInt(body.presentCount, 'presentCount')
         : demographicTotal;
+    const totalPresent = demographicTotal > 0 ? demographicTotal : presentCount;
+    if (testifiersCount > totalPresent) {
+      throw new BadRequestException('Testifiers cannot exceed total present.');
+    }
 
     const meetingDateRaw = body.meetingDate ?? body.weekStart;
     if (!meetingDateRaw) {
@@ -1626,6 +1630,10 @@ export class MinistryCellsService {
         : demographicTotal > 0
           ? demographicTotal
           : existing.presentCount;
+    const totalPresent = demographicTotal > 0 ? demographicTotal : presentCount;
+    if (testifiersCount > totalPresent) {
+      throw new BadRequestException('Testifiers cannot exceed total present.');
+    }
 
     const meetingDateRaw = body.meetingDate
       ? body.meetingDate

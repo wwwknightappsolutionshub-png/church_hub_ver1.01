@@ -47,6 +47,50 @@ describe('Service unit tenant / mass-assignment security', () => {
   });
 });
 
+describe('Presence viewer hardening', () => {
+  it('getPresenceForViewer requires unit viewer gate', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const service: any = Object.create(ServiceUnitsService.prototype);
+    service.requireUnitViewer = jest.fn().mockRejectedValue(new ForbiddenException('Not allowed'));
+    service.realtime = { getOnlineMembers: jest.fn() };
+
+    await expect(
+      ServiceUnitsService.prototype.getPresenceForViewer.call(
+        service,
+        'user-1',
+        'church-a',
+        'unit-1',
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(service.realtime.getOnlineMembers).not.toHaveBeenCalled();
+  });
+});
+
+describe('Presence heartbeat hardening', () => {
+  it('rejects heartbeat when caller is not on unit roster', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const service: any = Object.create(ServiceUnitsService.prototype);
+    service.getUnit = jest.fn().mockResolvedValue({ id: 'unit-1' });
+    service.moduleAccess = {
+      resolveContext: jest.fn().mockResolvedValue({ memberId: 'member-a' }),
+    };
+    service.prisma = {
+      serviceUnitMember: { findUnique: jest.fn().mockResolvedValue(null) },
+    };
+    service.realtime = { setMemberOnline: jest.fn() };
+
+    await expect(
+      ServiceUnitsService.prototype.heartbeatPresence.call(
+        service,
+        'user-1',
+        'church-a',
+        'unit-1',
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(service.realtime.setMemberOnline).not.toHaveBeenCalled();
+  });
+});
+
 describe('Forum author spoofing guard', () => {
   it('createPost derives author from session memberId only', async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

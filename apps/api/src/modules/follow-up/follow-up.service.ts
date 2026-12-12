@@ -574,18 +574,25 @@ export class FollowUpService {
               lastProgressAt: null,
             };
 
-    const updated = await this.prisma.followUp.update({
-      where: { id },
-      data: {
-        ...(data.contactName !== undefined ? { contactName: data.contactName } : {}),
-        ...(data.contactPhone !== undefined ? { contactPhone: data.contactPhone ?? null } : {}),
-        ...(data.contactEmail !== undefined ? { contactEmail: data.contactEmail ?? null } : {}),
-        ...assignmentClock,
-        ...(data.wsfCellBranchId !== undefined ? { wsfCellBranchId: data.wsfCellBranchId } : {}),
-        ...(data.notes !== undefined ? { notes: data.notes } : {}),
-        ...(data.nextAction !== undefined ? { nextAction: data.nextAction } : {}),
-        ...(dueAt !== undefined ? { dueAt } : {}),
-      },
+    const patch = {
+      ...(data.contactName !== undefined ? { contactName: data.contactName } : {}),
+      ...(data.contactPhone !== undefined ? { contactPhone: data.contactPhone ?? null } : {}),
+      ...(data.contactEmail !== undefined ? { contactEmail: data.contactEmail ?? null } : {}),
+      ...assignmentClock,
+      ...(data.wsfCellBranchId !== undefined ? { wsfCellBranchId: data.wsfCellBranchId } : {}),
+      ...(data.notes !== undefined ? { notes: data.notes } : {}),
+      ...(data.nextAction !== undefined ? { nextAction: data.nextAction } : {}),
+      ...(dueAt !== undefined ? { dueAt } : {}),
+    };
+    const scoped = await this.prisma.followUp.updateMany({
+      where: { id, churchId },
+      data: patch,
+    });
+    if (scoped.count !== 1) {
+      throw new NotFoundException('Follow-up not found');
+    }
+    const updated = await this.prisma.followUp.findFirstOrThrow({
+      where: { id, churchId },
       include: followUpInclude,
     });
 
@@ -620,9 +627,13 @@ export class FollowUpService {
     });
     if (!member) throw new NotFoundException('Member not found');
 
-    const updated = await this.prisma.followUp.update({
-      where: { id: followUpId },
+    const linked = await this.prisma.followUp.updateMany({
+      where: { id: followUpId, churchId },
       data: { memberId: member.id },
+    });
+    if (linked.count !== 1) throw new NotFoundException('Follow-up not found');
+    const updated = await this.prisma.followUp.findFirstOrThrow({
+      where: { id: followUpId, churchId },
       include: followUpInclude,
     });
 
@@ -664,9 +675,13 @@ export class FollowUpService {
       },
     });
 
-    const updated = await this.prisma.followUp.update({
-      where: { id: followUpId },
+    const linkedLead = await this.prisma.followUp.updateMany({
+      where: { id: followUpId, churchId },
       data: { memberId: member.id },
+    });
+    if (linkedLead.count !== 1) throw new NotFoundException('Follow-up not found');
+    const updated = await this.prisma.followUp.findFirstOrThrow({
+      where: { id: followUpId, churchId },
       include: followUpInclude,
     });
 
@@ -1015,10 +1030,13 @@ export class FollowUpService {
         // Duplicate match: link capture only — do not append capturer-supplied notes
         // onto pipeline contacts the capturer may not be allowed to edit.
         if (data.outreachContactId) {
-          await this.prisma.outreachContact.update({
-            where: { id: data.outreachContactId },
+          const linked = await this.prisma.outreachContact.updateMany({
+            where: { id: data.outreachContactId, churchId },
             data: { followUpId: existing.id },
           });
+          if (linked.count !== 1) {
+            throw new NotFoundException('Outreach contact not found');
+          }
         }
         return this.prisma.followUp.findFirstOrThrow({
           where: { id: existing.id, churchId },
@@ -1083,10 +1101,13 @@ export class FollowUpService {
       );
     }
     if (data.outreachContactId) {
-      await this.prisma.outreachContact.update({
-        where: { id: data.outreachContactId },
+      const linked = await this.prisma.outreachContact.updateMany({
+        where: { id: data.outreachContactId, churchId },
         data: { followUpId: followUp.id },
       });
+      if (linked.count !== 1) {
+        throw new NotFoundException('Outreach contact not found');
+      }
     }
 
     return followUp;

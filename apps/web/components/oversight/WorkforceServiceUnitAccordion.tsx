@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { WorkforceReports } from '@/components/oversight/WorkforceReports';
 import { WorkforceReportPanelErrorBoundary } from '@/components/oversight/WorkforceReportPanelErrorBoundary';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
@@ -32,18 +34,23 @@ export function WorkforceServiceUnitAccordion() {
   }
 
   return (
-    <section className="space-y-2">
-      <p className="text-sm text-muted-foreground">Church-wide service units — expand a section for chart and table.</p>
+    <section className="rounded-lg border border-border/60 bg-card/40">
       {PANELS.map((panel) => (
         <details
           key={panel.id}
-          className="group rounded-lg border border-border bg-card"
+          className="group border-b border-border/60 last:border-b-0"
           onToggle={(event) => handleToggle(panel.id, event)}
         >
-          <summary className="cursor-pointer px-4 py-3 font-medium marker:content-none list-none [&::-webkit-details-marker]:hidden">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium marker:content-none [&::-webkit-details-marker]:hidden">
             {panel.title}
+            <ChevronDown
+              className={cn(
+                'h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180',
+              )}
+              aria-hidden
+            />
           </summary>
-          <div className="border-t px-4 py-4">
+          <div className="border-t border-border/40 px-4 py-4">
             {open[panel.id] ? (
               <WorkforceReportPanelErrorBoundary panelTitle={panel.title}>
                 <WorkforceReports

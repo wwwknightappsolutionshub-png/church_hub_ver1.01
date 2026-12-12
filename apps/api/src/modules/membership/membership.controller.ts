@@ -885,6 +885,7 @@ export class MembershipController {
   }
 
   @Get('analytics')
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
   @Roles('ADMIN', 'PASTOR', 'LEADER')
   @ApiOperation({
     summary:
@@ -899,6 +900,7 @@ export class MembershipController {
   }
 
   @Get('analytics/growth-trends')
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
   @Roles('ADMIN', 'PASTOR', 'LEADER')
   @ApiOperation({ summary: 'Growth trend series (module 9)' })
   async getGrowthTrends(
@@ -958,16 +960,23 @@ export class MembershipController {
   }
 
   @Get('analytics/export')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Roles('ADMIN', 'PASTOR', 'LEADER')
   @ApiOperation({ summary: 'Export filtered analytics as CSV' })
   async exportAnalytics(
     @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
     @Query() query: Record<string, string | undefined>,
+    @Req() req: Request,
     @Res() res: Response,
   ) {
     const parsed = parseMembershipAnalyticsQuery(query ?? {});
-    const dashboard = await this.membershipAnalytics.getDashboard(churchId, parsed);
-    const csv = this.membershipAnalytics.buildExportCsv(dashboard);
+    const csv = await this.membershipAnalytics.exportDashboardCsv(
+      churchId,
+      user.userId,
+      parsed,
+      clientIpFromRequest(req),
+    );
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader(
       'Content-Disposition',

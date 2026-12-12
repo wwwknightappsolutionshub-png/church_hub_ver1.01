@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -12,6 +13,11 @@ import {
   parseChopMeetingDate,
   todayDateOnlyInTimeZone,
 } from '../../common/church-chop-date';
+import {
+  CHOP_DATE_DENIED,
+  CHOP_SUBMIT_FUTURE_DAYS,
+  CHOP_SUBMIT_PAST_DAYS,
+} from '../../common/church-chop-submit-bounds';
 import { AuthzDenialService } from '../../common/security/authz-denial.service';
 import { SecurityAuditService } from '../../common/security/security-audit.service';
 import { PrismaService } from '../../prisma/prisma.module';
@@ -29,10 +35,10 @@ import type {
 const DEVICE_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 /** Cap decline-and-resubmit loops flooding the inbox. */
 const MAX_POOL_ROWS_PER_MEMBER_PER_DAY = 12;
-const STAFF_SUBMIT_PAST_DAYS = 730;
-const STAFF_SUBMIT_FUTURE_DAYS = 7;
-const MEMBER_SUBMIT_PAST_DAYS = 14;
-const MEMBER_SUBMIT_FUTURE_DAYS = 1;
+const STAFF_SUBMIT_PAST_DAYS = CHOP_SUBMIT_PAST_DAYS;
+const STAFF_SUBMIT_FUTURE_DAYS = CHOP_SUBMIT_FUTURE_DAYS;
+const MEMBER_SUBMIT_PAST_DAYS = CHOP_SUBMIT_PAST_DAYS;
+const MEMBER_SUBMIT_FUTURE_DAYS = CHOP_SUBMIT_FUTURE_DAYS;
 const DIGEST_HOUR_LOCAL = 7;
 
 export type ChurchChopPoolSubmissionDto = {
@@ -215,10 +221,6 @@ export class ChurchChopPoolService {
     if (!submission) {
       throw new NotFoundException('Pool submission not found');
     }
-    if (submission.status === ChurchChopPoolSubmissionStatus.DECLINED) {
-      throw new BadRequestException('This submission was declined and cannot be accepted.');
-    }
-
     const meetingDate =
       body.meetingDate != null
         ? this.parseMeetingDateOrThrow(body.meetingDate, 'meetingDate')
@@ -233,6 +235,21 @@ export class ChurchChopPoolService {
     this.assertCountsPresent(counts);
     const dateOnly = formatChopMeetingDateOnly(meetingDate);
     await this.assertStaffSubmitDateAllowed(churchId, dateOnly);
+
+    const reviewedAt = new Date();
+    const claimed = await this.prisma.churchChopAttendancePoolSubmission.updateMany({
+      where: { id: submission.id, churchId, status: ChurchChopPoolSubmissionStatus.PENDING },
+      data: {
+        status: ChurchChopPoolSubmissionStatus.ACCEPTED,
+        reviewedByUserId: userId,
+        reviewedAt,
+        meetingDate,
+        ...counts,
+      },
+    });
+    if (claimed.count !== 1) {
+      throw new ConflictException('Proposal was already reviewed.');
+    }
 
     const existingOfficial = await this.prisma.churchChopAttendance.findFirst({
       where: { churchId, meetingDate },
@@ -256,26 +273,14 @@ export class ChurchChopPoolService {
       }
     } else {
       official = await this.prisma.churchChopAttendance.create({
-          data: {
-            churchId,
-            meetingDate,
-            ...counts,
-            recordedByUserId: userId,
-          },
-        });
+        data: {
+          churchId,
+          meetingDate,
+          ...counts,
+          recordedByUserId: userId,
+        },
+      });
     }
-
-    const reviewedAt = new Date();
-    await this.prisma.churchChopAttendancePoolSubmission.updateMany({
-      where: { id: submission.id, churchId },
-      data: {
-        status: ChurchChopPoolSubmissionStatus.ACCEPTED,
-        reviewedByUserId: userId,
-        reviewedAt,
-        meetingDate,
-        ...counts,
-      },
-    });
 
     await this.securityAudit.append({
       churchId,
@@ -316,9 +321,12 @@ export class ChurchChopPoolService {
     if (submission.status === ChurchChopPoolSubmissionStatus.DECLINED) {
       return { id, status: ChurchChopPoolSubmissionStatus.DECLINED };
     }
+    if (submission.status !== ChurchChopPoolSubmissionStatus.PENDING) {
+      throw new BadRequestException('Only pending proposals can be declined.');
+    }
 
-    await this.prisma.churchChopAttendancePoolSubmission.updateMany({
-      where: { id, churchId },
+    const declined = await this.prisma.churchChopAttendancePoolSubmission.updateMany({
+      where: { id, churchId, status: ChurchChopPoolSubmissionStatus.PENDING },
       data: {
         status: ChurchChopPoolSubmissionStatus.DECLINED,
         reviewedByUserId: userId,
@@ -326,6 +334,9 @@ export class ChurchChopPoolService {
         declineReason: body.declineReason?.trim() || null,
       },
     });
+    if (declined.count !== 1) {
+      throw new ConflictException('Proposal was already reviewed.');
+    }
 
     await this.securityAudit.append({
       churchId,
@@ -428,9 +439,7 @@ export class ChurchChopPoolService {
     const min = addDaysToDateOnly(today, -STAFF_SUBMIT_PAST_DAYS);
     const max = addDaysToDateOnly(today, STAFF_SUBMIT_FUTURE_DAYS);
     if (!isDateOnlyInInclusiveRange(dateOnly, min, max)) {
-      throw new BadRequestException(
-        `Staff may only publish CHOP attendance for dates between ${min} and ${max} (church local time).`,
-      );
+      throw new BadRequestException(CHOP_DATE_DENIED);
     }
   }
 
@@ -469,12 +478,16 @@ export class ChurchChopPoolService {
     maleCount: number;
     femaleCount: number;
     childrenCount: number;
+    testifiersCount?: number;
   }) {
     const total = counts.maleCount + counts.femaleCount + counts.childrenCount;
     if (total <= 0) {
       throw new BadRequestException(
         'At least one of male, female, or children count must be greater than zero.',
       );
+    }
+    if (counts.testifiersCount != null && counts.testifiersCount > total) {
+      throw new BadRequestException('Testifiers cannot exceed total present.');
     }
   }
 
@@ -488,9 +501,7 @@ export class ChurchChopPoolService {
     const min = addDaysToDateOnly(today, -MEMBER_SUBMIT_PAST_DAYS);
     const max = addDaysToDateOnly(today, MEMBER_SUBMIT_FUTURE_DAYS);
     if (!isDateOnlyInInclusiveRange(dateOnly, min, max)) {
-      throw new BadRequestException(
-        `You may only propose CHOP attendance for dates between ${min} and ${max} (church local time).`,
-      );
+      throw new BadRequestException(CHOP_DATE_DENIED);
     }
   }
 

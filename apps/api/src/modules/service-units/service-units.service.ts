@@ -412,9 +412,13 @@ export class ServiceUnitsService {
     if (!request) throw new NotFoundException('Join request not found');
 
     if (!approve) {
-      return this.prisma.serviceUnitJoinRequest.update({
-        where: { id: requestId },
+      const rejected = await this.prisma.serviceUnitJoinRequest.updateMany({
+        where: { id: requestId, churchId, serviceUnitId, status: 'PENDING' },
         data: { status: 'REJECTED', reviewedById: userId, reviewedAt: new Date() },
+      });
+      if (rejected.count !== 1) throw new NotFoundException('Join request not found');
+      return this.prisma.serviceUnitJoinRequest.findFirstOrThrow({
+        where: { id: requestId, churchId, serviceUnitId },
       });
     }
 
@@ -1670,6 +1674,10 @@ export class ServiceUnitsService {
       body.presentCount != null && Number.isFinite(Number(body.presentCount))
         ? this.nonNegInt(body.presentCount, 'presentCount')
         : demographicTotal;
+    const totalPresent = demographicTotal > 0 ? demographicTotal : presentCount;
+    if (testifiersCount > totalPresent) {
+      throw new BadRequestException('Testifiers cannot exceed total present.');
+    }
 
     const meetingDate = body.meetingDate
       ? new Date(body.meetingDate)
@@ -1759,6 +1767,10 @@ export class ServiceUnitsService {
         : demographicTotal > 0
           ? demographicTotal
           : existing.presentCount;
+    const totalPresent = demographicTotal > 0 ? demographicTotal : presentCount;
+    if (testifiersCount > totalPresent) {
+      throw new BadRequestException('Testifiers cannot exceed total present.');
+    }
 
     const meetingDate = body.meetingDate
       ? new Date(body.meetingDate)
@@ -3009,7 +3021,7 @@ export class ServiceUnitsService {
     const ctx = await this.requireUnitViewer(userId, churchId, serviceUnitId);
     const callerMemberId = ctx.memberId;
     const post = await this.prisma.serviceUnitPost.findFirst({
-      where: { id: postId, serviceUnitId },
+      where: { id: postId, serviceUnitId, serviceUnit: { churchId } },
     });
     if (!post) throw new NotFoundException('Post not found');
 
@@ -3044,9 +3056,13 @@ export class ServiceUnitsService {
       throw new BadRequestException('No valid fields to update');
     }
 
-    return this.prisma.serviceUnitPost.update({
-      where: { id: postId },
+    const updated = await this.prisma.serviceUnitPost.updateMany({
+      where: { id: postId, serviceUnitId, serviceUnit: { churchId } },
       data: patch,
+    });
+    if (updated.count !== 1) throw new NotFoundException('Post not found');
+    return this.prisma.serviceUnitPost.findFirstOrThrow({
+      where: { id: postId, serviceUnitId },
       include: {
         author: { select: { id: true, firstName: true, lastName: true, avatarUrl: true } },
         replies: {
@@ -3061,7 +3077,7 @@ export class ServiceUnitsService {
   async deletePost(userId: string, churchId: string, serviceUnitId: string, postId: string) {
     await this.requireUnitManager(userId, churchId, serviceUnitId);
     const post = await this.prisma.serviceUnitPost.findFirst({
-      where: { id: postId, serviceUnitId },
+      where: { id: postId, serviceUnitId, serviceUnit: { churchId } },
     });
     if (!post) throw new NotFoundException('Post not found');
     return this.prisma.serviceUnitPost.delete({ where: { id: postId } });
@@ -3077,7 +3093,7 @@ export class ServiceUnitsService {
     const ctx = await this.requireUnitViewer(userId, churchId, serviceUnitId);
     const authorId = this.requireCallerMemberId(ctx);
     const post = await this.prisma.serviceUnitPost.findFirst({
-      where: { id: postId, serviceUnitId },
+      where: { id: postId, serviceUnitId, serviceUnit: { churchId } },
     });
     if (!post) throw new NotFoundException('Post not found');
     if (post.isLocked) {
@@ -3101,13 +3117,26 @@ export class ServiceUnitsService {
   async deleteReply(userId: string, churchId: string, serviceUnitId: string, replyId: string) {
     await this.requireUnitManager(userId, churchId, serviceUnitId);
     const reply = await this.prisma.serviceUnitPostReply.findFirst({
-      where: { id: replyId, post: { serviceUnitId } },
+      where: { id: replyId, post: { serviceUnitId, serviceUnit: { churchId } } },
     });
     if (!reply) throw new NotFoundException('Reply not found');
     return this.prisma.serviceUnitPostReply.delete({ where: { id: replyId } });
   }
 
-  async heartbeatPresence(serviceUnitId: string, memberId: string) {
+  async heartbeatPresence(userId: string, churchId: string, serviceUnitId: string) {
+    await this.getUnit(churchId, serviceUnitId);
+    const ctx = await this.moduleAccess.resolveContext(userId, churchId);
+    const memberId = ctx?.memberId;
+    if (!memberId) {
+      throw new ForbiddenException('Member profile required for presence');
+    }
+    const onRoster = await this.prisma.serviceUnitMember.findUnique({
+      where: { serviceUnitId_memberId: { serviceUnitId, memberId } },
+    });
+    if (!onRoster) {
+      throw new ForbiddenException('You are not on this service unit roster');
+    }
+
     const record = await this.prisma.serviceUnitPresence.upsert({
       where: { serviceUnitId_memberId: { serviceUnitId, memberId } },
       create: { serviceUnitId, memberId, isOnline: true, lastSeenAt: new Date() },
@@ -3125,7 +3154,8 @@ export class ServiceUnitsService {
     this.realtime.setMemberOffline(serviceUnitId, memberId);
   }
 
-  getOnlineMembers(serviceUnitId: string) {
+  async getPresenceForViewer(userId: string, churchId: string, serviceUnitId: string) {
+    await this.requireUnitViewer(userId, churchId, serviceUnitId);
     return this.realtime.getOnlineMembers(serviceUnitId);
   }
 

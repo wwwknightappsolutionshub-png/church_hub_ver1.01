@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Download, FileText } from 'lucide-react';
+import { toast } from 'sonner';
 import type { MembershipAnalyticsDashboardDto } from '@church-hub/shared-types';
 import { useMembershipAnalytics } from '@/lib/hooks/use-membership-analytics';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
@@ -14,6 +15,7 @@ import {
 } from '@/lib/membership-lazy';
 import {
   downloadAnalyticsCsv,
+  downloadAnalyticsCsvFromApi,
   openAnalyticsReportPdf,
 } from '@/lib/membership-analytics-export';
 import {
@@ -156,7 +158,23 @@ export default function MembershipAnalyticsPage() {
             className={cn(enterpriseHeroChipClass, 'h-8 rounded-md px-3 text-xs')}
             disabled={!dash}
             data-testid="analytics-export-csv"
-            onClick={() => dash && downloadAnalyticsCsv(dash)}
+            onClick={async () => {
+              try {
+                const file = await downloadAnalyticsCsvFromApi(applied);
+                toast.success(`Downloaded ${file}`);
+              } catch {
+                if (!dash) {
+                  toast.error('Could not export CSV');
+                  return;
+                }
+                try {
+                  const file = downloadAnalyticsCsv(dash);
+                  toast.success(`Downloaded ${file}`);
+                } catch {
+                  toast.error('Could not export CSV');
+                }
+              }
+            }}
           >
             <Download className="mr-1 h-3.5 w-3.5" />
             CSV
@@ -167,7 +185,16 @@ export default function MembershipAnalyticsPage() {
             className={cn(enterpriseHeroChipClass, 'h-8 rounded-md px-3 text-xs')}
             disabled={!dash}
             data-testid="analytics-export-pdf"
-            onClick={() => dash && openAnalyticsReportPdf(dash)}
+            onClick={() => {
+              if (!dash) return;
+              try {
+                openAnalyticsReportPdf(dash);
+                toast.success('Report opened — use Print to save as PDF');
+              } catch (e) {
+                const msg = e instanceof Error ? e.message : 'Could not export PDF';
+                toast.error(msg);
+              }
+            }}
           >
             <FileText className="mr-1 h-3.5 w-3.5" />
             PDF
@@ -207,15 +234,6 @@ export default function MembershipAnalyticsPage() {
             </CardContent>
           </Card>
         )}
-
-        {canViewServiceUnitReporting ? (
-          <Card>
-            <CardContent className="space-y-3 pt-6">
-              <h2 className="font-display text-lg">Service unit reporting</h2>
-              <WorkforceServiceUnitAccordion />
-            </CardContent>
-          </Card>
-        ) : null}
 
         {dash && (
           <>
@@ -267,6 +285,17 @@ export default function MembershipAnalyticsPage() {
                   </h2>
                   <LazyAnalyticsGrowthCharts dash={dash} />
                 </div>
+                {canViewServiceUnitReporting ? (
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                      Workforce
+                    </p>
+                    <h2 className="mb-3 font-heading text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+                      Service unit reporting
+                    </h2>
+                    <WorkforceServiceUnitAccordion />
+                  </div>
+                ) : null}
               </div>
             </AnalyticsTabPanel>
 
