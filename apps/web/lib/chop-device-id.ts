@@ -2,13 +2,19 @@ const STORAGE_KEY = 'church_hub_chop_device_id';
 const COOKIE_KEY = 'chop_did';
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 400;
 
+function webCrypto(): Crypto | undefined {
+  if (typeof globalThis === 'undefined') return undefined;
+  return globalThis.crypto;
+}
+
 function randomId(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return crypto.randomUUID();
+  const c = webCrypto();
+  if (c?.randomUUID) {
+    return c.randomUUID();
   }
   const bytes = new Uint8Array(16);
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    crypto.getRandomValues(bytes);
+  if (c?.getRandomValues) {
+    c.getRandomValues(bytes);
   } else {
     for (let i = 0; i < bytes.length; i += 1) {
       bytes[i] = Math.floor(Math.random() * 256);
