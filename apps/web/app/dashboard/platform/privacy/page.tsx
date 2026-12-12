@@ -105,7 +105,7 @@ export default function PlatformPrivacyPage() {
   return (
     <PlatformConsoleShell
       title="Privacy"
-      description="DSAR queue and member field access floors across tenants."
+      description="Data subject requests and platform-wide member profile privacy defaults."
     >
       <div className="mb-6 flex flex-wrap gap-2">
         {(
@@ -278,11 +278,13 @@ export default function PlatformPrivacyPage() {
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Global field access</CardTitle>
             <CardDescription>
-              Platform-wide tighten-only overrides on the hardcoded member privacy floor.
+              Default visibility for all churches. Tenants may restrict further but cannot override these
+              minimums.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <MemberFieldAccessEditor
+              audience="platform"
               queryKey={['platform-member-privacy', 'PLATFORM_GLOBAL']}
               catalogUrl="/platform/member-privacy/catalog?scope=PLATFORM_GLOBAL"
               saveUrl="/platform/member-privacy/policies?scope=PLATFORM_GLOBAL"
@@ -297,7 +299,7 @@ export default function PlatformPrivacyPage() {
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Per-tenant field access</CardTitle>
             <CardDescription>
-              Tighten further for a single church. Cannot loosen global or hardcoded floors.
+              Add stricter rules for one church. Cannot be more permissive than the global defaults above.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -326,6 +328,7 @@ export default function PlatformPrivacyPage() {
             </div>
             {tenantId ? (
               <MemberFieldAccessEditor
+                audience="platform"
                 queryKey={['platform-member-privacy', 'PLATFORM_TENANT', tenantId]}
                 catalogUrl={`/platform/member-privacy/catalog?scope=PLATFORM_TENANT&churchId=${encodeURIComponent(tenantId)}`}
                 saveUrl={`/platform/member-privacy/policies?scope=PLATFORM_TENANT&churchId=${encodeURIComponent(tenantId)}`}

@@ -231,8 +231,8 @@ export default function PlatformTenantsPage() {
       if (data.provisionedStaff?.pastor) {
         parts.push(
           data.provisionedStaff.pastor.welcomeEmailSent
-            ? `Pastor welcome email sent to ${data.provisionedStaff.pastor.email}`
-            : `Pastor account created (${data.provisionedStaff.pastor.email}) — check email logs`,
+            ? `Lead pastor (Pastor + Admin) welcome sent to ${data.provisionedStaff.pastor.email}`
+            : `Lead pastor account created (${data.provisionedStaff.pastor.email}) — check email logs`,
         );
       }
       toast.success(parts.join('. '));
@@ -435,10 +435,15 @@ export default function PlatformTenantsPage() {
             />
             <Input
               type="email"
-              placeholder="Pastor email (optional)"
+              placeholder="Lead pastor email (optional)"
               value={createForm.pastorEmail}
               onChange={(e) => setCreateForm({ ...createForm, pastorEmail: e.target.value })}
+              aria-describedby="platform-create-pastor-hint"
             />
+            <p id="platform-create-pastor-hint" className="text-[11px] leading-relaxed text-muted-foreground">
+              Lead pastor receives Pastor and Church Administrator access (Admin Reports, RTP setup, officers).
+              Must be a different address than admin. Assistant pastors are added later in the church console.
+            </p>
             <Input
               placeholder="City (optional)"
               value={createForm.city}

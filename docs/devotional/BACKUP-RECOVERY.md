@@ -26,6 +26,8 @@ UI:
 
 ```bash
 DATABASE_URL=postgresql://...
+# Optional: dedicated dump login with BYPASSRLS (recommended when tenant tables use FORCE ROW LEVEL SECURITY).
+BACKUP_DATABASE_URL=postgresql://churchhub_dump:...@HOST:5432/churchhub
 BACKUP_STORAGE_ROOT=/var/churchhub/backups   # must NOT be under uploads/public; mode 0700
 BACKUP_DOWNLOAD_SECRET=<≥32 random chars>   # required in production (HMAC download tokens)
 BACKUP_ENCRYPTION_KEY=<64 hex chars OR base64 of 32 bytes>  # required in production (AES-256-GCM)

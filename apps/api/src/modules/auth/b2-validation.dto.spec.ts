@@ -177,6 +177,16 @@ describe('B2–B4 shared Zod schemas (API contract)', () => {
     expect(parsed.success).toBe(false);
   });
 
+  it('CreatePlatformChurchSchema rejects pastor email matching admin email', () => {
+    const parsed = CreatePlatformChurchSchema.safeParse({
+      name: 'Demo Church',
+      slug: 'demo-church',
+      adminEmail: 'same@demo.church',
+      pastorEmail: 'same@demo.church',
+    });
+    expect(parsed.success).toBe(false);
+  });
+
   it('CreateCellBranchSchema rejects invalid postcode and blank name', () => {
     expect(
       CreateCellBranchSchema.safeParse({ name: '  ', postcode: 'N1 1AA' }).success,

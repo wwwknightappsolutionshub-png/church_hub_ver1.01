@@ -58,6 +58,44 @@ function canSelectVisibility(floor: FieldVisibility, option: FieldVisibility): b
   return VIS_RANK[option] >= VIS_RANK[floor];
 }
 
+const GROUP_DISPLAY: Record<string, string> = {
+  'Extra gates': 'Sensitive actions',
+};
+
+function sourceLabel(source: string, audience: 'church' | 'platform'): string {
+  switch (source) {
+    case 'hardcoded':
+      return audience === 'platform' ? 'Built-in default' : 'Church Hub default';
+    case 'platform_global':
+      return 'Platform default';
+    case 'platform_tenant':
+      return 'Platform (this church)';
+    case 'church':
+      return 'Your church';
+    default:
+      return source;
+  }
+}
+
+function floorLabel(floor: FieldVisibility): string {
+  switch (floor) {
+    case 'VISIBLE':
+      return 'Minimum: visible';
+    case 'RESTRICTED':
+      return 'Minimum: limited';
+    case 'HIDDEN':
+      return 'Minimum: hidden';
+    default:
+      return floor;
+  }
+}
+
+const HELP_CHURCH =
+  'Leaders and unit helpers see member data according to these rules. Church Admin and Pastor always have full profile access for pastoral care. You can hide or limit fields further; you cannot expose more than your church is allowed. Items under Sensitive actions follow role permissions and are not editable here.';
+
+const HELP_PLATFORM =
+  'Set the baseline every tenant inherits. Churches may restrict further but cannot loosen these minimums. Sensitive actions are enforced by staff roles and appear here for reference only.';
+
 type Props = {
   /** React-query key fragment */
   queryKey: string[];
@@ -65,6 +103,7 @@ type Props = {
   saveUrl: string;
   canWrite: boolean;
   description?: string;
+  audience?: 'church' | 'platform';
   /** Extra query params for POST (platform scope) */
   saveMethod?: 'post';
 };
@@ -75,6 +114,7 @@ export function MemberFieldAccessEditor({
   saveUrl,
   canWrite,
   description,
+  audience = 'church',
 }: Props) {
   const qc = useQueryClient();
   const { data: rows = [], isLoading } = useApiQuery<FieldPolicyRow[]>(queryKey, catalogUrl, {
@@ -188,9 +228,8 @@ export function MemberFieldAccessEditor({
   return (
     <div className="space-y-6">
       {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
-      <p className="text-xs text-muted-foreground">
-        Hardcoded floor cannot be loosened. Ops viewers never see below the floor; leadership always
-        sees profile fields. Capability rows document endpoint gates.
+      <p className="text-sm leading-relaxed text-muted-foreground">
+        {audience === 'platform' ? HELP_PLATFORM : HELP_CHURCH}
       </p>
 
       <div className="space-y-2">
@@ -217,7 +256,9 @@ export function MemberFieldAccessEditor({
                     )}
                     aria-hidden
                   />
-                  <span className="text-sm font-semibold tracking-wide">{group}</span>
+                  <span className="text-sm font-semibold tracking-wide">
+                    {GROUP_DISPLAY[group] ?? group}
+                  </span>
                 </span>
                 <Badge variant="outline" className="shrink-0 text-[10px] tabular-nums">
                   {fields.length} field{fields.length === 1 ? '' : 's'}
@@ -247,18 +288,30 @@ export function MemberFieldAccessEditor({
                       >
                         <div className="min-w-0">
                           <p className="text-sm font-medium">{r.label}</p>
-                          <p className="truncate text-xs text-muted-foreground">{r.fieldKey}</p>
+                          {isCapability ? (
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              Controlled by staff role — not editable in this list.
+                            </p>
+                          ) : audience === 'platform' ? (
+                            <p className="truncate font-mono text-[10px] text-muted-foreground">
+                              {r.fieldKey}
+                            </p>
+                          ) : null}
                           <div className="mt-1 flex flex-wrap gap-1">
                             <Badge variant="outline" className="text-[10px]">
-                              Floor: {r.hardcodedFloor}
+                              {floorLabel(r.hardcodedFloor)}
                             </Badge>
                             <Badge variant="secondary" className="text-[10px]">
-                              {r.effectiveSource}
+                              {sourceLabel(r.effectiveSource, audience)}
                             </Badge>
                           </div>
                         </div>
                         <label className="block text-xs">
-                          <span className="mb-1 block text-muted-foreground">Visibility (ops)</span>
+                          <span className="mb-1 block text-muted-foreground">
+                            {audience === 'platform'
+                              ? 'Visibility for leaders & helpers'
+                              : 'Who can see this'}
+                          </span>
                           <FormSelect
                             className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                             value={d.visibility}
@@ -281,7 +334,9 @@ export function MemberFieldAccessEditor({
                           </FormSelect>
                         </label>
                         <label className="block text-xs">
-                          <span className="mb-1 block text-muted-foreground">Editability (ops)</span>
+                          <span className="mb-1 block text-muted-foreground">
+                            {audience === 'platform' ? 'Who can edit this' : 'Who can change this'}
+                          </span>
                           <FormSelect
                             className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                             value={d.editability}
@@ -320,7 +375,9 @@ export function MemberFieldAccessEditor({
           </Button>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">You have read-only access to this catalog.</p>
+        <p className="text-xs text-muted-foreground">
+          You can view these settings but only an authorized admin can change them.
+        </p>
       )}
     </div>
   );

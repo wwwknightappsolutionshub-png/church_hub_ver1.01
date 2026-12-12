@@ -187,7 +187,7 @@ export class PlatformService {
     };
   }
 
-  async createChurch(dto: CreateChurchDto) {
+  async createChurch(dto: CreateChurchDto, actorUserId: string) {
     const slug = dto.slug.trim().toLowerCase();
     const existing = await this.prisma.church.findUnique({ where: { slug } });
     if (existing) throw new ConflictException('Church slug already taken');
@@ -228,6 +228,44 @@ export class PlatformService {
       adminEmail: dto.adminEmail,
       pastorEmail: dto.pastorEmail,
     });
+
+    await this.securityAudit.append({
+      churchId: church.id,
+      actorId: actorUserId,
+      action: 'TENANT_CREATED',
+      targetType: 'Church',
+      targetId: church.id,
+      metadata: {
+        slug: church.slug,
+        adminEmail: dto.adminEmail?.trim().toLowerCase() || null,
+        pastorEmail: dto.pastorEmail?.trim().toLowerCase() || null,
+      },
+    });
+
+    if (provisionedStaff.admin?.userId) {
+      await this.securityAudit.append({
+        churchId: church.id,
+        actorId: actorUserId,
+        action: 'TENANT_STAFF_PROVISIONED',
+        targetType: 'User',
+        targetId: provisionedStaff.admin.userId,
+        metadata: { email: provisionedStaff.admin.email, userRoles: ['ADMIN'] },
+      });
+    }
+    if (provisionedStaff.pastor?.userId) {
+      await this.securityAudit.append({
+        churchId: church.id,
+        actorId: actorUserId,
+        action: 'TENANT_STAFF_PROVISIONED',
+        targetType: 'User',
+        targetId: provisionedStaff.pastor.userId,
+        metadata: {
+          email: provisionedStaff.pastor.email,
+          userRoles: ['PASTOR', 'ADMIN'],
+          leadPastorWithAdministrator: true,
+        },
+      });
+    }
 
     await this.membershipConfig.seedChurchDefaults(church.id);
 

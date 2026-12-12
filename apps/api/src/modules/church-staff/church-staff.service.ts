@@ -225,6 +225,11 @@ export class ChurchStaffService {
     dto: CreatePastoralOfficerDto,
   ) {
     await this.assertChurchAdmin(actorUserId, churchId);
+    if (dto.role === 'PASTOR') {
+      throw new BadRequestException(
+        'Lead pastor accounts are created at tenant setup. Add an assistant pastor here, or use Staff for other roles.',
+      );
+    }
     return this.create(churchId, actorUserId, {
       email: dto.email,
       password: dto.password,
@@ -562,11 +567,21 @@ export class ChurchStaffService {
     return { success: true, deleted: true };
   }
 
+  /** Lead PASTOR+ADMIN dual role is platform provisioning only — block privilege cloning via church APIs. */
+  private assertNoChurchGrantedPastorAdminBundle(roles: string[]) {
+    if (roles.includes('PASTOR') && roles.includes('ADMIN')) {
+      throw new BadRequestException(
+        'Lead pastor with church administrator access is provisioned at tenant setup only. Create an assistant pastor or a separate administrator.',
+      );
+    }
+  }
+
   private async assertCanCreate(
     actorUserId: string,
     churchId: string,
     roles: string[],
   ) {
+    this.assertNoChurchGrantedPastorAdminBundle(roles);
     const actor = await this.prisma.user.findFirst({
       where: { id: actorUserId, churchId },
       include: { roles: { include: { role: true } } },
@@ -616,6 +631,8 @@ export class ChurchStaffService {
 
     const actorNames = actor.roles.map((r) => r.role.name);
     const targetNames = target.roles.map((r) => r.role.name);
+    const effectiveRoles = newRoles ?? targetNames;
+    this.assertNoChurchGrantedPastorAdminBundle(effectiveRoles);
 
     if (actorNames.includes('ADMIN')) return;
 

@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import {
@@ -52,7 +52,7 @@ export class PlatformProvisioningService {
     churchId: string;
     email: string;
     roleName: 'ADMIN' | 'PASTOR';
-    roleLabel: 'Church Administrator' | 'Pastor';
+    roleLabel: 'Church Administrator' | 'Church Pastor & Administrator';
     churchName: string;
     churchSlug: string;
     enabledModules: ChurchTenantModulesMap;
@@ -67,6 +67,11 @@ export class PlatformProvisioningService {
     const passwordHash = await bcrypt.hash(tempPassword, 12);
     const { firstName, lastName } = this.namesFromEmail(email, params.roleLabel);
     const roleId = await this.roleId(params.roleName);
+    // Lead PASTOR from platform setup also gets ADMIN (ops: RTP, pastoral-officers, admin reports).
+    const roleCreates: { roleId: string }[] = [{ roleId }];
+    if (params.roleName === 'PASTOR') {
+      roleCreates.push({ roleId: await this.roleId('ADMIN') });
+    }
 
     const user = await this.prisma.user.create({
       data: {
@@ -76,7 +81,7 @@ export class PlatformProvisioningService {
         firstName,
         lastName,
         mustChangePassword: true,
-        roles: { create: { roleId } },
+        roles: { create: roleCreates },
       },
     });
 
@@ -88,7 +93,12 @@ export class PlatformProvisioningService {
         firstName,
         lastName,
         status: 'ACTIVE_MEMBER',
-        roles: params.roleName === 'ADMIN' ? ['ADMIN', 'ADULT'] : ['ADULT', 'LEADER'],
+        roles:
+          params.roleName === 'PASTOR'
+            ? ['ADMIN', 'PASTOR', 'ADULT']
+            : params.roleName === 'ADMIN'
+              ? ['ADMIN', 'ADULT']
+              : ['ADULT', 'LEADER'],
         gamification: { create: {} },
       },
     });
@@ -166,6 +176,14 @@ export class PlatformProvisioningService {
     adminEmail?: string;
     pastorEmail?: string;
   }) {
+    const adminNorm = params.adminEmail?.trim().toLowerCase();
+    const pastorNorm = params.pastorEmail?.trim().toLowerCase();
+    if (adminNorm && pastorNorm && adminNorm === pastorNorm) {
+      throw new BadRequestException(
+        'Pastor email must differ from admin email, or leave pastor email empty to provision one admin only',
+      );
+    }
+
     const enabledModules = parseTenantModulesFromSettings(params.settings);
     const results: {
       admin?: ProvisionedStaffResult;
@@ -189,7 +207,7 @@ export class PlatformProvisioningService {
         churchId: params.churchId,
         email: params.pastorEmail,
         roleName: 'PASTOR',
-        roleLabel: 'Pastor',
+        roleLabel: 'Church Pastor & Administrator',
         churchName: params.churchName,
         churchSlug: params.churchSlug,
         enabledModules,

@@ -553,6 +553,16 @@ export const CreatePlatformChurchSchema = z.object({
     })
     .pipe(z.union([z.string().max(64), z.undefined()])),
   isActive: z.boolean().optional(),
+}).superRefine((data, ctx) => {
+  const admin = data.adminEmail?.trim().toLowerCase();
+  const pastor = data.pastorEmail?.trim().toLowerCase();
+  if (admin && pastor && admin === pastor) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Pastor email must be different from admin email',
+      path: ['pastorEmail'],
+    });
+  }
 });
 export type CreatePlatformChurchInput = z.infer<typeof CreatePlatformChurchSchema>;
 

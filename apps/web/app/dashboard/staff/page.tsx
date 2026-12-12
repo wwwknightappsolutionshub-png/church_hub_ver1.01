@@ -103,15 +103,12 @@ export default function ChurchStaffPage() {
         toast.success('Staff updated');
       } else {
         const roles = Array.isArray(payload.roles) ? (payload.roles as string[]) : [];
-        if (
-          roles.length !== 1 ||
-          (roles[0] !== 'PASTOR' && roles[0] !== 'ASSISTANT_PASTOR')
-        ) {
-          toast.error('Church Officers only creates Pastor or Assistant Pastor accounts.');
+        if (roles.length !== 1 || roles[0] !== 'ASSISTANT_PASTOR') {
+          toast.error('Church Officers only creates Assistant Pastor accounts.');
           setBusy(false);
           return;
         }
-        const role = roles[0] as 'PASTOR' | 'ASSISTANT_PASTOR';
+        const role = roles[0] as 'ASSISTANT_PASTOR';
         await api.post('/church-staff/pastoral-officers', {
           email: payload.email,
           firstName: payload.firstName,

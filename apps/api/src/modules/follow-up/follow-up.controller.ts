@@ -118,6 +118,16 @@ export class FollowUpController {
     return this.pipelineDefinition.addStage(churchId, body);
   }
 
+  @Put('pipeline/stages/order')
+  @Roles('ADMIN', 'PASTOR')
+  @ApiOperation({ summary: 'Reorder stages on the church pipeline definition' })
+  reorderPipelineStages(
+    @ChurchId() churchId: string,
+    @Body() body: { stageKeys: string[] },
+  ) {
+    return this.pipelineDefinition.reorderStages(churchId, body.stageKeys ?? []);
+  }
+
   @Get('pipeline/updates')
   @Roles('ADMIN', 'PASTOR')
   @ApiOperation({

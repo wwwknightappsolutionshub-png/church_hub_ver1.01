@@ -181,6 +181,11 @@ export const PASTORAL_OFFICER_ACCESS_TYPES = ACCESS_TYPES.filter((a) =>
   ['pastor', 'assistant_pastor'].includes(a.id),
 );
 
+/** Lead pastor is provisioned at tenant setup; Church Officers only add assistants. */
+export const PASTORAL_OFFICER_CREATE_ACCESS_TYPES = ACCESS_TYPES.filter(
+  (a) => a.id === 'assistant_pastor',
+);
+
 export function accessTypeFromRoles(roles: string[]): AccessTypeId {
   if (roles.includes('ADMIN')) return 'admin';
   if (roles.includes('PASTOR')) return 'pastor';
@@ -230,7 +235,8 @@ export function StaffAccountWizard({
   const [password, setPassword] = useState('');
   const [accessType, setAccessType] = useState<AccessTypeId>(
     accessTypeFromRoles(
-      initial?.roles ?? (pastoralOfficersOnly && mode === 'create' ? ['PASTOR'] : ['ADMIN']),
+      initial?.roles ??
+        (pastoralOfficersOnly && mode === 'create' ? ['ASSISTANT_PASTOR'] : ['ADMIN']),
     ),
   );
   const [serviceUnitId, setServiceUnitId] = useState(
@@ -276,7 +282,9 @@ export function StaffAccountWizard({
   }, [step, email, phone, mode, initial?.id]);
 
   const accessOptions =
-    pastoralOfficersOnly && mode === 'create' ? PASTORAL_OFFICER_ACCESS_TYPES : ACCESS_TYPES;
+    pastoralOfficersOnly && mode === 'create'
+      ? PASTORAL_OFFICER_CREATE_ACCESS_TYPES
+      : ACCESS_TYPES;
   const selectedAccess = ACCESS_TYPES.find((a) => a.id === accessType)!;
   const displayName =
     [firstName.trim(), lastName.trim()].filter(Boolean).join(' ') || 'this person';
@@ -513,8 +521,8 @@ export function StaffAccountWizard({
         <div className="mx-auto grid max-w-3xl gap-3">
           {pastoralOfficersOnly && mode === 'create' ? (
             <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-3 text-sm text-foreground">
-              Accounts added on this page are <strong>pastoral officers only</strong> — Church Pastor or
-              Assistant Pastor. They receive church-wide pastoral access automatically. To add admins,
+              Accounts added here are <strong>assistant pastors</strong>. The lead church pastor is set
+              when your tenant is created. To add admins,
               members, or other roles, use the relevant ministry or membership screens.
             </div>
           ) : null}

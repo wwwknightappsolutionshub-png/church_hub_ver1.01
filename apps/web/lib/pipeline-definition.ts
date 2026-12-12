@@ -2,6 +2,8 @@
  * Client types + UI helpers for GET /follow-up/pipeline (Option C Phase 3).
  */
 
+import { cn } from '@/lib/utils';
+
 export type ResolvedPipelineStage = {
   key: string;
   label: string;
@@ -165,6 +167,25 @@ export function stageFilterTabActiveClass(
   const stage = enabledStages(pipeline).find((s) => s.key === stageKey);
   if (!stage) return 'ring-2 ring-primary/50';
   return stylesForStage(stage).tabActive;
+}
+
+/** Minimal journey tabs (text + underline, no pill boxes). */
+export function stageJourneyTabClass(
+  pipeline: ResolvedPipeline | null | undefined,
+  stageKey: string,
+  active: boolean,
+): string {
+  const stage = enabledStages(pipeline).find((s) => s.key === stageKey);
+  if (!stage) {
+    return active
+      ? 'border-b-2 border-primary font-semibold text-foreground'
+      : 'border-b-2 border-transparent text-muted-foreground hover:text-foreground';
+  }
+  const styles = stylesForStage(stage);
+  if (active) {
+    return cn('border-b-2 font-semibold', styles.accentBorder.replace(/^border-l-/, 'border-b-'), styles.title);
+  }
+  return 'border-b-2 border-transparent text-muted-foreground hover:text-foreground';
 }
 
 export function stageBadgeClass(

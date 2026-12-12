@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PlatformService } from './platform.service';
 import { Roles, RequirePlatformPermission } from '../auth/decorators';
@@ -55,8 +56,9 @@ export class PlatformController {
 
   @Post('churches')
   @RequirePlatformPermission('platform.tenants:write')
-  createChurch(@Body() body: CreateChurchDto) {
-    return this.platform.createChurch(body);
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  createChurch(@Body() body: CreateChurchDto, @CurrentUser() actor: AuthUser) {
+    return this.platform.createChurch(body, actor.userId);
   }
 
   @Patch('churches/:id')

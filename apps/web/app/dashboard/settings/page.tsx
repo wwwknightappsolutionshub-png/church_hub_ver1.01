@@ -495,7 +495,7 @@ export default function SettingsPage() {
                 id="settings-field-access"
                 index={sectionIndex['settings-field-access']}
                 title="Member field access"
-                description="Tighten what Cell Ministers, deputies, and Leaders can see. Hardcoded privacy floor cannot be loosened."
+                description="Choose what Cell Ministers, deputies, and Leaders can view or edit on member profiles. You can restrict access further, not grant more than Church Hub allows."
                 icon={<Shield className="h-4 w-4" aria-hidden />}
               >
                 <MemberFieldAccessEditor
@@ -512,7 +512,7 @@ export default function SettingsPage() {
                 id="settings-module-access"
                 index={sectionIndex['settings-module-access']}
                 title="Module access"
-                description="Show or hide modules for members, units, or leader roles. Outreach always stays on; role checks still apply on APIs."
+                description="Show or hide modules for members, units, or leader roles. Outreach stays available where your church needs it."
                 icon={<Shield className="h-4 w-4" aria-hidden />}
               >
                 <Button variant="outline" asChild>

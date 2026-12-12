@@ -43,11 +43,7 @@ import {
   exportFollowUpPdf,
 } from '@/lib/follow-up-pdf';
 import { FOLLOW_UP_STAGES, STAGE_LABELS, sortByNewestFirst } from '@/lib/follow-up';
-import {
-  entryStageKey,
-  stageFilterTabActiveClass,
-  stageFilterTabClass,
-} from '@/lib/pipeline-definition';
+import { entryStageKey, stageJourneyTabClass } from '@/lib/pipeline-definition';
 import { usePipelineDefinition } from '@/lib/hooks/use-pipeline-definition';
 import { cn } from '@/lib/utils';
 import {
@@ -427,37 +423,33 @@ function FollowUpPageContent() {
         }
         badge={
           isManager ? (
-            <div className="flex w-full flex-col items-stretch gap-2 sm:max-w-lg sm:items-end">
-              <div
-                className="flex flex-wrap justify-end gap-1"
-                role="tablist"
-                aria-label="Establishment views"
-              >
-                {establishmentViewTabs.map((tab) => (
-                  <Button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={view === tab.id}
-                    size="sm"
-                    variant="outline"
-                    className={cn(
-                      enterpriseHeroChipClass,
-                      'h-8 rounded-md px-2.5 text-xs',
-                      view === tab.id && 'border-amber-200/60 bg-amber-400/30 text-white',
-                    )}
-                    onClick={() => {
-                      setExportOpen(false);
-                      setFiltersOpen(false);
-                      setView(tab.id as 'pipeline' | 'table' | 'calendar' | 'archived');
-                    }}
-                  >
-                    {tab.label}
-                  </Button>
-                ))}
-              </div>
-              <div className="flex flex-wrap items-center justify-end gap-1.5">
-          <>
+            <div
+              className="flex w-full max-w-full flex-wrap items-center justify-end gap-1.5 sm:max-w-none"
+              role="tablist"
+              aria-label="Establishment views and filters"
+            >
+              {establishmentViewTabs.map((tab) => (
+                <Button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === tab.id}
+                  size="sm"
+                  variant="outline"
+                  className={cn(
+                    enterpriseHeroChipClass,
+                    'h-8 rounded-md px-2.5 text-xs',
+                    view === tab.id && 'border-amber-200/60 bg-amber-400/30 text-white',
+                  )}
+                  onClick={() => {
+                    setExportOpen(false);
+                    setFiltersOpen(false);
+                    setView(tab.id as 'pipeline' | 'table' | 'calendar' | 'archived');
+                  }}
+                >
+                  {tab.label}
+                </Button>
+              ))}
             {view !== 'calendar' && view !== 'archived' ? (
               <div className="relative" ref={filtersMenuRef}>
                 <Button
@@ -466,7 +458,7 @@ function FollowUpPageContent() {
                   type="button"
                   className={cn(
                     enterpriseHeroChipClass,
-                    'relative h-9 w-9 shrink-0 px-0',
+                    'relative h-8 shrink-0 gap-1.5 px-2.5 text-xs sm:px-3',
                     filtersActive && 'border-amber-200/60 bg-amber-400/25',
                   )}
                   aria-expanded={filtersOpen}
@@ -478,9 +470,10 @@ function FollowUpPageContent() {
                     setFiltersOpen((o) => !o);
                   }}
                 >
-                  <SlidersHorizontal className="h-4 w-4" />
+                  <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  <span className="hidden sm:inline">Filters</span>
                   {filtersActive ? (
-                    <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
+                    <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-300" />
                   ) : null}
                 </Button>
                 {filtersOpen ? (
@@ -614,8 +607,6 @@ function FollowUpPageContent() {
                 ) : null}
               </div>
             ) : null}
-          </>
-              </div>
             </div>
           ) : undefined
         }
@@ -627,10 +618,10 @@ function FollowUpPageContent() {
           aria-label="Pipeline stages"
         >
           <div className="w-full px-4 py-2 sm:px-6 md:px-8">
-            <div className="flex w-full items-center gap-1 rounded-xl border border-dashed border-border bg-muted/20 p-1.5">
+            <div className="flex w-full items-center gap-1 border-b border-border/60 pb-0.5">
               <button
                 type="button"
-                className="shrink-0 rounded-md border bg-background p-2"
+                className="shrink-0 rounded-md p-2 text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                 aria-label="Scroll stages back"
                 onClick={() => stageScrollRef.current?.scrollBy({ left: -120, behavior: 'smooth' })}
               >
@@ -638,7 +629,7 @@ function FollowUpPageContent() {
               </button>
               <div
                 ref={stageScrollRef}
-                className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto overscroll-x-contain"
+                className="flex min-w-0 flex-1 gap-3 overflow-x-auto overscroll-x-contain px-1"
                 data-testid="pipeline-stage-filters"
                 data-pipeline-source={pipeline?.source ?? 'static'}
               >
@@ -652,9 +643,8 @@ function FollowUpPageContent() {
                       type="button"
                       onClick={() => setStageFilter(stage)}
                       className={cn(
-                        'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-2 text-center text-xs font-semibold transition',
-                        stageFilterTabClass(pipeline, stage),
-                        active && stageFilterTabActiveClass(pipeline, stage),
+                        'inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap px-0.5 py-2 text-center text-xs transition',
+                        stageJourneyTabClass(pipeline, stage, active),
                       )}
                       aria-pressed={active}
                       title={`Show: ${label}`}
@@ -669,7 +659,7 @@ function FollowUpPageContent() {
               </div>
               <button
                 type="button"
-                className="shrink-0 rounded-md border bg-background p-2"
+                className="shrink-0 rounded-md p-2 text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                 aria-label="Scroll stages forward"
                 onClick={() => stageScrollRef.current?.scrollBy({ left: 120, behavior: 'smooth' })}
               >
