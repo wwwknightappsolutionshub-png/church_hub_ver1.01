@@ -34,7 +34,7 @@ import {
   Users,
   Lightbulb,
 } from 'lucide-react';
-import type { ChurchTenantModulesMap } from '@church-hub/shared-types';
+import { DISCIPLESHIP_CLASS_SECTIONS, type ChurchTenantModulesMap } from '@church-hub/shared-types';
 import type { ModuleGateAccess, ModuleGateType } from '@/lib/module-gates';
 import { filterNavByTenantModules } from '@/lib/tenant-modules';
 
@@ -230,13 +230,9 @@ export const WORKFORCE_LEADER_NAV: DashboardNavItem[] = [
   { href: '/dashboard/settings', label: 'Settings', icon: Settings },
 ];
 
-export const DISCIPLESHIP_SECTION_CODE: Record<string, string> = {
-  'winning-foundation': 'WINNING_FOUNDATION',
-  baptism: 'BAPTISM',
-  bcc: 'BCC',
-  ldc: 'LDC',
-  lcc: 'LCC',
-};
+export const DISCIPLESHIP_SECTION_CODE: Record<string, string> = Object.fromEntries(
+  DISCIPLESHIP_CLASS_SECTIONS.map((section) => [section.id, section.code]),
+);
 
 export function canSeeDiscipleshipMenu(input: {
   isChurchStaff?: boolean;
@@ -296,13 +292,11 @@ export function applyModuleGrantNav(
   return [...extras, ...visible];
 }
 
-export const DISCIPLESHIP_NAV: DashboardNavItem[] = [
-  { href: '/dashboard/discipleship/winning-foundation', label: 'Winning Foundation', icon: BookOpen },
-  { href: '/dashboard/discipleship/baptism', label: 'Baptism', icon: BookOpen },
-  { href: '/dashboard/discipleship/bcc', label: 'BCC', icon: BookOpen },
-  { href: '/dashboard/discipleship/ldc', label: 'LDC', icon: BookOpen },
-  { href: '/dashboard/discipleship/lcc', label: 'LCC', icon: BookOpen },
-];
+export const DISCIPLESHIP_NAV: DashboardNavItem[] = DISCIPLESHIP_CLASS_SECTIONS.map((section) => ({
+  href: `/dashboard/discipleship/${section.id}`,
+  label: section.label,
+  icon: BookOpen,
+}));
 
 /** Cell minister workspace (primary minister, assistant, secretary). */
 export const CELL_MINISTER_NAV: DashboardNavItem[] = [

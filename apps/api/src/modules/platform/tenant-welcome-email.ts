@@ -81,6 +81,14 @@ const MODULE_GUIDE: Record<
     summary: 'Member directory, families, onboarding, and CRUD (staff).',
     howTo: 'Add members, track status (Visitor → Discipled), and manage families from Membership.',
   },
+  chopAttendance: {
+    summary: 'Morning prayer (CHOP) headcount — present, testifiers, and first timers.',
+    howTo: 'Members submit today’s CHOP attendance. Pastors and admins review the register and the submission pool.',
+  },
+  discipleship: {
+    summary: 'Class tracks for Winning Foundation, Baptism, BCC, LDC, and LCC.',
+    howTo: 'Open Discipleship in the sidebar to take roll, assign teachers, and keep each class outline.',
+  },
   churchStaff: {
     summary: 'Invite and manage church staff accounts and roles (admin).',
     howTo: 'Church admins add pastors, leaders, and drivers with appropriate roles under Church staff.',

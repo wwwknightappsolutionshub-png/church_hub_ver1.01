@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import { Loader2, Sunrise, Inbox } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
@@ -14,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { isChurchAdminRole, isPastorRole } from '@/lib/session-role';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
+import { isTenantModuleEnabled } from '@/lib/tenant-modules';
 import { getChopDeviceKey } from '@/lib/chop-device-id';
 
 type ChopDefaults = {
@@ -92,14 +94,22 @@ const emptyCounts = () => ({
 });
 
 export default function ChopAttendancePage() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const {
     userRoles,
     isPlatformOperator,
+    isLoading: accessLoading,
+    enabledModules,
     canViewChopAttendanceAnalytics,
     canAccessChopAttendance,
     canReviewChopPool,
   } = useModuleAccess();
+  const moduleOn = isTenantModuleEnabled(enabledModules, 'chopAttendance');
+  useEffect(() => {
+    if (accessLoading || isPlatformOperator) return;
+    if (!moduleOn) router.replace('/dashboard');
+  }, [accessLoading, isPlatformOperator, moduleOn, router]);
   const canCorrect = isPastorRole(userRoles) || isChurchAdminRole(userRoles);
   const canViewRegister = canCorrect || canViewChopAttendanceAnalytics;
   const canSubmitPool = canAccessChopAttendance && !canCorrect;
@@ -112,32 +122,32 @@ export default function ChopAttendancePage() {
   const { data: defaults, isLoading: defaultsLoading } = useApiQuery<ChopDefaults>(
     ['chop-attendance-defaults', 'today'],
     '/membership/chop-attendance/defaults',
-    { enabled: !isPlatformOperator && (canSubmitPool || canCorrect) },
+    { enabled: moduleOn && !isPlatformOperator && (canSubmitPool || canCorrect) },
   );
 
   const dateStatusKey = meetingDate || defaults?.today || '';
   const { data: dateStatus, isLoading: dateStatusLoading } = useApiQuery<ChopDefaults>(
     ['chop-attendance-defaults', dateStatusKey],
     `/membership/chop-attendance/defaults?meetingDate=${encodeURIComponent(dateStatusKey)}`,
-    { enabled: !isPlatformOperator && Boolean(dateStatusKey) && canCorrect },
+    { enabled: moduleOn && !isPlatformOperator && Boolean(dateStatusKey) && canCorrect },
   );
 
   const { data: history = [], isLoading: historyLoading } = useApiQuery<ChopRecord[]>(
     ['chop-attendance-list', '30'],
     '/membership/chop-attendance?limit=30',
-    { enabled: !isPlatformOperator && canViewRegister, retry: false },
+    { enabled: moduleOn && !isPlatformOperator && canViewRegister, retry: false },
   );
 
   const { data: poolSummary } = useApiQuery<PoolSummary>(
     ['chop-pool-summary'],
     '/membership/chop-attendance/pool/summary',
-    { enabled: !isPlatformOperator && canReviewChopPool, refetchInterval: 60_000 },
+    { enabled: moduleOn && !isPlatformOperator && canReviewChopPool, refetchInterval: 60_000 },
   );
 
   const { data: poolRows = [], isLoading: poolLoading } = useApiQuery<PoolRow[]>(
     ['chop-pool-list', 'PENDING'],
     '/membership/chop-attendance/pool?status=PENDING&limit=80',
-    { enabled: !isPlatformOperator && canReviewChopPool },
+    { enabled: moduleOn && !isPlatformOperator && canReviewChopPool },
   );
 
   useEffect(() => {

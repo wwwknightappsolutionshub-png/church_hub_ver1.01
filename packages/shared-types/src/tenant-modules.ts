@@ -18,6 +18,8 @@ export const CHURCH_TENANT_MODULE_IDS = [
   'communitySupport',
   'mentors',
   'membership',
+  'chopAttendance',
+  'discipleship',
   'churchStaff',
   'busMinistry',
   'communicationsHub',
@@ -40,7 +42,7 @@ export const CHURCH_TENANT_MODULE_LABELS: Record<ChurchTenantModuleId, string> =
   youthHub: 'Youth Hub',
   kingdomKonnect: 'Kingdom Konnect',
   spirify: 'Spirify',
-  followUp: 'Follow-Up & Discipleship',
+  followUp: 'Establishment',
   serviceUnitHub: 'Service Unit Hub',
   myProfile: 'My Profile',
   settings: 'Settings',
@@ -49,6 +51,8 @@ export const CHURCH_TENANT_MODULE_LABELS: Record<ChurchTenantModuleId, string> =
   communitySupport: 'Community job requests',
   mentors: 'Mentors admin',
   membership: 'Membership',
+  chopAttendance: 'CHOP Attendance',
+  discipleship: 'Discipleship',
   churchStaff: 'Church staff',
   busMinistry: 'Bus ministry',
   communicationsHub: 'Communication Hub',
@@ -73,6 +77,10 @@ export function parseTenantModulesFromSettings(
   for (const id of CHURCH_TENANT_MODULE_IDS) {
     if (typeof raw[id] === 'boolean') base[id] = raw[id];
   }
+  // Older churches stored these inside Membership and Follow-up. Keep that
+  // behaviour until the platform owner sets the new switches explicitly.
+  if (typeof raw.chopAttendance !== 'boolean') base.chopAttendance = base.membership !== false;
+  if (typeof raw.discipleship !== 'boolean') base.discipleship = base.followUp !== false;
   return base;
 }
 

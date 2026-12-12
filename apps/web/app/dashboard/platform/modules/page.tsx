@@ -6,8 +6,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { Layers, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { defaultTenantModules, type ChurchTenantModulesMap } from '@church-hub/shared-types';
+import { defaultTenantModules, type ChurchTenantModulesMap, type CatalogDepartmentSettings } from '@church-hub/shared-types';
 import { api } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/api-errors';
 import { refreshModuleAccess } from '@/lib/refresh-module-access';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
@@ -18,6 +19,7 @@ import {
   type DepartmentModuleDraft,
 } from '@/components/platform/PlatformTenantModulesEditor';
 import { PlatformModuleGrantsPanel } from '@/components/platform/PlatformModuleGrantsPanel';
+import { PlatformModuleCatalogTable } from '@/components/platform/PlatformModuleCatalogTable';
 import { FormSelect } from '@/components/ui/form-select';
 import { SectionTabNav } from '@/components/ui/section-tab-nav';
 
@@ -29,6 +31,8 @@ type SummaryRow = {
   tenantModulesEnabled: number;
   tenantModulesTotal: number;
   accessRuleCount: number;
+  tenantModules: ChurchTenantModulesMap;
+  departmentModuleSettings?: CatalogDepartmentSettings;
 };
 
 type ChurchDetail = {
@@ -116,8 +120,8 @@ function PlatformModulesPage() {
       });
       toast.success('Module delegation saved');
       await refreshModuleAccess(queryClient, churchId);
-    } catch {
-      toast.error('Could not save modules');
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Could not save modules'));
     } finally {
       setSaving(false);
     }
@@ -134,7 +138,7 @@ function PlatformModulesPage() {
   return (
     <PlatformConsoleShell
       title="Module delegation"
-      description="Enable church-wide features and hide specific areas from members, units, or leader roles."
+      description="See every module and component, which churches can open it, then turn access on or off for a tenant."
       actions={
         <FormSelect
           className="h-9 min-w-[220px] rounded-md border border-white/20 bg-white/10 px-2 text-sm text-white"
@@ -164,25 +168,17 @@ function PlatformModulesPage() {
         </div>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {summary.slice(0, 4).map((row) => (
-              <button
-                key={row.id}
-                type="button"
-                onClick={() => {
-                  setChurchId(row.id);
-                  router.replace(`/dashboard/platform/modules?church=${row.id}`);
-                }}
-                className="rounded-xl border border-slate-200/80 bg-white px-4 py-3 text-left shadow-sm transition hover:border-primary/40 dark:border-slate-800 dark:bg-card"
-              >
-                <p className="truncate text-sm font-semibold">{row.name}</p>
-                <p className="text-[11px] text-muted-foreground">
-                  {row.tenantModulesEnabled}/{row.tenantModulesTotal} modules · {row.accessRuleCount} rules
-                </p>
-              </button>
-            ))}
-          </div>
+          <PlatformModuleCatalogTable
+            churches={summary}
+            selectedChurchId={churchId}
+            onSelectChurch={(id) => {
+              setChurchId(id);
+              router.replace(`/dashboard/platform/modules?church=${id}`);
+              document.getElementById('tenant-module-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+          />
 
+          <div id="tenant-module-editor">
           {!churchId ? (
             <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed py-16 text-center">
               <Layers className="h-10 w-10 text-slate-300" />
@@ -229,6 +225,7 @@ function PlatformModulesPage() {
               )}
             </div>
           )}
+          </div>
         </>
       )}
     </PlatformConsoleShell>

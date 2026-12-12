@@ -33,7 +33,7 @@ import {
   volunteerSwitchableUnitIds,
 } from '@/lib/active-service-unit';
 import { ServiceUnitSwitcher } from '@/components/dashboard/ServiceUnitSwitcher';
-import { filterNavByTenantModules } from '@/lib/tenant-modules';
+import { filterNavByTenantModules, isTenantModuleEnabled } from '@/lib/tenant-modules';
 import { getAppRouteTitle, hasModulePageChrome } from '@/lib/app-route-meta';
 import { memberInitials } from '@/lib/member-initials';
 import { accountAvatarUrl, userDisplayName } from '@/lib/user-display';
@@ -50,7 +50,10 @@ import {
   BarChart3,
   BookOpen,
   ChevronDown,
+  Database,
   FileText,
+  Home,
+  Layers,
   Mail,
   MessageSquare,
   PanelLeftClose,
@@ -68,15 +71,20 @@ import { cn } from '@/lib/utils';
 import { ModuleChromeProvider, useModuleChrome } from '@/components/layout/ModuleChromeContext';
 
 const platformNavAll: (DashboardNavItem & { permission?: string })[] = [
-  { href: '/dashboard/platform', label: 'Tenants', icon: Building2, exact: true, permission: 'platform.tenants:read' },
+  { href: '/dashboard/platform', label: 'Overview', icon: Home, exact: true, permission: 'platform.tenants:read' },
+  { href: '/dashboard/platform/tenants', label: 'Tenants', icon: Building2, exact: false, permission: 'platform.tenants:read' },
+  { href: '/dashboard/platform/modules', label: 'Modules', icon: Layers, exact: false, permission: 'platform.tenants:read' },
+  { href: '/dashboard/platform/email-schedules', label: 'Email schedules', icon: Mail, exact: false, permission: 'platform.tenants:read' },
   { href: '/dashboard/platform/team', label: 'Team', icon: Users, exact: false, permission: 'platform.team:read' },
   { href: '/dashboard/platform/inbox', label: 'Messaging', icon: MessageSquare, exact: false, permission: 'platform.messaging:read' },
   { href: '/dashboard/platform/analytics', label: 'Analytics', icon: BarChart3, exact: false, permission: 'platform.analytics:read' },
   { href: '/dashboard/platform/marketing', label: 'Marketing', icon: Mail, exact: false, permission: 'platform.marketing:read' },
   { href: '/dashboard/platform/integrations', label: 'Integrations', icon: Plug, exact: false, permission: 'platform.integrations:read' },
   { href: '/dashboard/platform/content', label: 'Legal & CMS', icon: FileText, exact: false, permission: 'platform.content:read' },
+  { href: '/dashboard/platform/blog', label: 'About & blog', icon: BookOpen, exact: false, permission: 'platform.content:read' },
   { href: '/dashboard/platform/privacy', label: 'Privacy', icon: Shield, exact: false, permission: 'platform.privacy:read' },
   { href: '/dashboard/platform/security', label: 'Security Audit', icon: Shield, exact: false, permission: 'platform.privacy:read' },
+  { href: '/dashboard/platform/backups', label: 'Backups', icon: Database, exact: false, permission: 'platform.backups:read' },
   { href: '/dashboard/platform/wisdom365', label: 'Wisdom365+', icon: Sparkles, exact: false, permission: 'platform.wisdom365:read' },
 ];
 
@@ -422,7 +430,8 @@ function DesktopSidebar({
   const discipleshipDenied = (moduleGrants.data?.deny ?? []).some(
     (key) => key === '/dashboard/discipleship' || key.startsWith('/dashboard/discipleship/'),
   );
-  const discipleshipNav = discipleshipDenied
+  const discipleshipNav =
+    discipleshipDenied || !isTenantModuleEnabled(enabledModules, 'discipleship')
     ? []
     : visibleDiscipleshipNav(
         (moduleGrants.data?.allow ?? []).some(
@@ -813,6 +822,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [platformMenuOpen, setPlatformMenuOpen] = useState(false);
   /** Desktop nav starts collapsed; user can expand via the panel icon. */
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const { stickyModuleTitle } = useModuleChrome();
@@ -988,7 +998,8 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
   const discipleshipDenied = (moduleGrants.data?.deny ?? []).some(
     (key) => key === '/dashboard/discipleship' || key.startsWith('/dashboard/discipleship/'),
   );
-  const discipleshipNav = discipleshipDenied
+  const discipleshipNav =
+    discipleshipDenied || !isTenantModuleEnabled(enabledModules, 'discipleship')
     ? []
     : visibleDiscipleshipNav(
         (moduleGrants.data?.allow ?? []).some(
@@ -1138,6 +1149,18 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
           {/* Mobile / tablet app header */}
           <header className="app-top-bar sticky top-0 z-40 shrink-0 border-b border-border/80 bg-card/90 px-2 pb-2 pt-[calc(0.375rem+env(safe-area-inset-top))] backdrop-blur-xl sm:px-3 xl:flex xl:min-h-16 xl:items-center xl:px-6 xl:pb-2.5 xl:pt-3">
             <div className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2 xl:min-h-[2.5rem]">
+              {isPlatformOperator ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-9 w-9 shrink-0 xl:hidden"
+                  aria-label="Open platform menu"
+                  onClick={() => setPlatformMenuOpen(true)}
+                >
+                  <PanelLeftOpen className="h-4 w-4" />
+                </Button>
+              ) : null}
               <Link
                 href={homeHref}
                 className="shrink-0 xl:hidden"
@@ -1222,6 +1245,24 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
             {children}
           </main>
         </div>
+
+        {isPlatformOperator && platformMenuOpen ? (
+          <div className="fixed inset-0 z-50 xl:hidden">
+            <button
+              type="button"
+              className="absolute inset-0 bg-slate-950/50"
+              aria-label="Close platform menu"
+              onClick={() => setPlatformMenuOpen(false)}
+            />
+            <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-sidebar shadow-xl">
+              <DesktopSidebar
+                expanded
+                onNavigate={() => setPlatformMenuOpen(false)}
+                onToggleExpanded={() => setPlatformMenuOpen(false)}
+              />
+            </aside>
+          </div>
+        ) : null}
 
         {showMobileApp && (
           <>

@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Key,
   Loader2,
+  MapPin,
   Plus,
   Save,
   Search,
@@ -29,6 +30,13 @@ import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { MODULE_DESCRIPTIONS } from '@/lib/module-descriptions';
+import {
+  PLATFORM_DEPT_MODULE_CODES,
+  PLATFORM_DEPT_MODULE_LABELS,
+  PLATFORM_DEPT_TABS,
+  PLATFORM_MODULE_GROUPS,
+  departmentTabLabel,
+} from '@/lib/platform-tenant-module-groups';
 import { PlatformConsoleShell } from '@/components/platform/PlatformConsoleShell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -80,82 +88,6 @@ interface ChurchDetail {
   admins: StaffUser[];
   allStaff: StaffUser[];
 }
-
-const DEPT_MODULE_CODES = [
-  'MEDICAL',
-  'MEDIA',
-  'CHILDREN',
-  'CHOIR',
-  'PRAYER',
-  'USHERING',
-  'EVANGELISM',
-  'YOUTH',
-  'TEENS',
-  'PROTOCOL',
-] as const;
-
-const DEPT_MODULE_LABELS: Record<(typeof DEPT_MODULE_CODES)[number], string> = {
-  MEDICAL: 'Medical',
-  MEDIA: 'Media',
-  CHILDREN: "Children's Church Teachers",
-  CHOIR: 'Choir',
-  PRAYER: 'Prayer Squad',
-  USHERING: 'Ushering',
-  EVANGELISM: 'Harvesters Squad',
-  YOUTH: 'Youth Ministry',
-  TEENS: "Teens' Church",
-  PROTOCOL: 'Protocol',
-};
-
-const DEPT_TABS: Record<(typeof DEPT_MODULE_CODES)[number], string[]> = {
-  MEDICAL: ['dashboard', 'attendance', 'schedules', 'assignments', 'reports', 'inventory', 'resources', 'messages', 'special'],
-  MEDIA: ['dashboard', 'attendance', 'schedules', 'assignments', 'reports', 'inventory', 'resources', 'tasks', 'messages', 'special'],
-  CHILDREN: ['dashboard', 'children-list', 'children-parents', 'children-teachers', 'children-birthdays', 'children-roster', 'children-curriculum', 'children-reports', 'children-checkin', 'children-sunday-report', 'reports', 'resources', 'messages'],
-  CHOIR: ['dashboard', 'choir-roster', 'choir-library', 'choir-planning', 'choir-attendance', 'choir-talent', 'reports', 'feedbacks', 'resources', 'messages'],
-  PRAYER: ['dashboard', 'prayer-assignments', 'prayer-schedule', 'prayer-intake', 'prayer-progress', 'prayer-scripture', 'reports', 'resources', 'messages'],
-  USHERING: ['dashboard', 'attendance', 'schedules', 'assignments', 'reports', 'resources', 'messages'],
-  EVANGELISM: ['dashboard', 'attendance', 'schedules', 'assignments', 'reports', 'resources', 'messages'],
-  YOUTH: ['dashboard', 'attendance', 'schedules', 'assignments', 'reports', 'resources', 'messages'],
-  TEENS: ['dashboard', 'attendance', 'schedules', 'assignments', 'reports', 'resources', 'messages'],
-  PROTOCOL: ['dashboard', 'attendance', 'schedules', 'assignments', 'reports', 'resources', 'messages'],
-};
-
-const MODULE_GROUPS: { title: string; ids: (typeof CHURCH_TENANT_MODULE_IDS)[number][] }[] = [
-  {
-    title: 'Community modules',
-    ids: [
-      'lounge',
-      'prayerHub',
-      'testimonyHub',
-      'devotionalHub',
-      'wisdom365Plus',
-      'outreach',
-      'youthHub',
-      'kingdomKonnect',
-      'spirify',
-      'sermonNote',
-      'suggestions',
-      'followUp',
-      'ministryCells',
-      'serviceUnitHub',
-      'myProfile',
-      'settings',
-    ],
-  },
-  {
-    title: 'Leadership modules',
-    ids: [
-      'staffOverview',
-      'churchLanding',
-      'communitySupport',
-      'mentors',
-      'membership',
-      'churchStaff',
-      'busMinistry',
-      'communicationsHub',
-    ],
-  },
-];
 
 export default function PlatformTenantsPage() {
   const router = useRouter();
@@ -424,10 +356,30 @@ export default function PlatformTenantsPage() {
         ) : undefined
       }
     >
-      <div className="rounded-xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-card">
-        <div className="flex flex-col gap-3 border-b border-slate-200/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          { label: 'Churches', value: kpis.total },
+          { label: 'Active', value: kpis.active },
+          { label: 'Members', value: kpis.members },
+          { label: 'User accounts', value: kpis.users },
+        ].map((stat) => (
+          <div
+            key={stat.label}
+            className="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm dark:border-slate-800 dark:bg-card"
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">{stat.label}</p>
+            <p className="mt-1 font-heading text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-50">
+              {stat.value.toLocaleString()}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(280px,400px)_minmax(0,1fr)]">
+      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-card xl:sticky xl:top-20">
+        <div className="space-y-3 border-b border-slate-200/80 px-4 py-3 dark:border-slate-800">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50">Tenants</h2>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50">Directory</h2>
             <p className="text-xs text-muted-foreground">
               {filteredChurches.length} shown
               {churches && filteredChurches.length !== churches.length
@@ -435,8 +387,8 @@ export default function PlatformTenantsPage() {
                 : ''}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+          <div className="flex flex-col gap-2">
+            <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 className="h-9 pl-8"
@@ -460,7 +412,7 @@ export default function PlatformTenantsPage() {
         {showCreate && canWriteTenants ? (
           <form
             onSubmit={createChurch}
-            className="grid gap-2 border-b border-dashed border-slate-200 bg-slate-50/80 px-4 py-4 sm:grid-cols-2 lg:grid-cols-3 dark:border-slate-800 dark:bg-slate-950/40"
+            className="grid gap-2 border-b border-dashed border-slate-200 bg-slate-50/80 px-4 py-4 dark:border-slate-800 dark:bg-slate-950/40"
           >
             <Input
               placeholder="Church name"
@@ -497,7 +449,7 @@ export default function PlatformTenantsPage() {
               value={createForm.country}
               onChange={(e) => setCreateForm({ ...createForm, country: e.target.value })}
             />
-            <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2 lg:col-span-3">
+              <div className="flex flex-col gap-2">
               <p className="text-[11px] leading-relaxed text-muted-foreground">
                 Welcome emails include a temporary password. Recipients must change it on first sign-in.
               </p>
@@ -508,119 +460,178 @@ export default function PlatformTenantsPage() {
           </form>
         ) : null}
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500 dark:bg-slate-900/60">
-              <tr>
-                <th className="px-4 py-2.5 font-semibold">Church</th>
-                <th className="px-4 py-2.5 font-semibold">Location</th>
-                <th className="px-4 py-2.5 font-semibold">Status</th>
-                <th className="px-4 py-2.5 font-semibold text-right">Pastors</th>
-                <th className="px-4 py-2.5 font-semibold text-right">Admins</th>
-                <th className="px-4 py-2.5 font-semibold text-right">Members</th>
-                <th className="px-4 py-2.5 font-semibold text-right">Users</th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center">
-                    <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
-                  </td>
-                </tr>
-              ) : null}
-              {!isLoading && filteredChurches.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">
-                    No tenants match this filter.
-                  </td>
-                </tr>
-              ) : null}
-              {filteredChurches.map((c) => {
-                const selected = selectedId === c.id;
-                return (
-                  <tr
-                    key={c.id}
+        <div className="max-h-[70vh] space-y-2 overflow-y-auto p-3">
+          {isLoading ? (
+            <div className="flex justify-center py-10">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : null}
+          {!isLoading && filteredChurches.length === 0 ? (
+            <p className="px-2 py-10 text-center text-sm text-muted-foreground">
+              No tenants match this filter.
+            </p>
+          ) : null}
+          {filteredChurches.map((c) => {
+            const selected = selectedId === c.id;
+            const place = [c.city, c.country].filter(Boolean).join(', ');
+            const modulesOn = CHURCH_TENANT_MODULE_IDS.filter((id) => c.tenantModules?.[id] !== false).length;
+            const initials = c.name
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((part) => part[0]?.toUpperCase() ?? '')
+              .join('');
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => {
+                  setSelectedId(c.id);
+                  setWorkspaceTab('tenant');
+                  setOpenModuleGroup(null);
+                  setOpenDept(null);
+                }}
+                className={cn(
+                  'w-full rounded-xl border px-3 py-3 text-left transition',
+                  selected
+                    ? 'border-slate-900 bg-slate-900 text-white shadow-sm dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
+                    : 'border-transparent bg-slate-50 hover:border-slate-200 hover:bg-white dark:bg-slate-900/50 dark:hover:bg-slate-900',
+                  !c.isActive && !selected && 'opacity-70',
+                )}
+              >
+                <div className="flex items-start gap-3">
+                  <span
                     className={cn(
-                      'cursor-pointer border-t border-slate-100 transition-colors dark:border-slate-800',
+                      'grid h-10 w-10 shrink-0 place-items-center rounded-lg text-xs font-semibold',
                       selected
-                        ? 'bg-slate-900/[0.04] dark:bg-slate-100/10'
-                        : 'hover:bg-slate-50 dark:hover:bg-slate-900/40',
-                      !c.isActive && 'opacity-70',
+                        ? 'bg-white/15 text-white dark:bg-slate-900/10 dark:text-slate-900'
+                        : 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900',
                     )}
-                    onClick={() => {
-                      setSelectedId(c.id);
-                      setWorkspaceTab('tenant');
-                      setOpenModuleGroup(null);
-                      setOpenDept(null);
-                    }}
                   >
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900 dark:text-slate-50">{c.name}</p>
-                      <p className="font-mono text-[11px] text-muted-foreground">{c.slug}</p>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {[c.city, c.country].filter(Boolean).join(', ') || '—'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge variant={c.isActive ? 'default' : 'outline'} className="text-[10px]">
+                    {initials || 'CH'}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-start justify-between gap-2">
+                      <span className="truncate font-medium">{c.name}</span>
+                      <span
+                        className={cn(
+                          'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                          c.isActive
+                            ? selected
+                              ? 'bg-white/15'
+                              : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
+                            : selected
+                              ? 'bg-white/15'
+                              : 'bg-slate-200 text-slate-600 dark:bg-slate-800',
+                        )}
+                      >
                         {c.isActive ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums">{c.pastorCount}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{c.adminCount}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{c.memberCount}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{c.userCount}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      </span>
+                    </span>
+                    <span className={cn('mt-0.5 block truncate font-mono text-[11px]', selected ? 'text-white/70 dark:text-slate-600' : 'text-muted-foreground')}>
+                      {c.slug}
+                    </span>
+                    <span className={cn('mt-2 flex items-center gap-1 text-[11px]', selected ? 'text-white/75 dark:text-slate-600' : 'text-muted-foreground')}>
+                      <MapPin className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{place || 'Location not set'}</span>
+                    </span>
+                  </span>
+                </div>
+                <span className={cn('mt-3 grid grid-cols-4 gap-1 text-center text-[10px]', selected ? 'text-white/80 dark:text-slate-700' : 'text-slate-500')}>
+                  {[
+                    ['Pastors', c.pastorCount],
+                    ['Admins', c.adminCount],
+                    ['Members', c.memberCount],
+                    ['Modules', modulesOn],
+                  ].map(([label, value]) => (
+                    <span key={String(label)} className={cn('rounded-md px-1 py-1', selected ? 'bg-white/10 dark:bg-slate-900/5' : 'bg-white dark:bg-slate-950/40')}>
+                      <span className="block text-sm font-semibold tabular-nums">{value}</span>
+                      {label}
+                    </span>
+                  ))}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <div className="rounded-xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-card">
-        <div className="flex flex-col gap-3 border-b border-slate-200/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
-          <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-50">
-              {detail?.church.name ?? selectedRow?.name ?? 'Tenant workspace'}
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              {selectedId
-                ? 'Configure overview, modules, departments, and staff'
-                : 'Select a row in the table to open the workspace'}
-            </p>
-          </div>
-          {selectedId && detail && !detailLoading ? (
-            <div className="flex flex-wrap gap-1">
-              {(
-                [
-                  { id: 'tenant' as const, label: 'Overview' },
-                  { id: 'modules' as const, label: 'Modules' },
-                  { id: 'departments' as const, label: 'Departments' },
-                  { id: 'staff' as const, label: 'Staff' },
-                ] as const
-              ).map((t) => (
-                <Button
-                  key={t.id}
-                  size="sm"
-                  variant={workspaceTab === t.id ? 'default' : 'outline'}
-                  className="h-8"
-                  onClick={() => setWorkspaceTab(t.id)}
-                >
-                  {t.label}
-                </Button>
+      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-card">
+        <div className="border-b border-slate-200/80 bg-slate-950 px-5 py-5 text-white dark:border-slate-800">
+          {!selectedId ? (
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/50">Church profile</p>
+              <h2 className="mt-1 font-heading text-2xl font-semibold">Select a church</h2>
+              <p className="mt-1 max-w-md text-sm text-white/70">
+                Choose a tenant from the directory to see its people, modules, and departments.
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/50">
+                  {detail?.church.slug ?? selectedRow?.slug}
+                </p>
+                <h2 className="mt-1 truncate font-heading text-2xl font-semibold">
+                  {detail?.church.name ?? selectedRow?.name}
+                </h2>
+                <p className="mt-1 flex items-center gap-1.5 text-sm text-white/70">
+                  <MapPin className="h-3.5 w-3.5" />
+                  {[detail?.church.city ?? selectedRow?.city, detail?.church.country ?? selectedRow?.country]
+                    .filter(Boolean)
+                    .join(', ') || 'Location not set'}
+                  {detail?.church.timezone ? ` · ${detail.church.timezone}` : ''}
+                </p>
+              </div>
+              <Badge variant={ (detail?.church.isActive ?? selectedRow?.isActive) ? 'default' : 'outline' } className="w-fit border-white/20 bg-white/10 text-white">
+                {(detail?.church.isActive ?? selectedRow?.isActive) ? 'Active workspace' : 'Inactive'}
+              </Badge>
+            </div>
+          )}
+          {selectedId && (detail || selectedRow) ? (
+            <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                ['Pastors', detail?.pastors.length ?? selectedRow?.pastorCount ?? 0],
+                ['Admins', detail?.admins.length ?? selectedRow?.adminCount ?? 0],
+                ['Members', selectedRow?.memberCount ?? 0],
+                ['Users', selectedRow?.userCount ?? 0],
+              ].map(([label, value]) => (
+                <div key={String(label)} className="rounded-xl bg-white/10 px-3 py-2">
+                  <p className="text-[10px] uppercase tracking-wide text-white/55">{label}</p>
+                  <p className="text-lg font-semibold tabular-nums">{value}</p>
+                </div>
               ))}
             </div>
           ) : null}
         </div>
+        {selectedId && detail && !detailLoading ? (
+          <div className="flex gap-1 overflow-x-auto border-b border-slate-200/80 px-3 py-2 dark:border-slate-800">
+            {(
+              [
+                { id: 'tenant' as const, label: 'Profile' },
+                { id: 'modules' as const, label: 'Modules' },
+                { id: 'departments' as const, label: 'Departments' },
+                { id: 'staff' as const, label: 'Staff' },
+              ] as const
+            ).map((t) => (
+              <Button
+                key={t.id}
+                size="sm"
+                variant={workspaceTab === t.id ? 'default' : 'ghost'}
+                className="h-8 shrink-0"
+                onClick={() => setWorkspaceTab(t.id)}
+              >
+                {t.label}
+              </Button>
+            ))}
+          </div>
+        ) : null}
         <div className="p-4 sm:p-5">
           {!selectedId && (
             <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
               <Building2 className="h-8 w-8 text-slate-300" />
               <p className="text-sm font-medium text-slate-700 dark:text-slate-200">No tenant selected</p>
               <p className="max-w-sm text-xs text-muted-foreground">
-                Choose a church from the table above to edit settings, modules, departments, and staff.
+                Choose a church from the directory to edit its profile, modules, departments, and staff.
               </p>
             </div>
           )}
@@ -630,29 +641,49 @@ export default function PlatformTenantsPage() {
             </div>
           )}
               {selectedId && detail && !detailLoading && workspaceTab === 'tenant' && (
-                <div className="space-y-3">
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <Input
-                      placeholder="Name"
-                      value={editForm.name}
-                      onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                    />
-                    <Input
-                      placeholder="Slug"
-                      value={editForm.slug}
-                      onChange={(e) => setEditForm({ ...editForm, slug: e.target.value })}
-                    />
-                    <Input
-                      placeholder="City"
-                      value={editForm.city}
-                      onChange={(e) => setEditForm({ ...editForm, city: e.target.value })}
-                    />
-                    <Input
-                      placeholder="Country"
-                      value={editForm.country}
-                      onChange={(e) => setEditForm({ ...editForm, country: e.target.value })}
-                    />
+                <div className="space-y-4">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+                      Church name
+                      <Input
+                        value={editForm.name}
+                        onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                      />
+                    </label>
+                    <label className="space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+                      Public slug
+                      <Input
+                        value={editForm.slug}
+                        onChange={(e) => setEditForm({ ...editForm, slug: e.target.value })}
+                      />
+                    </label>
+                    <label className="space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+                      City
+                      <Input
+                        value={editForm.city}
+                        onChange={(e) => setEditForm({ ...editForm, city: e.target.value })}
+                      />
+                    </label>
+                    <label className="space-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+                      Country
+                      <Input
+                        value={editForm.country}
+                        onChange={(e) => setEditForm({ ...editForm, country: e.target.value })}
+                      />
+                    </label>
                   </div>
+                  {(detail.church.address || detail.church.timezone) ? (
+                    <div className="grid gap-2 rounded-xl bg-slate-50 px-3 py-3 text-sm sm:grid-cols-2 dark:bg-slate-900/50">
+                      <p>
+                        <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Address</span>
+                        {detail.church.address || 'Not set'}
+                      </p>
+                      <p>
+                        <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Timezone</span>
+                        {detail.church.timezone || 'Not set'}
+                      </p>
+                    </div>
+                  ) : null}
                   <label className="flex items-center gap-2 text-sm">
                     <input
                       type="checkbox"
@@ -758,7 +789,7 @@ export default function PlatformTenantsPage() {
                   <p className="text-xs text-muted-foreground">
                     Open one section at a time. Changes save with the button below.
                   </p>
-                  {MODULE_GROUPS.map((group) => {
+                  {PLATFORM_MODULE_GROUPS.map((group) => {
                     const open = openModuleGroup === group.title;
                     return (
                       <div key={group.title} className="overflow-hidden rounded-lg border">
@@ -818,9 +849,9 @@ export default function PlatformTenantsPage() {
                   <p className="text-xs text-muted-foreground">
                     Only one department expands at a time.
                   </p>
-                  {DEPT_MODULE_CODES.map((code) => {
+                  {PLATFORM_DEPT_MODULE_CODES.map((code) => {
                     const enabled = deptDraft.enabledModules[code] !== false;
-                    const tabs = DEPT_TABS[code];
+                    const tabs = PLATFORM_DEPT_TABS[code];
                     const open = openDept === code;
                     return (
                       <div key={code} className="overflow-hidden rounded-lg border">
@@ -844,7 +875,7 @@ export default function PlatformTenantsPage() {
                             aria-expanded={open}
                             onClick={() => setOpenDept((cur) => (cur === code ? null : code))}
                           >
-                            <span>{DEPT_MODULE_LABELS[code]}</span>
+                            <span>{PLATFORM_DEPT_MODULE_LABELS[code]}</span>
                             <ChevronDown
                               className={cn(
                                 'h-4 w-4 text-muted-foreground transition-transform',
@@ -877,7 +908,7 @@ export default function PlatformTenantsPage() {
                                     }))
                                   }
                                 />
-                                {tabId}
+                                {departmentTabLabel(code, tabId)}
                               </label>
                             ))}
                           </div>
@@ -897,26 +928,39 @@ export default function PlatformTenantsPage() {
               )}
 
               {selectedId && detail && !detailLoading && workspaceTab === 'staff' && (
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div>
-                    <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
-                      <Shield className="h-4 w-4 text-gold" />
-                      Pastors ({detail.pastors.length})
-                    </p>
-                    <StaffList
-                      users={detail.pastors}
-                      churchId={selectedId}
-                      onStaffChange={refresh}
-                      canManage={canManageTenantStaff}
-                    />
+                <div className="space-y-4">
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div>
+                      <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                        <Shield className="h-4 w-4 text-gold" />
+                        Pastors ({detail.pastors.length})
+                      </p>
+                      <StaffList
+                        users={detail.pastors}
+                        churchId={selectedId}
+                        onStaffChange={refresh}
+                        canManage={canManageTenantStaff}
+                      />
+                    </div>
+                    <div>
+                      <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                        <Users className="h-4 w-4 text-primary" />
+                        Church admins ({detail.admins.length})
+                      </p>
+                      <StaffList
+                        users={detail.admins}
+                        churchId={selectedId}
+                        onStaffChange={refresh}
+                        canManage={canManageTenantStaff}
+                      />
+                    </div>
                   </div>
                   <div>
-                    <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
-                      <Users className="h-4 w-4 text-primary" />
-                      Church admins ({detail.admins.length})
+                    <p className="mb-2 text-sm font-semibold">
+                      Other staff ({detail.allStaff.filter((u) => ![...detail.pastors, ...detail.admins].some((lead) => lead.id === u.id)).length})
                     </p>
                     <StaffList
-                      users={detail.admins}
+                      users={detail.allStaff.filter((u) => ![...detail.pastors, ...detail.admins].some((lead) => lead.id === u.id))}
                       churchId={selectedId}
                       onStaffChange={refresh}
                       canManage={canManageTenantStaff}
@@ -925,6 +969,7 @@ export default function PlatformTenantsPage() {
                 </div>
               )}
         </div>
+      </div>
       </div>
     </PlatformConsoleShell>
   );

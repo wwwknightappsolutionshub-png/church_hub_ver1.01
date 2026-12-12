@@ -30,5 +30,7 @@ export * from './tenant-modules';
 export * from './delegable-modules';
 export * from './oversight';
 export * from './department-modules';
+export * from './department-tab-catalog';
+export * from './platform-module-catalog';
 export * from './children-ministry';
 export * from './wisdom365';

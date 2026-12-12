@@ -11,6 +11,7 @@ import {
   PLATFORM_DEPT_MODULE_LABELS,
   PLATFORM_DEPT_TABS,
   PLATFORM_MODULE_GROUPS,
+  departmentTabLabel,
 } from '@/lib/platform-tenant-module-groups';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -142,7 +143,7 @@ export function PlatformTenantModulesEditor({
                             }))
                           }
                         />
-                        {tabId}
+                        {departmentTabLabel(code, tabId)}
                       </label>
                     ))}
                   </div>

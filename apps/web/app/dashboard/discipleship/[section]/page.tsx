@@ -9,6 +9,7 @@ import { EnterpriseHero, EnterpriseShell } from '@/components/layout/EnterpriseM
 import { api } from '@/lib/api';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { DISCIPLESHIP_SECTION_CODE } from '@/lib/member-nav';
+import { isTenantModuleEnabled } from '@/lib/tenant-modules';
 import { memberHomePath } from '@/lib/session-role';
 
 const COPY = {
@@ -59,10 +60,11 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
   const access = useModuleAccess();
   const queryClient = useQueryClient();
   const code = DISCIPLESHIP_SECTION_CODE[section];
+  const moduleOn = isTenantModuleEnabled(access.enabledModules, 'discipleship');
   const query = useQuery<ClassView, AxiosError>({
     queryKey: ['discipleship-class', code],
     queryFn: async () => (await api.get<ClassView>(`/discipleship/classes/${code}`)).data,
-    enabled: !access.isLoading,
+    enabled: !access.isLoading && moduleOn,
     retry: false,
   });
   const [memberQ, setMemberQ] = useState('');
@@ -77,6 +79,11 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
   const [pendingOutline, setPendingOutline] = useState<File | null>(null);
   const outlineInput = useRef<HTMLInputElement>(null);
   const excelInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (access.isLoading) return;
+    if (!moduleOn) router.replace('/dashboard');
+  }, [access.isLoading, moduleOn, router]);
 
   useEffect(() => {
     if (query.data) setLessons(query.data.lessons.map((lesson) => ({ title: lesson.title, body: lesson.body })));

@@ -5,7 +5,9 @@ import type { Request } from 'express';
 import {
   CHURCH_TENANT_MODULE_IDS,
   CHURCH_TENANT_MODULE_LABELS,
+  DEPARTMENT_MODULE_CODES,
   DELEGABLE_DASHBOARD_MODULES,
+  PLATFORM_MODULE_CATALOG,
   parseTenantModulesFromSettings,
 } from '@church-hub/shared-types';
 import { AuthUser, CurrentUser } from '../auth/current-user.decorator';
@@ -30,6 +32,7 @@ export class PlatformDelegationController {
 
   @Get('delegation/catalog')
   @RequirePlatformPermission('platform.tenants:read')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOperation({ summary: 'Tenant module ids, department codes, and per-user grant targets' })
   delegationCatalog() {
     return {
@@ -38,6 +41,7 @@ export class PlatformDelegationController {
         label: CHURCH_TENANT_MODULE_LABELS[id],
       })),
       delegableRoutes: DELEGABLE_DASHBOARD_MODULES,
+      moduleTable: PLATFORM_MODULE_CATALOG,
       leaderRoles: [
         { key: 'UNIT_ADMIN', label: 'Unit leader (any unit admin)' },
         { key: 'ESTABLISHMENT', label: 'Establishment unit leader' },
@@ -50,6 +54,7 @@ export class PlatformDelegationController {
 
   @Get('delegation/summary')
   @RequirePlatformPermission('platform.tenants:read')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOperation({ summary: 'Per-tenant module enablement and access-rule counts' })
   async delegationSummary() {
     const churches = await this.prisma.church.findMany({
@@ -72,7 +77,9 @@ export class PlatformDelegationController {
       const tenantModules = parseTenantModulesFromSettings(c.settings);
       const enabledCount = CHURCH_TENANT_MODULE_IDS.filter((id) => tenantModules[id] !== false).length;
       const dept = parseDepartmentModuleSettings(c.settings);
-      const deptEnabled = Object.values(dept.enabledModules ?? {}).filter((v) => v !== false).length;
+      const deptEnabled = DEPARTMENT_MODULE_CODES.filter(
+        (code) => dept.enabledModules?.[code] !== false,
+      ).length;
       return {
         id: c.id,
         name: c.name,
@@ -84,6 +91,8 @@ export class PlatformDelegationController {
         tenantModulesTotal: CHURCH_TENANT_MODULE_IDS.length,
         departmentModulesEnabled: deptEnabled,
         accessRuleCount: grantByChurch.get(c.id) ?? 0,
+        tenantModules,
+        departmentModuleSettings: dept,
       };
     });
   }

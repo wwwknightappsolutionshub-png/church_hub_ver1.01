@@ -78,6 +78,25 @@ describe('moduleKeyForApiPath', () => {
     ).toBe(false);
   });
 
+  it('treats CHOP Attendance and Discipleship as their own church modules', () => {
+    expect(
+      DELEGABLE_DASHBOARD_MODULES.find((row) => row.key === '/dashboard/chop-attendance')?.tenantModuleId,
+    ).toBe('chopAttendance');
+    expect(
+      DELEGABLE_DASHBOARD_MODULES.find((row) => row.key === '/dashboard/discipleship')?.tenantModuleId,
+    ).toBe('discipleship');
+    const inherited = parseTenantModulesFromSettings({
+      tenantModules: { membership: false, followUp: false },
+    });
+    expect(inherited.chopAttendance).toBe(false);
+    expect(inherited.discipleship).toBe(false);
+    const explicit = parseTenantModulesFromSettings({
+      tenantModules: { membership: false, followUp: false, chopAttendance: true, discipleship: true },
+    });
+    expect(explicit.chopAttendance).toBe(true);
+    expect(explicit.discipleship).toBe(true);
+  });
+
   it('follows the community-hub post type on shared routes', async () => {
     await expect(
       resolveModuleKeyForApiPath('/api/v1/community-hub/posts/post-9/comments', async () => 'PRAISE'),
