@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -43,7 +43,11 @@ import {
   exportFollowUpPdf,
 } from '@/lib/follow-up-pdf';
 import { FOLLOW_UP_STAGES, STAGE_LABELS, sortByNewestFirst } from '@/lib/follow-up';
-import { entryStageKey, stageJourneyTabClass } from '@/lib/pipeline-definition';
+import {
+  entryStageKey,
+  stageJourneySeparatorClass,
+  stageJourneyTabClass,
+} from '@/lib/pipeline-definition';
 import { usePipelineDefinition } from '@/lib/hooks/use-pipeline-definition';
 import { cn } from '@/lib/utils';
 import {
@@ -617,8 +621,8 @@ function FollowUpPageContent() {
           className="sticky top-[calc(3rem+env(safe-area-inset-top))] z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur xl:top-16 dark:border-slate-800 dark:bg-slate-950/95"
           aria-label="Pipeline stages"
         >
-          <div className="w-full px-4 py-2 sm:px-6 md:px-8">
-            <div className="flex w-full items-center gap-1 border-b border-border/60 pb-0.5">
+          <div className="w-full px-4 py-3 sm:px-6 md:px-8">
+            <div className="flex w-full items-center gap-2">
               <button
                 type="button"
                 className="shrink-0 rounded-md p-2 text-muted-foreground hover:bg-muted/60 hover:text-foreground"
@@ -629,31 +633,41 @@ function FollowUpPageContent() {
               </button>
               <div
                 ref={stageScrollRef}
-                className="flex min-w-0 flex-1 gap-3 overflow-x-auto overscroll-x-contain px-1"
+                className="flex min-w-0 flex-1 items-stretch gap-2 overflow-x-auto overscroll-x-contain py-1 pl-1 pr-2"
                 data-testid="pipeline-stage-filters"
                 data-pipeline-source={pipeline?.source ?? 'static'}
               >
-                {journeyStageKeys.map((stage) => {
+                {journeyStageKeys.map((stage, index) => {
                   const n = stageSummaryItems.filter((f) => f.stage === stage).length;
                   const active = stageFilter === stage;
                   const label = journeyLabels[stage] ?? STAGE_LABELS[stage] ?? stage;
                   return (
-                    <button
-                      key={stage}
-                      type="button"
-                      onClick={() => setStageFilter(stage)}
-                      className={cn(
-                        'inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap px-0.5 py-2 text-center text-xs transition',
-                        stageJourneyTabClass(pipeline, stage, active),
-                      )}
-                      aria-pressed={active}
-                      title={`Show: ${label}`}
-                      data-stage={stage}
-                    >
-                      <span>
-                        {label}: {n}
-                      </span>
-                    </button>
+                    <Fragment key={stage}>
+                      {index > 0 ? (
+                        <span
+                          className={cn(
+                            'mx-0.5 w-1 shrink-0 self-stretch min-h-[2.25rem] rounded-full',
+                            stageJourneySeparatorClass(pipeline, stage),
+                          )}
+                          aria-hidden
+                        />
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => setStageFilter(stage)}
+                        className={cn(
+                          'inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap text-center transition',
+                          stageJourneyTabClass(pipeline, stage, active),
+                        )}
+                        aria-pressed={active}
+                        title={`Show: ${label}`}
+                        data-stage={stage}
+                      >
+                        <span>
+                          {label}: {n}
+                        </span>
+                      </button>
+                    </Fragment>
                   );
                 })}
               </div>
@@ -721,7 +735,7 @@ function FollowUpPageContent() {
         {!isLoading && !isError && isManager ? (
           <>
         {showPipelineEmpty && (
-          <div className="mb-8 rounded-2xl border border-dashed border-border bg-card p-10 text-center">
+          <div className="mb-8 rounded-2xl bg-muted/30 p-10 text-center">
             <UserPlus className="mx-auto h-12 w-12 text-muted-foreground/50" />
             <p className="mt-4 font-heading text-lg font-semibold text-foreground">Pipeline is empty</p>
             <p className="mt-1 text-sm text-muted-foreground">

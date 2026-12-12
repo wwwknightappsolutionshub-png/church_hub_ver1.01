@@ -63,7 +63,7 @@ export function FollowUpTable({
 
   if (items.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+      <p className="rounded-xl bg-muted/30 p-8 text-center text-sm text-muted-foreground">
         No people to show in the directory.
       </p>
     );

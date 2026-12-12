@@ -75,7 +75,7 @@ export function FollowUpArchivedTable({
 
   if (items.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">
+      <p className="rounded-xl bg-muted/30 p-10 text-center text-sm text-muted-foreground">
         No archived leads yet. Archived contacts leave the pipeline and appear here.
       </p>
     );
