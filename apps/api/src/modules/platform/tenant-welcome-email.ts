@@ -118,7 +118,7 @@ const MODULE_GUIDE: Record<
 export function buildTenantWelcomeEmail(params: {
   churchName: string;
   churchSlug: string;
-  roleLabel: 'Church Administrator' | 'Pastor';
+  roleLabel: 'Church Administrator' | 'Pastor' | 'Church Pastor & Administrator';
   email: string;
   tempPassword: string;
   loginUrl: string;
