@@ -286,7 +286,7 @@ export function applyModuleGrantNav(
       !grantCovers(grants.deny, item.href),
   );
   const present = new Set(visible.map((item) => item.href));
-  const catalog = [...MEMBER_WORK_NAV, ...OPEN_MEMBER_NAV, ...STAFF_LEADERSHIP_NAV];
+  const catalog = [...MEMBER_WORK_NAV, ...OPEN_MEMBER_NAV];
   const extras = grants.allow
     .filter((key) => key !== '/dashboard/discipleship' && !grantCovers(grants.deny, key) && !present.has(key))
     .flatMap((key) => {

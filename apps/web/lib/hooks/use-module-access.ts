@@ -57,7 +57,9 @@ export function useModuleAccess() {
     ['auth-me'],
     '/auth/me',
     {
-      staleTime: 60_000,
+      staleTime: 20_000,
+      refetchOnWindowFocus: true,
+      refetchInterval: 30_000,
       // No session → fail fast; avoid endless retry/spin when demo 2FA left tokens empty.
       retry: (count, err) => {
         const status = err.response?.status;
@@ -65,7 +67,6 @@ export function useModuleAccess() {
         if (status && status >= 500) return false;
         return count < 1;
       },
-      refetchOnWindowFocus: false,
     },
   );
 

@@ -8,6 +8,16 @@ function panelFallback() {
   return <DashboardPageSkeleton cards={2} />;
 }
 
+function compactPanelFallback() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading section"
+      className="h-32 w-full animate-pulse rounded-xl bg-muted"
+    />
+  );
+}
+
 export const LazyFamiliesPanel = dynamic(
   () => import('@/components/membership/FamiliesPanel').then((m) => m.FamiliesPanel),
   { loading: panelFallback },
@@ -102,4 +112,34 @@ export const LazyDepartmentModulePanel = dynamic(
   () =>
     import('@/components/departments/DepartmentModulePanel').then((m) => m.DepartmentModulePanel),
   { loading: panelFallback },
+);
+
+export const LazyAnalyticsDemographicsPanel = dynamic(
+  () =>
+    import('@/components/membership/AnalyticsDemographicsPanel').then(
+      (m) => m.AnalyticsDemographicsPanel,
+    ),
+  { loading: compactPanelFallback },
+);
+
+export const LazyAnalyticsCellGrowthPanel = dynamic(
+  () =>
+    import('@/components/membership/AnalyticsCellGrowthPanel').then((m) => m.AnalyticsCellGrowthPanel),
+  { loading: compactPanelFallback },
+);
+
+export const LazyAnalyticsEstablishmentOpsPanel = dynamic(
+  () =>
+    import('@/components/membership/AnalyticsEstablishmentOpsPanel').then(
+      (m) => m.AnalyticsEstablishmentOpsPanel,
+    ),
+  { loading: compactPanelFallback },
+);
+
+export const LazyWorkforceServiceUnitAccordion = dynamic(
+  () =>
+    import('@/components/oversight/WorkforceServiceUnitAccordion').then(
+      (m) => m.WorkforceServiceUnitAccordion,
+    ),
+  { loading: compactPanelFallback },
 );

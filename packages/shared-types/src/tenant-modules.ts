@@ -23,6 +23,7 @@ export const CHURCH_TENANT_MODULE_IDS = [
   'communicationsHub',
   'sermonNote',
   'ministryCells',
+  'suggestions',
 ] as const;
 
 export type ChurchTenantModuleId = (typeof CHURCH_TENANT_MODULE_IDS)[number];
@@ -53,6 +54,7 @@ export const CHURCH_TENANT_MODULE_LABELS: Record<ChurchTenantModuleId, string> =
   communicationsHub: 'Communication Hub',
   sermonNote: 'Sermon Note',
   ministryCells: 'Ministry/Cells',
+  suggestions: 'Suggestions',
 };
 
 export function defaultTenantModules(): ChurchTenantModulesMap {
@@ -79,6 +81,9 @@ export function mergeTenantModulesIntoSettings(
   modules: Partial<ChurchTenantModulesMap>,
 ): Record<string, unknown> {
   const current = parseTenantModulesFromSettings(settings);
-  const next = { ...current, ...modules };
+  const next = { ...current };
+  for (const id of CHURCH_TENANT_MODULE_IDS) {
+    if (typeof modules[id] === 'boolean') next[id] = modules[id];
+  }
   return { ...settings, tenantModules: next };
 }

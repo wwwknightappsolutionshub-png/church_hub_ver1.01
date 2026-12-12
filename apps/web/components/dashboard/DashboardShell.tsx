@@ -250,7 +250,13 @@ function DesktopSidebar({
   const moduleGrants = useApiQuery<{ allow: string[]; deny: string[] }>(
     ['module-grants-mine'],
     '/access/module-grants/mine',
-    { enabled: Boolean(user) && !isPlatformOperator, retry: false, staleTime: 30_000 },
+    {
+      enabled: Boolean(user) && !isPlatformOperator,
+      retry: false,
+      staleTime: 15_000,
+      refetchOnWindowFocus: true,
+      refetchInterval: 30_000,
+    },
   );
 
   const chopPoolSummary = useApiQuery<{ pendingCount: number }>(
@@ -841,7 +847,13 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
   const moduleGrants = useApiQuery<{ allow: string[]; deny: string[] }>(
     ['module-grants-mine'],
     '/access/module-grants/mine',
-    { enabled: Boolean(user) && !isPlatformOperator, retry: false, staleTime: 30_000 },
+    {
+      enabled: Boolean(user) && !isPlatformOperator,
+      retry: false,
+      staleTime: 15_000,
+      refetchOnWindowFocus: true,
+      refetchInterval: 30_000,
+    },
   );
 
   const chopPoolSummary = useApiQuery<{ pendingCount: number }>(

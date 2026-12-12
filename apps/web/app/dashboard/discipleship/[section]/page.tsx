@@ -179,7 +179,7 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
 
   return (
     <EnterpriseShell>
-      <div data-testid={`discipleship-${section}`} className="space-y-6 pb-28">
+      <div data-testid={`discipleship-${section}`} className="min-w-0 max-w-full space-y-6 overflow-x-clip pb-28">
         <EnterpriseHero
           eyebrow="Discipleship"
           title={COPY[section].title}
@@ -199,7 +199,7 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
           }
         />
         {error ? <p className="px-4 text-sm text-destructive sm:px-6">{error}</p> : null}
-        <section className={`${panel} mx-4 overflow-x-auto sm:mx-6 md:mx-8`}>
+        <section className={`${panel} mx-4 min-w-0 max-w-full sm:mx-6 md:mx-8`}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Students</h2>
             {data.canLead ? (
@@ -259,31 +259,52 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
           {(data.students ?? []).length === 0 ? (
             <p className="text-sm text-muted-foreground">No students yet.</p>
           ) : (
-            <table className="w-full min-w-[40rem] border-collapse text-sm">
-              <thead>
-                <tr className="border-b text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  <th className="py-2 pr-3 font-semibold">Serial No</th>
-                  <th className="py-2 pr-3 font-semibold">Student Number</th>
-                  <th className="py-2 pr-3 font-semibold">Student Name</th>
-                  <th className="py-2 pr-3 font-semibold">Student Email</th>
-                  <th className="py-2 font-semibold">Lectures attended</th>
-                </tr>
-              </thead>
-              <tbody>
+            <>
+              <ul className="divide-y divide-border/60 lg:hidden">
                 {(data.students ?? []).map((person) => (
-                  <tr key={person.id} className="border-b border-border/60">
-                    <td className="py-2 pr-3">{person.serial}</td>
-                    <td className="py-2 pr-3">{person.studentNumber || '—'}</td>
-                    <td className="py-2 pr-3">{person.name}</td>
-                    <td className="py-2 pr-3">{person.email || '—'}</td>
-                    <td className="py-2">{person.lecturesAttended}</td>
-                  </tr>
+                  <li key={person.id} className="space-y-1 py-3 text-sm">
+                    <p className="font-medium text-foreground">{person.name}</p>
+                    <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
+                      <dt className="text-muted-foreground">Serial</dt>
+                      <dd className="min-w-0 break-words">{person.serial}</dd>
+                      <dt className="text-muted-foreground">Student no.</dt>
+                      <dd className="min-w-0 break-words">{person.studentNumber || '—'}</dd>
+                      <dt className="text-muted-foreground">Email</dt>
+                      <dd className="min-w-0 break-all">{person.email || '—'}</dd>
+                      <dt className="text-muted-foreground">Lectures</dt>
+                      <dd>{person.lecturesAttended}</dd>
+                    </dl>
+                  </li>
                 ))}
-              </tbody>
-            </table>
+              </ul>
+              <div className="hidden min-w-0 overflow-x-auto lg:block">
+                <table className="w-full border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      <th className="py-2 pr-3 font-semibold">Serial No</th>
+                      <th className="py-2 pr-3 font-semibold">Student Number</th>
+                      <th className="py-2 pr-3 font-semibold">Student Name</th>
+                      <th className="py-2 pr-3 font-semibold">Student Email</th>
+                      <th className="py-2 font-semibold">Lectures attended</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data.students ?? []).map((person) => (
+                      <tr key={person.id} className="border-b border-border/60">
+                        <td className="py-2 pr-3">{person.serial}</td>
+                        <td className="py-2 pr-3">{person.studentNumber || '—'}</td>
+                        <td className="py-2 pr-3">{person.name}</td>
+                        <td className="max-w-[16rem] break-all py-2 pr-3">{person.email || '—'}</td>
+                        <td className="py-2">{person.lecturesAttended}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
-        <div className="grid gap-4 px-4 sm:px-6 md:px-8 lg:grid-cols-2">
+        <div className="grid min-w-0 gap-4 px-4 sm:px-6 md:px-8 lg:grid-cols-2">
           {data.pending.length > 0 ? (
             <section className={panel}>
               <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Waiting for confirmation</h2>
@@ -324,11 +345,11 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
               </button>
             ))}
           </section>
-          <section className={panel}>
+          <section className={`${panel} min-w-0`}>
             <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Lesson outline</h2>
             {(data.outlineFiles ?? []).map((file) => (
-              <div key={file.id} className="mb-2 flex items-center justify-between gap-2 border-b border-border/60 py-1.5 text-sm last:border-0">
-                <span className="truncate">{file.fileName}</span>
+              <div key={file.id} className="mb-2 flex min-w-0 flex-col gap-2 border-b border-border/60 py-2 text-sm last:border-0 sm:flex-row sm:items-center sm:justify-between">
+                <span className="min-w-0 break-all">{file.fileName}</span>
                 <span className="flex shrink-0 gap-1">
                   <button type="button" title="Preview" className="rounded-md border p-1.5" onClick={() => void previewOutline(file.id)}>
                     <Eye className="h-4 w-4" />
@@ -368,8 +389,8 @@ function DiscipleshipShell({ section }: { section: keyof typeof COPY }) {
                   <Upload className="h-4 w-4" /> Import outline
                 </button>
                 {pendingOutline ? (
-                  <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
-                    <span className="truncate">{pendingOutline.name}</span>
+                  <div className="flex min-w-0 flex-col gap-2 rounded-md border px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
+                    <span className="min-w-0 break-all">{pendingOutline.name}</span>
                     <span className="flex shrink-0 gap-1">
                       <button
                         type="button"

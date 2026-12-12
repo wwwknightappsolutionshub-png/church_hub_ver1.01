@@ -49,6 +49,7 @@ export const ROUTE_TENANT_MODULE: Record<string, ChurchTenantModuleId> = {
   '/dashboard/pastor-reports': 'communicationsHub',
   '/dashboard/admin-reports': 'communicationsHub',
   '/dashboard/sermon-notes': 'sermonNote',
+  '/dashboard/suggestions': 'suggestions',
   '/dashboard/ministry-cells': 'ministryCells',
   '/dashboard/ministry-cells/ministers': 'ministryCells',
 };

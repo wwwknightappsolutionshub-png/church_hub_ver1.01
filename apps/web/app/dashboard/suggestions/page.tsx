@@ -1,12 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Lightbulb, Loader2, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import type { AxiosError } from 'axios';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
+import { useModuleAccess } from '@/lib/hooks/use-module-access';
+import { isTenantModuleEnabled } from '@/lib/tenant-modules';
 import { MODULE_DESCRIPTIONS } from '@/lib/module-descriptions';
 import { DashboardModuleShell } from '@/components/layout/DashboardModuleShell';
 import { Badge } from '@/components/ui/badge';
@@ -36,6 +39,9 @@ type SuggestionRow = {
 };
 
 export default function SuggestionsPage() {
+  const router = useRouter();
+  const { isLoading: accessLoading, enabledModules } = useModuleAccess();
+  const moduleOn = isTenantModuleEnabled(enabledModules, 'suggestions');
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [topic, setTopic] = useState<TopicValue>('CHURCH_SERVICE');
@@ -45,7 +51,13 @@ export default function SuggestionsPage() {
   const { data: mine = [], refetch } = useApiQuery<SuggestionRow[]>(
     ['suggestions-mine'],
     '/suggestions/mine',
+    { enabled: !accessLoading && moduleOn },
   );
+
+  useEffect(() => {
+    if (accessLoading) return;
+    if (!moduleOn) router.replace('/dashboard');
+  }, [accessLoading, moduleOn, router]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,6 +86,14 @@ export default function SuggestionsPage() {
       setBusy(false);
     }
   };
+
+  if (accessLoading || !moduleOn) {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center text-sm text-muted-foreground">
+        Loading…
+      </div>
+    );
+  }
 
   return (
     <DashboardModuleShell

@@ -81,14 +81,21 @@ export function mergeDepartmentModuleSettingsIntoChurchSettings(
 
   const prev = parseDepartmentModuleSettings(current);
   const merged: DepartmentModuleSettings = {
-    enabledModules: { ...prev.enabledModules, ...(patch.enabledModules ?? {}) },
+    enabledModules: { ...prev.enabledModules },
     tabs: { ...prev.tabs },
   };
 
   for (const code of DEPT_MODULE_CODES) {
-    if (patch.tabs?.[code]) {
-      merged.tabs[code] = { ...(prev.tabs[code] ?? {}), ...patch.tabs[code] };
+    const enabled = patch.enabledModules?.[code];
+    if (typeof enabled === 'boolean') merged.enabledModules[code] = enabled;
+    const tabPatch = patch.tabs?.[code];
+    if (!tabPatch) continue;
+    const allowedTabs = new Set(DEFAULT_DEPARTMENT_TABS[code] ?? []);
+    const nextTabs = { ...(prev.tabs[code] ?? {}) };
+    for (const [tabId, value] of Object.entries(tabPatch)) {
+      if (allowedTabs.has(tabId) && typeof value === 'boolean') nextTabs[tabId] = value;
     }
+    merged.tabs[code] = nextTabs;
   }
 
   return {

@@ -279,7 +279,9 @@ export class PlatformService {
         ...(dto.country !== undefined ? { country: dto.country?.trim() || null } : {}),
         ...(dto.timezone !== undefined ? { timezone: dto.timezone?.trim() || 'UTC' } : {}),
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
-        ...(dto.tenantModules ? { settings: settings as Prisma.InputJsonValue } : {}),
+        ...(dto.tenantModules || dto.departmentModuleSettings
+          ? { settings: settings as Prisma.InputJsonValue }
+          : {}),
       },
       select: {
         id: true,
@@ -675,6 +677,12 @@ export class PlatformService {
       timezone: church.timezone,
       schedules: readOperationalEmailSchedules(settings, church.timezone),
     };
+  }
+
+  async assertChurchExists(churchId: string) {
+    const row = await this.prisma.church.findFirst({ where: { id: churchId }, select: { id: true } });
+    if (!row) throw new NotFoundException('Church not found');
+    return row;
   }
 
   private mapStaffUser(u: {

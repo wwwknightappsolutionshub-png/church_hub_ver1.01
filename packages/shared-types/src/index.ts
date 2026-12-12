@@ -27,6 +27,7 @@ export * from './landing-page.community-support';
 export * from './landing-page.images';
 export * from './landing-membership-form';
 export * from './tenant-modules';
+export * from './delegable-modules';
 export * from './oversight';
 export * from './department-modules';
 export * from './children-ministry';

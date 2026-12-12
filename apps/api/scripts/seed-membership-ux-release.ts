@@ -28,6 +28,7 @@ async function main() {
       'Membership Analytics: service unit reporting on Overview; CSV export uses your active filters (audited on the server); PDF opens a print-ready leadership summary.',
       'CHOP: dates limited to today and yesterday (church time). Headcount checks ensure testifiers do not exceed total present.',
       'Establishment: view tabs moved to the hero; pipeline stage filters sit directly under the banner.',
+      'Platform owners: new Overview, dedicated Module delegation (tenant flags + per-user hide/show), and richer analytics.',
     ].join('\n\n');
 
     const churches = await prisma.church.findMany({

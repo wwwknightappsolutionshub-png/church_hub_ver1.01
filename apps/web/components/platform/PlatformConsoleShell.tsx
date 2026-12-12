@@ -8,6 +8,8 @@ import {
   Building2,
   Database,
   FileText,
+  Home,
+  Layers,
   Mail,
   MessageSquare,
   Plug,
@@ -34,10 +36,22 @@ type PlatformNavItem = {
 const PLATFORM_NAV: PlatformNavItem[] = [
   {
     href: '/dashboard/platform',
+    label: 'Overview',
+    icon: Home,
+    permission: 'platform.tenants:read',
+    exact: true,
+  },
+  {
+    href: '/dashboard/platform/tenants',
     label: 'Tenants',
     icon: Building2,
     permission: 'platform.tenants:read',
-    exact: true,
+  },
+  {
+    href: '/dashboard/platform/modules',
+    label: 'Modules',
+    icon: Layers,
+    permission: 'platform.tenants:read',
   },
   {
     href: '/dashboard/platform/email-schedules',
@@ -172,7 +186,7 @@ export function PlatformConsoleShell({
       </nav>
       <div
         className={cn(
-          'mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6 md:px-8',
+          'mx-auto max-w-[1520px] space-y-5 px-4 py-6 sm:px-6 md:px-8',
           contentClassName,
         )}
       >

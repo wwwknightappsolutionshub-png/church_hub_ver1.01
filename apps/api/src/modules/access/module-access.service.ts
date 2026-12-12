@@ -1,4 +1,8 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  DELEGABLE_DASHBOARD_MODULES,
+  parseTenantModulesFromSettings,
+} from '@church-hub/shared-types';
 import { ModuleRef } from '@nestjs/core';
 import { MemberRoleType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.module';
@@ -58,6 +62,30 @@ export class ModuleAccessService {
     private readonly workforceReportingAssignments: WorkforceReportingAssignmentsService,
     private readonly moduleRef: ModuleRef,
   ) {}
+
+  /**
+   * Church-wide module flags apply to every role, including pastors.
+   * Unknown dashboard keys are not tenant-gated.
+   */
+  async isTenantModuleEnabledForDashboard(churchId: string, dashboardKey: string): Promise<boolean> {
+    const tenantModuleId = DELEGABLE_DASHBOARD_MODULES.find((row) => row.key === dashboardKey)?.tenantModuleId;
+    if (!tenantModuleId) return true;
+    const church = await this.prisma.church.findFirst({
+      where: { id: churchId },
+      select: { settings: true },
+    });
+    if (!church) return false;
+    return parseTenantModulesFromSettings(church.settings)[tenantModuleId] !== false;
+  }
+
+  /** Prayer vs testimony for shared community-hub post routes. Missing posts return null. */
+  async communityHubPostType(churchId: string, postId: string): Promise<string | null> {
+    const post = await this.prisma.communityHubPost.findFirst({
+      where: { id: postId, churchId },
+      select: { type: true },
+    });
+    return post?.type ?? null;
+  }
 
   /** Lazy lookup avoids circular import with ModuleGrantsService at module load time. */
   private moduleGrantsService(): ModuleGrantsService | undefined {

@@ -101,6 +101,10 @@ const MODULE_GUIDE: Record<
     summary: 'Cell groups — branches, weekly reports, attendance, incidents, teaching manual, and leader messaging.',
     howTo: 'Admins create branches and assign one leader each. Leaders submit weekly reports and message pastors; pastors use Analytics for compliance and growth.',
   },
+  suggestions: {
+    summary: 'Member suggestions and feedback for pastors and church admins.',
+    howTo: 'Members send a suggestion from the Suggestions page. Leadership reviews what the congregation raises.',
+  },
 };
 
 export function buildTenantWelcomeEmail(params: {

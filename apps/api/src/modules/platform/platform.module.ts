@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AccessModule } from '../access/access.module';
 import { MembershipModule } from '../membership/membership.module';
 import { UploadsModule } from '../uploads/uploads.module';
 import { MarketingInboundModule } from '../marketing-inbound/marketing-inbound.module';
@@ -37,11 +38,13 @@ import {
 import { PlatformSiteTrackingService } from './platform-site-tracking.service';
 import { PlatformGuideController, PublicGuideController } from './platform-guide.controller';
 import { PlatformGuideService } from './platform-guide.service';
+import { PlatformDelegationController } from './platform-delegation.controller';
 
 @Module({
-  imports: [MembershipModule, UploadsModule, PlatformWhatsAppConfigModule, MarketingInboundModule],
+  imports: [AccessModule, MembershipModule, UploadsModule, PlatformWhatsAppConfigModule, MarketingInboundModule],
   controllers: [
     PlatformController,
+    PlatformDelegationController,
     PlatformMarketingController,
     PlatformAnalyticsController,
     PlatformMessagingController,

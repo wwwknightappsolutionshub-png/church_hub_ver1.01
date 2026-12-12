@@ -10,8 +10,12 @@ import type { MembershipAnalyticsDashboardDto } from '@church-hub/shared-types';
 import { useMembershipAnalytics } from '@/lib/hooks/use-membership-analytics';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import {
+  LazyAnalyticsCellGrowthPanel,
+  LazyAnalyticsDemographicsPanel,
+  LazyAnalyticsEstablishmentOpsPanel,
   LazyAnalyticsGrowthCharts,
   LazyAnalyticsOpsCharts,
+  LazyWorkforceServiceUnitAccordion,
 } from '@/lib/membership-lazy';
 import {
   downloadAnalyticsCsv,
@@ -29,18 +33,14 @@ import { DashboardModuleShell } from '@/components/layout/DashboardModuleShell';
 import { enterpriseHeroChipClass } from '@/components/layout/EnterpriseModuleShell';
 import { DashboardPageSkeleton } from '@/components/dashboard/DashboardPageSkeleton';
 import { AnalyticsAttendanceInterpretation } from '@/components/membership/AnalyticsAttendanceInterpretation';
-import { AnalyticsDemographicsPanel } from '@/components/membership/AnalyticsDemographicsPanel';
 import { AnalyticsFiltersBar } from '@/components/membership/AnalyticsFiltersBar';
 import { AnalyticsKpiRail } from '@/components/membership/AnalyticsKpiRail';
 import { AnalyticsTargetsPanel } from '@/components/membership/AnalyticsTargetsPanel';
-import { AnalyticsEstablishmentOpsPanel } from '@/components/membership/AnalyticsEstablishmentOpsPanel';
-import { AnalyticsCellGrowthPanel } from '@/components/membership/AnalyticsCellGrowthPanel';
 import { AnalyticsDigestPanel } from '@/components/membership/AnalyticsDigestPanel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import { WorkforceServiceUnitAccordion } from '@/components/oversight/WorkforceServiceUnitAccordion';
 
 const ANALYTICS_TABS = [
   { id: 'overview', label: 'Overview' },
@@ -293,7 +293,7 @@ export default function MembershipAnalyticsPage() {
                     <h2 className="mb-3 font-heading text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-50">
                       Service unit reporting
                     </h2>
-                    <WorkforceServiceUnitAccordion />
+                    <LazyWorkforceServiceUnitAccordion />
                   </div>
                 ) : null}
               </div>
@@ -314,16 +314,16 @@ export default function MembershipAnalyticsPage() {
                   </h2>
                   <LazyAnalyticsOpsCharts dash={dash} />
                 </div>
-                {dash.cellGrowth ? <AnalyticsCellGrowthPanel cell={dash.cellGrowth} /> : null}
+                {dash.cellGrowth ? <LazyAnalyticsCellGrowthPanel cell={dash.cellGrowth} /> : null}
               </div>
             </AnalyticsTabPanel>
 
             <AnalyticsTabPanel tabId="insights" active={activeTab === 'insights'}>
               <div className="space-y-5">
                 {dash.establishmentOps ? (
-                  <AnalyticsEstablishmentOpsPanel ops={dash.establishmentOps} />
+                  <LazyAnalyticsEstablishmentOpsPanel ops={dash.establishmentOps} />
                 ) : null}
-                <AnalyticsDemographicsPanel demographics={dash.demographics} />
+                <LazyAnalyticsDemographicsPanel demographics={dash.demographics} />
                 <AnalyticsTargetsPanel dash={dash} canEdit={canEditTargets} />
                 <AnalyticsDigestPanel canEdit={canEditTargets} />
               </div>

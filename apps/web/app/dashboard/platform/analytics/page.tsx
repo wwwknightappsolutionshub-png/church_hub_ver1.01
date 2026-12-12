@@ -31,8 +31,14 @@ interface AnalyticsDashboard {
     newLast7Days: number;
     newLast30Days: number;
   };
-  users: { total: number };
+  users: { total: number; activeLast7Days: number };
   members: { total: number };
+  accessControl: { moduleGrantRules: number };
+  performance: {
+    activeUserRate7d: number;
+    avgMembersPerTenant: number;
+    avgUsersPerTenant: number;
+  };
   wisdom365: {
     activeSubscriptions: number;
     pendingSubscriptions: number;
@@ -163,6 +169,16 @@ export default function PlatformAnalyticsPage() {
               value={data.wisdom365.activeSubscriptions}
               hint={`${data.wisdom365.totalLicensesSold} licenses · ${data.wisdom365.assignedJourneys} assigned`}
               accent="text-amber-600"
+            />
+            <StatCard
+              title="7-day active users"
+              value={data.users.activeLast7Days}
+              hint={`${data.performance.activeUserRate7d}% of ${data.users.total} accounts`}
+            />
+            <StatCard
+              title="Module access rules"
+              value={data.accessControl.moduleGrantRules}
+              hint="Per-member and per-unit overrides fleet-wide"
             />
             <StatCard
               title="Spirify adoption"
