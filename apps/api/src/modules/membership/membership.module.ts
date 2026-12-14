@@ -31,7 +31,7 @@ import { MinistryCellsModule } from '../ministry-cells/ministry-cells.module';
   imports: [
     forwardRef(() => AuthModule),
     forwardRef(() => MinistryCellsModule),
-    FollowUpModule,
+    forwardRef(() => FollowUpModule),
     MemberPrivacyModule,
     SecurityAuditModule,
     ChurchContactIdentityModule,

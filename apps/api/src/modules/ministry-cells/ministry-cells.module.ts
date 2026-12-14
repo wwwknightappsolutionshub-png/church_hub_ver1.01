@@ -24,7 +24,7 @@ import { MinistryCellsSuggestService } from './ministry-cells-suggest.service';
     AccessModule,
     forwardRef(() => MembershipModule),
     MemberPrivacyModule,
-    CommunicationsModule,
+    forwardRef(() => CommunicationsModule),
     UploadsModule,
     SecurityAuditModule,
     AuthModule,

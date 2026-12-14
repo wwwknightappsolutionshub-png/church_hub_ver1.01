@@ -12,7 +12,11 @@ import { DepartmentsModule } from '../departments/departments.module';
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
 
 @Module({
-  imports: [DevotionalHubModule, MembershipModule, forwardRef(() => DepartmentsModule)],
+  imports: [
+    DevotionalHubModule,
+    forwardRef(() => MembershipModule),
+    forwardRef(() => DepartmentsModule),
+  ],
   controllers: [CommunicationsController],
   providers: [
     CommunicationsService,
