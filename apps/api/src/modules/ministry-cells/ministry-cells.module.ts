@@ -1,7 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { MinistryCellsController } from './ministry-cells.controller';
 import { MinistryCellsService } from './ministry-cells.service';
-import { MinistryCellsAccessService } from './ministry-cells-access.service';
 import { MinistryCellsDigestScheduler } from './ministry-cells-digest.scheduler';
 import { WsfConnectService } from './wsf-connect.service';
 import { MembershipModule } from '../membership/membership.module';
@@ -15,13 +14,14 @@ import { GeoModule } from '../geo/geo.module';
 import { MinistryCellsMapService } from './ministry-cells-map.service';
 import { CacheModule } from '../../common/cache/cache.module';
 import { AccessModule } from '../access/access.module';
-import { MinistryCellsSuggestService } from './ministry-cells-suggest.service';
+import { MinistryCellsSuggestModule } from './ministry-cells-suggest.module';
 
 @Module({
   imports: [
     GeoModule,
     CacheModule,
     AccessModule,
+    MinistryCellsSuggestModule,
     forwardRef(() => MembershipModule),
     MemberPrivacyModule,
     forwardRef(() => CommunicationsModule),
@@ -33,17 +33,14 @@ import { MinistryCellsSuggestService } from './ministry-cells-suggest.service';
   controllers: [MinistryCellsController],
   providers: [
     MinistryCellsService,
-    MinistryCellsAccessService,
     MinistryCellsDigestScheduler,
     WsfConnectService,
     MinistryCellsMapService,
-    MinistryCellsSuggestService,
   ],
   exports: [
     MinistryCellsService,
-    MinistryCellsAccessService,
     MinistryCellsMapService,
-    MinistryCellsSuggestService,
+    MinistryCellsSuggestModule,
   ],
 })
 export class MinistryCellsModule {}

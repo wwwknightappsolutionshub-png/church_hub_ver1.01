@@ -1,5 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
-import { MinistryCellsModule } from '../ministry-cells/ministry-cells.module';
+import { MinistryCellsSuggestModule } from '../ministry-cells/ministry-cells-suggest.module';
 import { FollowUpService } from './follow-up.service';
 import { FollowUpController } from './follow-up.controller';
 import { FollowUpTeamNotifyService } from './follow-up-team-notify.service';
@@ -13,7 +13,7 @@ import { AccessModule } from '../access/access.module';
 import { DiscipleshipModule } from '../discipleship/discipleship.module';
 
 @Module({
-  imports: [AccessModule, DiscipleshipModule, forwardRef(() => MinistryCellsModule)],
+  imports: [AccessModule, DiscipleshipModule, forwardRef(() => MinistryCellsSuggestModule)],
   controllers: [FollowUpController],
   providers: [
     FollowUpService,
