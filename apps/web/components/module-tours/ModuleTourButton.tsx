@@ -61,8 +61,8 @@ export function ModuleTourButton({ tourId }: { tourId: ModuleTourId }) {
         showProgress: true,
         progressText: '{{current}} of {{total}}',
         steps,
-        onHighlightStarted: (_el, _step, { state, config }) => {
-          if (state.activeIndex === config.steps.length - 1) reachedLastStep = true;
+        onHighlightStarted: (_el, _step, { state }) => {
+          if (state.activeIndex === steps.length - 1) reachedLastStep = true;
         },
         onDestroyed: () => {
           void persist(reachedLastStep ? 'completed' : 'dismissed');
