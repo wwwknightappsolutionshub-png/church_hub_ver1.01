@@ -30,8 +30,9 @@ export function WelcomeBackLoginModal({ open, onOpenChange }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const form = e.currentTarget;
     const normalized = email.trim().toLowerCase();
     if (!EMAIL_RE.test(normalized)) {
       setError('Enter a valid email address.');
@@ -40,7 +41,7 @@ export function WelcomeBackLoginModal({ open, onOpenChange }: Props) {
     setError(null);
     setLoading(true);
     try {
-      const honeypot = String(new FormData(e.currentTarget).get('companyWebsite') ?? '');
+      const honeypot = String(new FormData(form).get('companyWebsite') ?? '');
       const { data } = await publicApi.post<{ allowed: boolean }>(
         '/auth/welcome-back/probe',
         { email: normalized, companyWebsite: honeypot },
