@@ -51,7 +51,7 @@ export function EnterpriseHero({
   return (
     <header
       ref={headerRef}
-      className="relative overflow-x-hidden overflow-y-visible border-b border-white/10 bg-[#0b1220] text-white"
+      className="relative z-30 overflow-x-hidden overflow-y-visible border-b border-white/10 bg-[#0b1220] text-white"
       data-module-hero
       data-tour="module-hero"
     >

@@ -166,7 +166,12 @@ export function MemberDetailPanel({
 
   const deleteMember = async () => {
     if (!canDeleteMember) return;
-    if (!window.confirm(`Remove ${formatMemberName(member)} from membership?`)) return;
+    if (
+      !window.confirm(
+        `Remove ${formatMemberName(member)} from the active membership list?\n\nTheir login email and phone will be released so you can add the same person again with a new role. The record stays in trash for recovery (contact details are not restored automatically).`,
+      )
+    )
+      return;
     setBusy(true);
     try {
       await api.delete(`/membership/members/${member.id}`);

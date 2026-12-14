@@ -13,12 +13,12 @@ export type ModuleTourId = (typeof MODULE_TOUR_IDS)[number];
 
 /** Bump a tour id version when UI/copy changes so dismissed users are offered the tour again. */
 export const MODULE_TOUR_VERSIONS: Record<ModuleTourId, number> = {
-  establishment: 1,
-  outreach: 1,
-  ministryCells: 1,
-  analytics: 1,
-  membership: 1,
-  settings: 1,
+  establishment: 2,
+  outreach: 2,
+  ministryCells: 2,
+  analytics: 2,
+  membership: 2,
+  settings: 2,
 };
 
 /** When set, tour is hidden if tenant module flag is false. Analytics has no flag. */

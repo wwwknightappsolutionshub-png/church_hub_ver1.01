@@ -25,10 +25,12 @@ import { ChurchChopAttendanceService } from './church-chop-attendance.service';
 import { ChurchChopPoolService } from './church-chop-pool.service';
 import { ChurchChopPoolDigestScheduler } from './church-chop-pool-digest.scheduler';
 import { ChopSubmitAccessService } from './chop-submit-access.service';
+import { MinistryCellsModule } from '../ministry-cells/ministry-cells.module';
 
 @Module({
   imports: [
     forwardRef(() => AuthModule),
+    forwardRef(() => MinistryCellsModule),
     FollowUpModule,
     MemberPrivacyModule,
     SecurityAuditModule,

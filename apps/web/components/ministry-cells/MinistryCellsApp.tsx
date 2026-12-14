@@ -10,6 +10,7 @@ import {
   BarChart3,
   Loader2,
   Mail,
+  MapPin,
   Network,
   Plus,
   RefreshCw,
@@ -42,6 +43,7 @@ import {
 } from '@/components/ministry-cells/CellBranchesList';
 import { MINISTRY_CELLS_DESKTOP_MQ } from '@/components/ministry-cells/layout';
 import { MinistryCellsAnalyticsPanel } from '@/components/ministry-cells/MinistryCellsAnalyticsPanel';
+import { MinistryCellsMapView } from '@/components/ministry-cells/MinistryCellsMapView';
 import { MinistryCellsKpiStrip } from '@/components/ministry-cells/MinistryCellsKpiStrip';
 import { CellDeputyAssignPanel } from '@/components/ministry-cells/CellDeputyAssignPanel';
 import { ProvincesSetupPanel } from '@/components/ministry-cells/ProvincesSetupPanel';
@@ -405,10 +407,15 @@ export function MinistryCellsApp() {
   }
 
   const isCellWorkspace = ctx.role === 'cellLeader';
+  const mapTab = { id: 'map' as const, label: 'Cell map', icon: MapPin };
   const tabs = isCellWorkspace
-    ? []
+    ? [
+        { id: 'branches' as const, label: 'My cell', icon: Network },
+        mapTab,
+      ]
     : [
         { id: 'branches' as const, label: 'All Cells', icon: Network },
+        mapTab,
         ...(ctx.canViewAnalytics
           ? [{ id: 'analytics' as const, label: 'Performance Analytics', icon: BarChart3 }]
           : []),
@@ -425,7 +432,9 @@ export function MinistryCellsApp() {
     Boolean(isCellWorkspace && showBranchDetail) ||
     (showBranchDetail && (useDesktopLayout || showMobileOverlay));
   const showBranchGrid =
-    !isCellWorkspace && (!showWorkspace || (useDesktopLayout && !showBranchDetail));
+    tab === 'branches' &&
+    !isCellWorkspace &&
+    (!showWorkspace || (useDesktopLayout && !showBranchDetail));
   const branchOptions = branches.map((b) => ({ id: b.id, name: b.name }));
 
   const workspaceProps = detailProps
@@ -472,6 +481,7 @@ export function MinistryCellsApp() {
                     type="button"
                     onClick={() => setTab(t.id)}
                     aria-pressed={active}
+                    data-tour={t.id === 'map' ? 'cells-map-tab' : undefined}
                     className={cn(
                       'inline-flex min-h-9 items-center rounded-md px-3 text-sm font-medium transition',
                       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50',
@@ -700,6 +710,8 @@ export function MinistryCellsApp() {
           )}
         </div>
       )}
+
+      {tab === 'map' && <MinistryCellsMapView />}
 
       {tab === 'province' && ctx.role === 'provincialLeader' && ctx.leaderProvinceId && (
         <div className="space-y-4">

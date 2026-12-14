@@ -1,5 +1,42 @@
 @import 'driver.js/dist/driver.css';
 
+/* Module tours — high-visibility highlight (driver.js) */
+.driver-active-element {
+  outline: 3px solid hsl(var(--secondary)) !important;
+  outline-offset: 3px;
+  box-shadow:
+    0 0 0 6px hsl(var(--secondary) / 0.35),
+    0 0 24px 4px hsl(var(--primary) / 0.45) !important;
+  animation: module-tour-target-pulse 1.25s ease-in-out infinite;
+}
+
+@keyframes module-tour-target-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 4px hsl(var(--secondary) / 0.3),
+      0 0 16px 2px hsl(var(--primary) / 0.35);
+  }
+  50% {
+    box-shadow:
+      0 0 0 8px hsl(var(--secondary) / 0.45),
+      0 0 28px 6px hsl(var(--primary) / 0.55);
+  }
+}
+
+.church-hub-module-tour-popover {
+  max-width: min(22rem, calc(100vw - 2rem));
+}
+
+.church-hub-module-tour-popover .driver-popover-title {
+  font-weight: 700;
+  color: hsl(var(--foreground));
+}
+
+.church-hub-module-tour-popover .driver-popover-description {
+  color: hsl(var(--muted-foreground));
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

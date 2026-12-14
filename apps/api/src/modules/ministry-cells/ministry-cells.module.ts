@@ -11,10 +11,18 @@ import { UploadsModule } from '../uploads/uploads.module';
 import { SecurityAuditModule } from '../../common/security/security-audit.module';
 import { AuthModule } from '../auth/auth.module';
 import { AutomationModule } from '../automation/automation.module';
+import { GeoModule } from '../geo/geo.module';
+import { MinistryCellsMapService } from './ministry-cells-map.service';
+import { CacheModule } from '../../common/cache/cache.module';
+import { AccessModule } from '../access/access.module';
+import { MinistryCellsSuggestService } from './ministry-cells-suggest.service';
 
 @Module({
   imports: [
-    MembershipModule,
+    GeoModule,
+    CacheModule,
+    AccessModule,
+    forwardRef(() => MembershipModule),
     MemberPrivacyModule,
     CommunicationsModule,
     UploadsModule,
@@ -28,7 +36,14 @@ import { AutomationModule } from '../automation/automation.module';
     MinistryCellsAccessService,
     MinistryCellsDigestScheduler,
     WsfConnectService,
+    MinistryCellsMapService,
+    MinistryCellsSuggestService,
   ],
-  exports: [MinistryCellsService, MinistryCellsAccessService],
+  exports: [
+    MinistryCellsService,
+    MinistryCellsAccessService,
+    MinistryCellsMapService,
+    MinistryCellsSuggestService,
+  ],
 })
 export class MinistryCellsModule {}

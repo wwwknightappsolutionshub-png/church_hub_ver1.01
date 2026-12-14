@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import { FollowUpStageSchema } from './enums';
-import { optionalEmailSchema, optionalPhoneSchema } from './validation';
+import { optionalEmailSchema, optionalPhoneSchema, optionalUkPostcodeSchema } from './validation';
 
 export const CreateFollowUpSchema = z.object({
   memberId: z.string().uuid().optional(),
   contactName: z.string().min(1).max(200),
   contactPhone: optionalPhoneSchema,
   contactEmail: optionalEmailSchema,
+  contactPostcode: optionalUkPostcodeSchema,
   stage: FollowUpStageSchema.default('NEW_LEAD'),
   assignedToId: z.string().uuid().optional(),
   dueAt: z.string().datetime().optional(),
@@ -23,6 +24,7 @@ export const UpdateFollowUpSchema = z
     contactName: z.string().min(1).max(200).optional(),
     contactPhone: optionalPhoneSchema,
     contactEmail: optionalEmailSchema,
+    contactPostcode: optionalUkPostcodeSchema,
     assignedToId: z.string().uuid().nullable().optional(),
     wsfCellBranchId: z.string().uuid().nullable().optional(),
     // Date inputs may be YYYY-MM-DD or ISO datetime; service parses + validates.

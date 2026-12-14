@@ -672,7 +672,9 @@ export class ChurchStaffService {
     firstName: string,
     lastName: string,
   ) {
-    const existing = await this.prisma.member.findUnique({ where: { userId } });
+    const existing = await this.prisma.member.findFirst({
+      where: { userId, churchId, deletedAt: null },
+    });
     if (existing) return existing;
 
     await this.contactIdentity.assertUnique(churchId, {

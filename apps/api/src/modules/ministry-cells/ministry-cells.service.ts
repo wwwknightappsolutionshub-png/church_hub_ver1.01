@@ -37,6 +37,7 @@ import {
   MinistryCellsAccessService,
   type MinistryCellsRole,
 } from './ministry-cells-access.service';
+import { cellBranchScopeWhere } from './cell-branch-scope.util';
 import {
   isCellDeputyRole,
   type CellDeputyRole,
@@ -293,21 +294,14 @@ export class MinistryCellsService {
     deputyBranchIds: string[] = [],
     deputyProvinceIds: string[] = [],
   ) {
-    if (role === 'cellLeader') {
-      const ids = Array.from(
-        new Set([...(leaderBranchId ? [leaderBranchId] : []), ...deputyBranchIds]),
-      );
-      if (ids.length === 1) return { churchId, id: ids[0] };
-      if (ids.length > 1) return { churchId, id: { in: ids } };
-    }
-    if (role === 'provincialLeader') {
-      const ids = Array.from(
-        new Set([...(leaderProvinceId ? [leaderProvinceId] : []), ...deputyProvinceIds]),
-      );
-      if (ids.length === 1) return { churchId, provinceId: ids[0] };
-      if (ids.length > 1) return { churchId, provinceId: { in: ids } };
-    }
-    return { churchId };
+    return cellBranchScopeWhere(
+      churchId,
+      role,
+      leaderBranchId,
+      leaderProvinceId,
+      deputyBranchIds,
+      deputyProvinceIds,
+    );
   }
 
   async listBranches(user: AuthUser, churchId: string) {

@@ -92,4 +92,4 @@ export interface CellProvinceRow {
   deputies?: CellDeputyRow[];
 }
 
-export type MinistryCellsTab = 'branches' | 'analytics' | 'province';
+export type MinistryCellsTab = 'branches' | 'map' | 'analytics' | 'province';

@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
+import { MinistryCellsModule } from '../ministry-cells/ministry-cells.module';
 import { FollowUpService } from './follow-up.service';
 import { FollowUpController } from './follow-up.controller';
 import { FollowUpTeamNotifyService } from './follow-up-team-notify.service';
@@ -12,7 +13,7 @@ import { AccessModule } from '../access/access.module';
 import { DiscipleshipModule } from '../discipleship/discipleship.module';
 
 @Module({
-  imports: [AccessModule, DiscipleshipModule],
+  imports: [AccessModule, DiscipleshipModule, forwardRef(() => MinistryCellsModule)],
   controllers: [FollowUpController],
   providers: [
     FollowUpService,

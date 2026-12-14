@@ -97,6 +97,7 @@ npx prisma migrate status
 pnpm exec ts-node --transpile-only scripts/backfill-member-contact-phones.ts
 pnpm exec ts-node --transpile-only scripts/seed-contact-identity-release.ts
 pnpm exec ts-node --transpile-only scripts/seed-security-auth-hardening-release.ts
+pnpm exec ts-node --transpile-only scripts/seed-cell-map-identity-release.ts
 ```
 
 ## Rollback

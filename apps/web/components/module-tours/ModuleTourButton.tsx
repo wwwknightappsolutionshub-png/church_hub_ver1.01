@@ -58,10 +58,16 @@ export function ModuleTourButton({ tourId }: { tourId: ModuleTourId }) {
         popover: { title: s.title, description: s.description, side: 'bottom' as const },
       }));
       const drv = driver({
+        animate: true,
+        overlayColor: 'rgba(15, 23, 42, 0.72)',
+        stagePadding: 10,
+        stageRadius: 10,
+        popoverClass: 'church-hub-module-tour-popover',
         showProgress: true,
         progressText: '{{current}} of {{total}}',
         steps,
-        onHighlightStarted: (_el, _step, { state }) => {
+        onHighlightStarted: (element, _step, { state }) => {
+          element?.scrollIntoView({ block: 'center', behavior: 'smooth' });
           if (state.activeIndex === steps.length - 1) reachedLastStep = true;
         },
         onDestroyed: () => {

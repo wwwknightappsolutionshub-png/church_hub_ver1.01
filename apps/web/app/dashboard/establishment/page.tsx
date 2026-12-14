@@ -456,7 +456,7 @@ function FollowUpPageContent() {
                 </Button>
               ))}
             {view !== 'calendar' && view !== 'archived' ? (
-              <div className="relative" ref={filtersMenuRef}>
+              <div className="relative z-[100]" ref={filtersMenuRef}>
                 <Button
                   size="sm"
                   variant="outline"
@@ -485,7 +485,7 @@ function FollowUpPageContent() {
                   <>
                     <button
                       type="button"
-                      className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+                      className="fixed inset-0 z-[105] bg-black/40"
                       aria-label="Close filters"
                       onClick={() => setFiltersOpen(false)}
                     />
@@ -493,9 +493,9 @@ function FollowUpPageContent() {
                       role="dialog"
                       aria-label="Assignee and date filters"
                       className={cn(
-                        'z-50 rounded-lg border border-border bg-card p-3 shadow-lg',
-                        'max-lg:fixed max-lg:inset-x-4 max-lg:top-[max(4.5rem,env(safe-area-inset-top))] max-lg:max-h-[min(70vh,calc(100dvh-6rem))] max-lg:overflow-y-auto',
-                        'lg:absolute lg:right-0 lg:mt-1 lg:w-[min(100vw-2rem,18rem)]',
+                        'z-[110] rounded-lg border border-border bg-card p-3 shadow-lg',
+                        'fixed inset-x-4 top-[max(4.5rem,env(safe-area-inset-top))] max-h-[min(70vh,calc(100dvh-6rem))] overflow-y-auto',
+                        'sm:inset-x-auto sm:right-4 sm:left-auto sm:w-[min(100vw-2rem,18rem)]',
                       )}
                     >
                     <div className="mb-2 flex items-center justify-between gap-2">
@@ -914,6 +914,7 @@ function FollowUpPageContent() {
           }))}
           canManageMembers={canManageMembers && !readOnly}
           canAssign={canAssign}
+          canAssignWsf={establishmentAccess.canAssignWsf}
           canMutate={canMutate}
           readOnly={readOnly}
           showStageAudit={isManager}

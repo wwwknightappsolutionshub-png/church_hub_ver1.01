@@ -9,6 +9,7 @@ const followUpServiceDeps = (
     pipelineResolve?: object;
     teamNotify?: object;
     contactIdentity?: object;
+    cellSuggest?: object;
   },
 ) =>
   [
@@ -23,6 +24,7 @@ const followUpServiceDeps = (
     { append: jest.fn() } as never,
     {} as never,
     (overrides?.contactIdentity ?? { assertUnique: jest.fn() }) as never,
+    (overrides?.cellSuggest ?? { resolveBestBranchId: jest.fn() }) as never,
   ] as const;
 
 describe('Establishment security hardenings', () => {
@@ -154,6 +156,29 @@ describe('Establishment security hardenings', () => {
         ),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(prisma.followUp.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('does not auto-assign WSF from postcode when canAssignWsf is false', async () => {
+      moduleAccess.getEstablishmentAccessForUser.mockResolvedValue({
+        mode: 'worker',
+        canCreate: false,
+        canAssign: false,
+        canAssignWsf: false,
+        canMutate: true,
+        canViewUnassigned: false,
+        canArchive: false,
+        canRequestArchive: true,
+        wsfBranchIds: [],
+      });
+      moduleAccess.canMutateEstablishmentRecord.mockReturnValue(true);
+      const cellSuggest = { resolveBestBranchId: jest.fn() };
+      const svc = new FollowUpService(
+        ...followUpServiceDeps(prisma, { moduleAccess, pipelineResolve, teamNotify, cellSuggest }),
+      );
+      await svc.update('ch-1', 'fu-1', { contactPostcode: 'N1 1AA' }, 'u-worker');
+      expect(cellSuggest.resolveBestBranchId).not.toHaveBeenCalled();
+      const patch = prisma.followUp.updateMany.mock.calls[0]?.[0]?.data as Record<string, unknown>;
+      expect(patch.wsfCellBranchId).toBeUndefined();
     });
 
     it('does not write rejected stage field even if somehow present after parse bypass', async () => {

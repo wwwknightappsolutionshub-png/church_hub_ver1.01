@@ -40,6 +40,12 @@ import {
 } from '@/components/follow-up/ProgressStageDialog';
 import type { ProgressAdvancePayload } from '@/components/follow-up/FollowUpPipeline';
 import { FormSelect } from '@/components/ui/form-select';
+import { CellBranchSuggestionPanel } from '@/components/ministry-cells/CellBranchSuggestionPanel';
+import type { CellBranchSuggestionDto } from '@church-hub/shared-types';
+import {
+  fetchCellBranchSuggestions,
+  isValidUkPostcodeForSuggest,
+} from '@/lib/cell-branch-suggestions';
 
 interface Assignee {
   id: string;
@@ -65,11 +71,18 @@ interface PastoralNote {
   author: { firstName: string; lastName: string };
 }
 
+interface CellBranchOption {
+  id: string;
+  name: string;
+}
+
 interface FollowUpDetail {
   id: string;
   contactName: string;
   contactPhone?: string | null;
   contactEmail?: string | null;
+  contactPostcode?: string | null;
+  wsfCellBranch?: { id: string; name: string } | null;
   stage: string;
   notes?: string | null;
   referredBy?: string | null;
@@ -101,6 +114,7 @@ interface FollowUpDetailPanelProps {
   canManageMembers: boolean;
   /** Establishment managers may assign/reassign. */
   canAssign?: boolean;
+  canAssignWsf?: boolean;
   /** Workers/managers may edit stage, notes, reminders on allowed contacts. */
   canMutate?: boolean;
   /** Prayer Squad / WSF leaders — view only. */
@@ -222,6 +236,7 @@ export function FollowUpDetailPanel({
   members,
   canManageMembers,
   canAssign = false,
+  canAssignWsf = false,
   canMutate = true,
   readOnly = false,
   showStageAudit = false,
@@ -254,6 +269,43 @@ export function FollowUpDetailPanel({
   const [linkMemberId, setLinkMemberId] = useState(followUp.member?.id ?? '');
   const [mounted, setMounted] = useState(false);
   const [showAdvance, setShowAdvance] = useState(false);
+  const [contactPostcode, setContactPostcode] = useState(followUp.contactPostcode ?? '');
+  const [wsfBranchId, setWsfBranchId] = useState(followUp.wsfCellBranch?.id ?? '');
+  const [cellSuggestions, setCellSuggestions] = useState<CellBranchSuggestionDto[]>([]);
+  const [cellSuggestLoading, setCellSuggestLoading] = useState(false);
+  const [cellSuggestError, setCellSuggestError] = useState<string | null>(null);
+
+  const { data: cellBranches } = useApiQuery<CellBranchOption[]>(
+    ['ministry-cell-branches'],
+    '/ministry-cells/branches',
+    { retry: false },
+  );
+
+  useEffect(() => {
+    setContactPostcode(followUp.contactPostcode ?? '');
+    setWsfBranchId(followUp.wsfCellBranch?.id ?? '');
+  }, [followUp.id, followUp.contactPostcode, followUp.wsfCellBranch?.id]);
+
+  useEffect(() => {
+    const pc = contactPostcode.trim();
+    if (!isValidUkPostcodeForSuggest(pc)) {
+      setCellSuggestions([]);
+      return;
+    }
+    const t = window.setTimeout(async () => {
+      setCellSuggestLoading(true);
+      setCellSuggestError(null);
+      try {
+        const data = await fetchCellBranchSuggestions(pc);
+        setCellSuggestions(data?.suggestions ?? []);
+      } catch {
+        setCellSuggestError('Could not load cell suggestions');
+      } finally {
+        setCellSuggestLoading(false);
+      }
+    }, 400);
+    return () => window.clearTimeout(t);
+  }, [contactPostcode]);
 
   useEffect(() => {
     setMounted(true);
@@ -266,6 +318,22 @@ export function FollowUpDetailPanel({
       document.body.style.overflow = prevOverflow;
     };
   }, []);
+
+  const saveContactLocation = async () => {
+    setBusy(true);
+    try {
+      await api.patch(`/follow-up/${followUp.id}`, {
+        contactPostcode: contactPostcode.trim() || null,
+        ...(canAssignWsf ? { wsfCellBranchId: wsfBranchId || null } : {}),
+      });
+      toast.success('Contact location updated');
+      onUpdated();
+    } catch {
+      toast.error('Could not save postcode or cell assignment');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const saveAssignment = async () => {
     setBusy(true);
@@ -500,6 +568,58 @@ export function FollowUpDetailPanel({
               {followUp.contactEmail && <p>Email: {followUp.contactEmail}</p>}
               {followUp.notes ? <OutreachNotesBlock notes={followUp.notes} /> : null}
             </div>
+
+            {(canMutate || canAssignWsf) && !readOnly ? (
+              <div className="space-y-3 rounded-lg border border-border p-4">
+                <p className="text-sm font-medium">Home postcode & cell</p>
+                <p className="text-xs text-muted-foreground">
+                  UK postcode drives suggested WSF / home cell assignment. Saving updates routing and
+                  flows through when this contact becomes a member.
+                </p>
+                <label className="text-xs text-muted-foreground">UK postcode</label>
+                <Input
+                  value={contactPostcode}
+                  onChange={(e) => setContactPostcode(e.target.value)}
+                  placeholder="e.g. N1 1AA"
+                  disabled={!canMutate}
+                />
+                {canAssignWsf ? (
+                  <>
+                    <label className="text-xs text-muted-foreground">WSF / home cell</label>
+                    <FormSelect
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                      value={wsfBranchId}
+                      onChange={(e) => setWsfBranchId(e.target.value)}
+                    >
+                      <option value="">No cell assigned</option>
+                      {(cellBranches ?? []).map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </FormSelect>
+                  </>
+                ) : followUp.wsfCellBranch ? (
+                  <p className="text-sm text-muted-foreground">
+                    Cell: <span className="font-medium">{followUp.wsfCellBranch.name}</span>
+                  </p>
+                ) : null}
+                {isValidUkPostcodeForSuggest(contactPostcode) ? (
+                  <CellBranchSuggestionPanel
+                    postcode={contactPostcode}
+                    suggestions={cellSuggestions}
+                    loading={cellSuggestLoading}
+                    error={cellSuggestError}
+                    selectedBranchId={wsfBranchId}
+                    disabled={!canAssignWsf}
+                    onSelect={(id) => setWsfBranchId(id)}
+                  />
+                ) : null}
+                <Button size="sm" disabled={busy} onClick={saveContactLocation}>
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save location & cell'}
+                </Button>
+              </div>
+            ) : null}
 
             {canAssign ? (
               <div className="space-y-3 rounded-lg border border-border p-4">

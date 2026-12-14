@@ -337,6 +337,7 @@ export class OutreachService {
       lastName: safe.lastName,
       phone: safe.phone,
       email: safe.email,
+      contactPostcode: safe.postcode ?? safe.addressPostal ?? undefined,
       notes: [safe.notes, safe.voiceNotes].filter(Boolean).join(' '),
       outreachContactId: contact.id,
       evangelistMemberId: safe.evangelistId,

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -36,6 +37,9 @@ import {
 } from '@church-hub/shared-types';
 import { ZodBody } from '../../common/decorators/zod-body.decorator';
 import { MinistryCellsService } from './ministry-cells.service';
+import { MinistryCellsMapService } from './ministry-cells-map.service';
+import { MinistryCellsSuggestService } from './ministry-cells-suggest.service';
+import { CellBranchSuggestQuerySchema } from '@church-hub/shared-types';
 import { WsfConnectService } from './wsf-connect.service';
 import { ChurchId, CurrentUser, AuthUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/decorators';
@@ -75,6 +79,8 @@ import {
 export class MinistryCellsController {
   constructor(
     private readonly service: MinistryCellsService,
+    private readonly cellMap: MinistryCellsMapService,
+    private readonly cellSuggest: MinistryCellsSuggestService,
     private readonly wsfConnect: WsfConnectService,
   ) {}
 
@@ -82,6 +88,30 @@ export class MinistryCellsController {
   @ApiOperation({ summary: 'Current user Ministry/Cells role and permissions' })
   getContext(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
     return this.service.getContext(user, churchId);
+  }
+
+  @Get('cell-map')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Geocoded cell branches by UK postcode (scoped like branch list)' })
+  getCellMap(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.cellMap.getCellMapPins(user, churchId);
+  }
+
+  @Get('suggest-branches')
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Suggest cell branches for a congregant/establishment UK postcode',
+  })
+  suggestBranches(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Query('postcode') postcode: string,
+  ) {
+    const parsed = CellBranchSuggestQuerySchema.safeParse({ postcode });
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid postcode');
+    }
+    return this.cellSuggest.suggestForPostcode(user, churchId, parsed.data.postcode);
   }
 
   @Get('wsf/dashboard')

@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
 } from '@nestjs/common';
+import { isReleasedUserEmail } from '../released-identity.util';
 import {
   CONTACT_IDENTITY_EXISTS_MESSAGE,
   optionalEmailSchema,
@@ -128,9 +129,10 @@ export async function findChurchContactConflicts(
         email,
         ...(input.excludeUserId ? { id: { not: input.excludeUserId } } : {}),
       },
-      select: { id: true, firstName: true, lastName: true },
+      select: { id: true, email: true, firstName: true, lastName: true },
     });
     if (user) {
+      if (isReleasedUserEmail(user.email)) continue;
       conflicts.push({
         field: 'email',
         value: email,

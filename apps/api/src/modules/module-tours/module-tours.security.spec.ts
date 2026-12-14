@@ -24,7 +24,7 @@ describe('Module tours tenant isolation', () => {
     await expect(
       service.upsertProgress(userA, churchA, 'settings', {
         status: 'dismissed',
-        version: 1,
+        version: 2,
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.userModuleTourProgress.upsert).not.toHaveBeenCalled();
@@ -57,7 +57,7 @@ describe('Module tours tenant isolation', () => {
     await expect(
       service.upsertProgress(userA, churchA, 'settings', {
         status: 'dismissed',
-        version: 1,
+        version: 2,
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
   });

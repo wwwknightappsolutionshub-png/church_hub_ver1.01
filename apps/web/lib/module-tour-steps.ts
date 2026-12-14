@@ -53,6 +53,12 @@ export const MODULE_TOUR_STEPS: Record<ModuleTourId, ModuleTourStepDef[]> = {
       title: 'Cell directory',
       description: 'Browse branches, open a cell, and manage members and deputies from one place.',
     },
+    {
+      element: '[data-tour="cells-map-tab"]',
+      title: 'Cell map',
+      description:
+        'See every cell with a UK postcode on a map. Great for coverage planning and province alignment.',
+    },
   ],
   analytics: [
     {

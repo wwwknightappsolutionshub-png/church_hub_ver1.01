@@ -35,3 +35,5 @@ export * from './platform-module-catalog';
 export * from './children-ministry';
 export * from './wisdom365';
 export * from './module-tours';
+export * from './ministry-cells-map';
+export * from './ministry-cells-suggest';

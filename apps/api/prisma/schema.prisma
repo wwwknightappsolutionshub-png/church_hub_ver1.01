@@ -1375,6 +1375,8 @@ model FollowUp {
   contactName  String
   contactPhone String?
   contactEmail String?
+  /// UK postcode for cell/WSF routing suggestions (congregant zip mirror when linked).
+  contactPostcode String?
   stage        String   @default("NEW_LEAD")
   assignedToId String?
   /// When the current assignee was set (72h stage-update SLA clock).

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { LEAFLET_BASEMAP_URL, leafletBasemapOptions } from '@/components/maps/leaflet-tiles';
 import type { OutreachMapPointDto } from '@church-hub/shared-types';
 import Link from 'next/link';
 
@@ -20,9 +21,7 @@ export function OutreachMapInner({ points }: { points: OutreachMapPointDto[] }) 
     const map = L.map(ref.current).setView([points[0].latitude, points[0].longitude], 11);
     mapRef.current = map;
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap',
-    }).addTo(map);
+    L.tileLayer(LEAFLET_BASEMAP_URL, leafletBasemapOptions).addTo(map);
 
     const bounds = L.latLngBounds(points.map((p) => [p.latitude, p.longitude]));
     for (const p of points) {

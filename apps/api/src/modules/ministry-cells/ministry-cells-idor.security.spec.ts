@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { MinistryCellsAccessService } from './ministry-cells-access.service';
+import { MinistryCellsMapService } from './ministry-cells-map.service';
 import { MinistryCellsService } from './ministry-cells.service';
 
 describe('Ministry cells cross-tenant IDOR', () => {
@@ -120,6 +121,63 @@ describe('Ministry cells cross-tenant IDOR', () => {
         { leaderUserId: 'leader-1' },
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  function ministryCellsEnabledPrisma() {
+    return {
+      church: {
+        findUnique: jest.fn().mockResolvedValue({
+          settings: { tenantModules: { ministryCells: true } },
+        }),
+      },
+      userRole: { findMany: jest.fn().mockResolvedValue([{ role: { name: 'ADMIN' } }]) },
+      cellProvince: { findFirst: jest.fn().mockResolvedValue(null) },
+      cellBranch: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      cellLeadershipDeputy: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+  }
+
+  it('cell map denies cross-tenant churchId before loading branches (IDOR)', async () => {
+    const prisma = ministryCellsEnabledPrisma();
+    const access = new MinistryCellsAccessService(prisma as never);
+    const cache = { get: jest.fn(), set: jest.fn() };
+    const map = new MinistryCellsMapService(
+      prisma as never,
+      access,
+      { lookupPostcode: jest.fn() } as never,
+      cache as never,
+    );
+  const adminA = { userId: 'user-a', churchId: churchA, roles: ['ADMIN'] };
+
+    await expect(map.getCellMapPins(adminA as never, churchB)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(prisma.cellBranch.findMany).not.toHaveBeenCalled();
+  });
+
+  it('cell map branch query is scoped to route churchId (IDOR contract)', async () => {
+    const prisma = ministryCellsEnabledPrisma();
+    const access = new MinistryCellsAccessService(prisma as never);
+    const cache = { get: jest.fn().mockResolvedValue(null), set: jest.fn() };
+    const map = new MinistryCellsMapService(
+      prisma as never,
+      access,
+      { lookupPostcode: jest.fn() } as never,
+      cache as never,
+    );
+    const adminA = { userId: 'user-a', churchId: churchA, roles: ['ADMIN'] };
+
+    await map.getCellMapPins(adminA as never, churchA);
+
+    expect(prisma.cellBranch.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ churchId: churchA }),
+      }),
+    );
+    expect(prisma.cellBranch.findMany.mock.calls[0][0].where.churchId).not.toBe(churchB);
   });
 
   it('provision leadership login scopes member by churchId (IDOR contract)', async () => {

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { CellBranchSuggestionDto } from '@church-hub/shared-types';
 import { createPortal } from 'react-dom';
 import { Building2, Loader2, MapPin, Phone, Users } from 'lucide-react';
 import { toast } from 'sonner';
@@ -29,6 +30,11 @@ import {
 } from '@/lib/contact-validation';
 import { cn } from '@/lib/utils';
 import { FormSelect } from '@/components/ui/form-select';
+import { CellBranchSuggestionPanel } from '@/components/ministry-cells/CellBranchSuggestionPanel';
+import {
+  fetchCellBranchSuggestions,
+  isValidUkPostcodeForSuggest,
+} from '@/lib/cell-branch-suggestions';
 
 const CONGREGANT_STEPS = [
   {
@@ -203,6 +209,58 @@ export function CongregantEditorForm({
   const [loading, setLoading] = useState(!!memberId);
   const [contactExists, setContactExists] = useState(false);
   const [contactChecking, setContactChecking] = useState(false);
+  const [cellSuggestions, setCellSuggestions] = useState<CellBranchSuggestionDto[]>([]);
+  const [cellSuggestLoading, setCellSuggestLoading] = useState(false);
+  const [cellSuggestError, setCellSuggestError] = useState<string | null>(null);
+  const [cellChoiceManual, setCellChoiceManual] = useState(false);
+
+  const refreshCellSuggestions = useCallback(
+    async (zip: string, autoApply: boolean) => {
+      if (!isValidUkPostcodeForSuggest(zip)) {
+        setCellSuggestions([]);
+        setCellSuggestError(null);
+        return;
+      }
+      setCellSuggestLoading(true);
+      setCellSuggestError(null);
+      try {
+        const data = await fetchCellBranchSuggestions(zip);
+        const list = data?.suggestions ?? [];
+        setCellSuggestions(list);
+        if (
+          autoApply &&
+          !lockCellBranch &&
+          !defaultCellBranchId &&
+          !cellChoiceManual &&
+          list[0]
+        ) {
+          setForm((prev) =>
+            prev.cellBranchId ? prev : { ...prev, cellBranchId: list[0].branchId },
+          );
+        }
+      } catch {
+        setCellSuggestError('Could not load cell suggestions');
+        setCellSuggestions([]);
+      } finally {
+        setCellSuggestLoading(false);
+      }
+    },
+    [lockCellBranch, defaultCellBranchId, cellChoiceManual],
+  );
+
+  useEffect(() => {
+    const stepId = CONGREGANT_STEPS[step]?.id;
+    if (stepId !== 'contact' && stepId !== 'service-groups') return;
+    const zip = form.zip?.trim() ?? '';
+    if (!isValidUkPostcodeForSuggest(zip)) {
+      setCellSuggestions([]);
+      return;
+    }
+    const t = window.setTimeout(() => {
+      void refreshCellSuggestions(zip, stepId === 'service-groups');
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, [form.zip, step, refreshCellSuggestions]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -786,10 +844,33 @@ export function CongregantEditorForm({
                       required={key === 'address' || key === 'zip'}
                       value={form[key] ?? ''}
                       onChange={(e) => setField(key, e.target.value)}
+                      onBlur={
+                        key === 'zip'
+                          ? () => {
+                              const z = form.zip?.trim() ?? '';
+                              if (z) void refreshCellSuggestions(z, false);
+                            }
+                          : undefined
+                      }
                     />
                   </label>
                 ))}
               </div>
+              {isValidUkPostcodeForSuggest(form.zip ?? '') ? (
+                <CellBranchSuggestionPanel
+                  className="mt-3"
+                  postcode={form.zip ?? ''}
+                  suggestions={cellSuggestions}
+                  loading={cellSuggestLoading}
+                  error={cellSuggestError}
+                  selectedBranchId={form.cellBranchId}
+                  disabled={lockCellBranch}
+                  onSelect={(branchId) => {
+                    setCellChoiceManual(true);
+                    setField('cellBranchId', branchId);
+                  }}
+                />
+              ) : null}
             </WizardSection>
           </>
         )}
@@ -865,7 +946,10 @@ export function CongregantEditorForm({
                   <FormSelect
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:opacity-70"
                     value={form.cellBranchId}
-                    onChange={(e) => setField('cellBranchId', e.target.value)}
+                    onChange={(e) => {
+                      setCellChoiceManual(true);
+                      setField('cellBranchId', e.target.value);
+                    }}
                     disabled={lockCellBranch}
                   >
                     {!lockCellBranch ? <option value="">No cell assignment</option> : null}
@@ -876,6 +960,21 @@ export function CongregantEditorForm({
                     ))}
                   </FormSelect>
                 )}
+                {isValidUkPostcodeForSuggest(form.zip ?? '') ? (
+                  <CellBranchSuggestionPanel
+                    className="mt-3"
+                    postcode={form.zip ?? ''}
+                    suggestions={cellSuggestions}
+                    loading={cellSuggestLoading}
+                    error={cellSuggestError}
+                    selectedBranchId={form.cellBranchId}
+                    disabled={lockCellBranch}
+                    onSelect={(branchId) => {
+                      setCellChoiceManual(true);
+                      setField('cellBranchId', branchId);
+                    }}
+                  />
+                ) : null}
               </div>
             </div>
           </WizardSection>
