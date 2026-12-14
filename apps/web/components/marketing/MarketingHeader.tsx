@@ -37,12 +37,9 @@ export function MarketingHeader() {
         </nav>
 
         <div className="hidden items-center gap-3 lg:flex">
-          <Button variant="ghost" asChild>
-            <Link href="/login">Sign in</Link>
-          </Button>
           <Button asChild className="shadow-brand">
-            <Link href="/register">
-              Start free trial
+            <Link href="/contact">
+              Contact us
               <ArrowRight className="ml-1.5 h-4 w-4" />
             </Link>
           </Button>
@@ -76,11 +73,8 @@ export function MarketingHeader() {
               </Link>
             ))}
             <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
-              <Button variant="outline" asChild className="h-10 w-full justify-center">
-                <Link href="/login">Sign in</Link>
-              </Button>
               <Button asChild className="h-10 w-full justify-center">
-                <Link href="/register">Start free trial</Link>
+                <Link href="/contact">Contact us</Link>
               </Button>
             </div>
           </nav>

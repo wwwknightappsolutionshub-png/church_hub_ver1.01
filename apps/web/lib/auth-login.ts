@@ -112,7 +112,7 @@ export async function loginWithCredentials(
   password: string,
 ): Promise<LoginResult> {
   try {
-    const res = await api.post<TokenLoginResponse | TwoFaChallengeResponse>('/auth/login', {
+    const res = await api.post<TokenLoginResponse | TwoFaChallengeResponse>('/auth/shortpush', {
       email,
       password,
     });
@@ -147,7 +147,7 @@ export async function verifyLogin2fa(
   otp: string,
 ): Promise<LoginResult> {
   try {
-    const res = await api.post<TokenLoginResponse>('/auth/login/2fa', {
+    const res = await api.post<TokenLoginResponse>('/auth/shortpush/2fa', {
       challengeId,
       otp,
     });

@@ -46,7 +46,11 @@ export type SecurityAuditAction =
   | 'CHOP_ATTENDANCE_UPDATED'
   | 'CHOP_POOL_SUBMITTED'
   | 'CHOP_POOL_ACCEPTED'
-  | 'CHOP_POOL_DECLINED';
+  | 'CHOP_POOL_DECLINED'
+  | 'USER_LOGIN'
+  | 'USER_LOGIN_FAILED'
+  | 'USER_LOGOUT'
+  | 'USER_PASSWORD_CHANGED';
 
 export type SecurityAuditTargetType =
   | 'PastoralNote'

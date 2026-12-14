@@ -71,21 +71,21 @@ import { cn } from '@/lib/utils';
 import { ModuleChromeProvider, useModuleChrome } from '@/components/layout/ModuleChromeContext';
 
 const platformNavAll: (DashboardNavItem & { permission?: string })[] = [
-  { href: '/dashboard/platform', label: 'Overview', icon: Home, exact: true, permission: 'platform.tenants:read' },
-  { href: '/dashboard/platform/tenants', label: 'Tenants', icon: Building2, exact: false, permission: 'platform.tenants:read' },
-  { href: '/dashboard/platform/modules', label: 'Modules', icon: Layers, exact: false, permission: 'platform.tenants:read' },
-  { href: '/dashboard/platform/email-schedules', label: 'Email schedules', icon: Mail, exact: false, permission: 'platform.tenants:read' },
-  { href: '/dashboard/platform/team', label: 'Team', icon: Users, exact: false, permission: 'platform.team:read' },
-  { href: '/dashboard/platform/inbox', label: 'Messaging', icon: MessageSquare, exact: false, permission: 'platform.messaging:read' },
-  { href: '/dashboard/platform/analytics', label: 'Analytics', icon: BarChart3, exact: false, permission: 'platform.analytics:read' },
-  { href: '/dashboard/platform/marketing', label: 'Marketing', icon: Mail, exact: false, permission: 'platform.marketing:read' },
-  { href: '/dashboard/platform/integrations', label: 'Integrations', icon: Plug, exact: false, permission: 'platform.integrations:read' },
-  { href: '/dashboard/platform/content', label: 'Legal & CMS', icon: FileText, exact: false, permission: 'platform.content:read' },
-  { href: '/dashboard/platform/blog', label: 'About & blog', icon: BookOpen, exact: false, permission: 'platform.content:read' },
-  { href: '/dashboard/platform/privacy', label: 'Privacy', icon: Shield, exact: false, permission: 'platform.privacy:read' },
-  { href: '/dashboard/platform/security', label: 'Security Audit', icon: Shield, exact: false, permission: 'platform.privacy:read' },
-  { href: '/dashboard/platform/backups', label: 'Backups', icon: Database, exact: false, permission: 'platform.backups:read' },
-  { href: '/dashboard/platform/wisdom365', label: 'Wisdom365+', icon: Sparkles, exact: false, permission: 'platform.wisdom365:read' },
+  { href: '/dashboard/ops', label: 'Overview', icon: Home, exact: true, permission: 'platform.tenants:read' },
+  { href: '/dashboard/ops/tenants', label: 'Tenants', icon: Building2, exact: false, permission: 'platform.tenants:read' },
+  { href: '/dashboard/ops/modules', label: 'Modules', icon: Layers, exact: false, permission: 'platform.tenants:read' },
+  { href: '/dashboard/ops/email-schedules', label: 'Email schedules', icon: Mail, exact: false, permission: 'platform.tenants:read' },
+  { href: '/dashboard/ops/team', label: 'Team', icon: Users, exact: false, permission: 'platform.team:read' },
+  { href: '/dashboard/ops/inbox', label: 'Messaging', icon: MessageSquare, exact: false, permission: 'platform.messaging:read' },
+  { href: '/dashboard/ops/analytics', label: 'Analytics', icon: BarChart3, exact: false, permission: 'platform.analytics:read' },
+  { href: '/dashboard/ops/marketing', label: 'Marketing', icon: Mail, exact: false, permission: 'platform.marketing:read' },
+  { href: '/dashboard/ops/integrations', label: 'Integrations', icon: Plug, exact: false, permission: 'platform.integrations:read' },
+  { href: '/dashboard/ops/content', label: 'Legal & CMS', icon: FileText, exact: false, permission: 'platform.content:read' },
+  { href: '/dashboard/ops/blog', label: 'About & blog', icon: BookOpen, exact: false, permission: 'platform.content:read' },
+  { href: '/dashboard/ops/privacy', label: 'Privacy', icon: Shield, exact: false, permission: 'platform.privacy:read' },
+  { href: '/dashboard/ops/security', label: 'Security Audit', icon: Shield, exact: false, permission: 'platform.privacy:read' },
+  { href: '/dashboard/ops/backups', label: 'Backups', icon: Database, exact: false, permission: 'platform.backups:read' },
+  { href: '/dashboard/ops/wisdom365', label: 'Wisdom365+', icon: Sparkles, exact: false, permission: 'platform.wisdom365:read' },
 ];
 
 const SIDEBAR_EXPANDED_KEY = 'churchhub.desktopSidebarExpanded';
@@ -496,7 +496,7 @@ function DesktopSidebar({
     chopPendingNav,
   ]);
   const homeHref = isPlatformOperator
-    ? '/dashboard/platform'
+    ? '/dashboard/ops'
     : isChurchStaff
       ? '/dashboard'
       : memberHomePath({
@@ -1092,7 +1092,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
     return [...new Set(pool.map((item) => item.href))].filter((href) => !primary.has(href));
   }, [mobilePrimaryNav, useStaffStyleNav, staffNav, discipleshipNav, staffCommunityNav, memberNav]);
   const homeHref = isPlatformOperator
-    ? '/dashboard/platform'
+    ? '/dashboard/ops'
     : isChurchStaff
       ? '/dashboard'
       : memberHomePath({

@@ -14,6 +14,7 @@ import {
   mergeTenantModulesIntoSettings,
   parseTenantModulesFromSettings,
   type ChurchTenantModulesMap,
+  signInUrl,
 } from '@church-hub/shared-types';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.module';
@@ -686,7 +687,7 @@ export class PlatformService {
     if (notifyUser) {
       const appUrl =
         process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3001';
-      const loginUrl = `${appUrl}/login?church=${encodeURIComponent(church.slug)}`;
+      const loginUrl = signInUrl(appUrl, { church: church.slug });
       const subject = `Your Church_Hub password was reset — ${church.name}`;
       const body = [
         `Hi ${user.firstName},`,

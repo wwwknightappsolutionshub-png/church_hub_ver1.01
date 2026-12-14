@@ -29,7 +29,7 @@ export function DashboardAuthGate({ children }: { children: React.ReactNode }) {
             Retry
           </Button>
           <Button asChild>
-            <Link href="/login">Sign in</Link>
+            <Link href="/shortpush">Sign in</Link>
           </Button>
         </div>
       </div>

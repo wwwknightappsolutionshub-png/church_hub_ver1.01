@@ -152,7 +152,7 @@ export function GuideDocument({
                 If this sounds like the week your team is having, start a free trial and put your own names in the workspace.
               </p>
               <Button className="mt-5 bg-gold text-foreground hover:bg-gold/90" asChild>
-                <Link href="/register">
+                <Link href="/contact">
                   Start a free trial
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>

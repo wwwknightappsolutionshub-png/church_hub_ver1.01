@@ -27,7 +27,7 @@ describeE2e('Phase 10 — Load / stress smoke', () => {
     await app.init();
 
     const login = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
+      .post('/api/v1/auth/shortpush')
       .send({ email: 'admin@demo.church', password: 'ChurchHub123!' });
     token = login.body.accessToken;
   }, 120_000);

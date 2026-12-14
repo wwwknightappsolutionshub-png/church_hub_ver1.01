@@ -48,11 +48,11 @@ describe('moduleKeyForApiPath', () => {
     expect(moduleKeyForApiPath('/api/v1/membership/chop-attendance/pool')).toBe(
       '/dashboard/chop-attendance',
     );
-    expect(moduleKeyForApiPath('/api/v1/communications/pastor-reports')).toBe(
-      '/dashboard/pastor-reports',
+    expect(moduleKeyForApiPath('/api/v1/communications/church-reports')).toBe(
+      '/dashboard/church-reports',
     );
-    expect(moduleKeyForApiPath('/api/v1/communications/admin-reports/reply')).toBe(
-      '/dashboard/admin-reports',
+    expect(moduleKeyForApiPath('/api/v1/communications/church-reports/reply')).toBe(
+      '/dashboard/church-reports',
     );
     expect(moduleKeyForApiPath('/api/v1/communications/announcements')).toBe(
       '/dashboard/communications',

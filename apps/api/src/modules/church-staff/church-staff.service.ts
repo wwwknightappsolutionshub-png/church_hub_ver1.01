@@ -797,13 +797,13 @@ export class ChurchStaffService {
     }
 
     if (uniqueIds.length) {
-      const member = await this.prisma.member.findUnique({
-        where: { id: memberId },
+      const member = await this.prisma.member.findFirst({
+        where: { id: memberId, churchId },
         select: { roles: true },
       });
       if (member && !member.roles.includes('LEADER')) {
-        await this.prisma.member.update({
-          where: { id: memberId },
+        await this.prisma.member.updateMany({
+          where: { id: memberId, churchId },
           data: { roles: [...member.roles, 'LEADER'] },
         });
       }

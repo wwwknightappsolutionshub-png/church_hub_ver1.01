@@ -52,6 +52,8 @@ export interface DashboardNavItem {
   requiresPastor?: boolean;
   /** Church ADMIN user role only */
   requiresChurchAdmin?: boolean;
+  /** Church ADMIN or PASTOR (leadership reports inbox) */
+  requiresLeadershipReports?: boolean;
   /** Church admin, pastor, or department unit leader/admin */
   requiresDepartmentTools?: boolean;
   /** Pending CHOP pool count (admin/pastor inbox). */
@@ -170,16 +172,10 @@ export const STAFF_LEADERSHIP_NAV: DashboardNavItem[] = [
     requiresChurchLeadership: true,
   },
   {
-    href: '/dashboard/admin-reports',
-    label: 'Admin Reports',
+    href: '/dashboard/church-reports',
+    label: 'Church reports',
     icon: Inbox,
-    requiresChurchAdmin: true,
-  },
-  {
-    href: '/dashboard/pastor-reports',
-    label: 'Pastor Reports',
-    icon: Radio,
-    requiresPastor: true,
+    requiresLeadershipReports: true,
   },
   { href: '/dashboard/staff', label: 'Church Officers', icon: UserCog, requiresStaffManage: true },
   { href: '/dashboard/communications', label: 'Communication Hub', icon: Radio },
@@ -366,6 +362,13 @@ export function filterStaffNav(
   const roleFiltered = items.filter((item) => {
     if (item.requiresChurchAdmin && !opts.isChurchAdmin) return false;
     if (item.requiresPastor && !opts.isPastor) return false;
+    if (
+      item.requiresLeadershipReports &&
+      !opts.isChurchAdmin &&
+      !opts.isPastor
+    ) {
+      return false;
+    }
     if (item.requiresChurchLeadership && !opts.isChurchLeadership) return false;
     if (item.requiresStaffManage && !opts.canManageStaff) return false;
     if (item.requiresDepartmentTools && !opts.canAccessDepartmentTools) return false;

@@ -1,3 +1,4 @@
+export * from './app-paths';
 export * from './contact-identity';
 export * from './enums';
 export * from './validation';

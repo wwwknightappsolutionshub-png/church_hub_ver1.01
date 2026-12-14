@@ -15,7 +15,7 @@ test.describe('Church Staff unit leader (UI)', () => {
 
   test.afterAll(async ({ request }) => {
     if (!staffId) return;
-    const login = await request.post(`${API_URL}/auth/login`, {
+    const login = await request.post(`${API_URL}/auth/shortpush`, {
       data: { email: 'admin@demo.church', password },
     });
     if (!login.ok()) return;

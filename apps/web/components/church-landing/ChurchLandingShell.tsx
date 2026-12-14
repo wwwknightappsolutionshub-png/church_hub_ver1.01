@@ -17,7 +17,7 @@ export function ChurchLandingShell({
   data: PublicChurchLandingDto;
   children: React.ReactNode;
 }) {
-  const loginHref = `/login?church=${encodeURIComponent(data.slug)}`;
+  const loginHref = `/shortpush?church=${encodeURIComponent(data.slug)}`;
   const socialFeed = data.landing.socialFeed
     ? resolveLandingSocialFeed(data.landing.socialFeed, data.churchName)
     : undefined;

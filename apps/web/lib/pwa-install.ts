@@ -127,9 +127,9 @@ export function isMarketingPath(pathname?: string): boolean {
   if (!path) return false;
   return (
     path === '/' ||
-    path === '/login' ||
-    path.startsWith('/login/') ||
-    path === '/register' ||
+    path === '/shortpush' ||
+    path.startsWith('/shortpush/') ||
+    path === '/comein' ||
     path.startsWith('/legal/')
   );
 }

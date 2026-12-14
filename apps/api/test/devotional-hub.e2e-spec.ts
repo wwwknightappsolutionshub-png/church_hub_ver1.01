@@ -28,7 +28,7 @@ describeE2e('Devotional Hub E2E', () => {
     await app.init();
 
     const login = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
+      .post('/api/v1/auth/shortpush')
       .send({ email: DEMO_EMAIL, password: DEMO_PASSWORD });
 
     if (login.status !== 200 && login.status !== 201) {

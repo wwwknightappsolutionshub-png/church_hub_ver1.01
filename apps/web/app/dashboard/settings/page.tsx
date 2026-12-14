@@ -479,7 +479,7 @@ export default function SettingsPage() {
                         );
                         if (executeNow) {
                           clearAuthTokens();
-                          window.location.href = '/login';
+                          window.location.href = '/shortpush';
                         }
                       } catch (err) {
                         toast.error(apiErrorMessage(err));

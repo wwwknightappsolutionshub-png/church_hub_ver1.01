@@ -362,7 +362,6 @@ export class PlatformMessagingService {
     const body = preview.length > 180 ? `${preview.slice(0, 177)}…` : preview;
 
     if (fromSide === 'TENANT') {
-      // Platform operators see threads in console; email them as a heads-up.
       const admins = await this.platformAdminUsers();
       for (const admin of admins) {
         try {

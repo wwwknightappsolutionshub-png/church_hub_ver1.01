@@ -16,16 +16,16 @@ describe('guide html', () => {
 
   it('drops a script and a javascript link', () => {
     const clean = sanitizeGuideHtml(
-      '<p>Hello</p><script>alert(1)</script><a href="javascript:alert(1)">x</a><a href="/register">Start</a>',
+      '<p>Hello</p><script>alert(1)</script><a href="javascript:alert(1)">x</a><a href="/contact">Start</a>',
     );
     expect(clean).not.toContain('script');
     expect(clean).not.toContain('javascript:');
-    expect(clean).toContain('<a href="/register">');
+    expect(clean).toContain('<a href="/contact">');
     expect(clean).toContain('<p>Hello</p>');
   });
 
   it('rejects links that break out of the address', () => {
-    const encoded = sanitizeGuideHtml('<a href="/register&#34; onclick=alert(1)">x</a>');
+    const encoded = sanitizeGuideHtml('<a href="/contact&#34; onclick=alert(1)">x</a>');
     const slashes = sanitizeGuideHtml('<a href="///evil.example">x</a>');
     const backslash = sanitizeGuideHtml('<a href="/\\evil.example">x</a>');
     const image = sanitizeGuideHtml('<img src=x onerror=alert(1)><p>ok</p>');

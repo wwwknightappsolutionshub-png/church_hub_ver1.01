@@ -62,9 +62,9 @@ describeE2e('B2–B4 validation (HTTP → 400)', () => {
   });
 
   describe('B2 auth', () => {
-    it('POST /auth/login rejects invalid email → 400', async () => {
+    it('POST /auth/shortpush rejects invalid email → 400', async () => {
       const res = await request(app.getHttpServer())
-        .post('/api/v1/auth/login')
+        .post('/api/v1/auth/shortpush')
         .send({ email: 'not-an-email', password: 'ChurchHub123!' });
       expect(res.status).toBe(400);
     });

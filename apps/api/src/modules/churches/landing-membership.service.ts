@@ -17,6 +17,7 @@ import {
   type LandingMembershipFormConfig,
   UK_PHONE_HINT,
   CONTACT_IDENTITY_EXISTS_MESSAGE,
+  signInUrl,
 } from '@church-hub/shared-types';
 import { PrismaService } from '../../prisma/prisma.module';
 import { MembershipService } from '../membership/membership.service';
@@ -376,7 +377,7 @@ export class LandingMembershipService {
     }
 
     const appUrl = process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3001';
-    const loginUrl = `${appUrl}/login?church=${encodeURIComponent(church.slug)}`;
+    const loginUrl = signInUrl(appUrl, { church: church.slug });
     const membershipUrl = `${appUrl}/dashboard/membership`;
     const memberName = `${member.firstName} ${member.lastName}`;
     const templateVars = {

@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
+import { signInUrl } from '@church-hub/shared-types';
 import {
   parseTenantModulesFromSettings,
   type ChurchTenantModulesMap,
@@ -105,7 +106,7 @@ export class PlatformProvisioningService {
 
     const appUrl =
       process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3001';
-    const loginUrl = `${appUrl}/login?church=${encodeURIComponent(params.churchSlug)}`;
+    const loginUrl = signInUrl(appUrl, { church: params.churchSlug });
 
     let subject: string;
     let body: string;

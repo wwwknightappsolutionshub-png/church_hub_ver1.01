@@ -1,4 +1,5 @@
 import { api, clearAuthTokens } from '@/lib/api';
+import { APP_PATHS } from '@/lib/app-paths';
 import { churchPublicPath, getLastChurchSlug, setLastChurchSlug } from '@/lib/church-slug';
 import {
   clearSessionRoleBucket,
@@ -56,7 +57,9 @@ export function getChurchHomePath(): string {
 
 export function getChurchLoginPath(slug?: string | null): string {
   const resolved = slug?.trim() || getLastChurchSlug();
-  return resolved ? `/login?church=${encodeURIComponent(resolved)}` : '/login';
+  return resolved
+    ? `${APP_PATHS.signIn}?church=${encodeURIComponent(resolved)}`
+    : APP_PATHS.signIn;
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   Post,
   Query,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { ChatChannelType } from '@prisma/client';
@@ -214,43 +215,39 @@ export class CommunicationsController {
     return this.communicationsService.markInAppRead(churchId, id, user.userId);
   }
 
-  @Get('pastor-reports')
-  @Roles('PASTOR')
-  @ApiOperation({ summary: 'Pastor reports and message inbox (pastor-only)' })
-  pastorReportsInbox(
+  @Get('church-reports')
+  @Roles('ADMIN', 'PASTOR')
+  @ApiOperation({ summary: 'Leadership reports inbox (church admin or pastor scope)' })
+  churchReportsInbox(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.communicationsService.getPastorReportsInbox(churchId, user.userId);
+    const roles = user.roles ?? [];
+    if (roles.includes('ADMIN')) {
+      return this.communicationsService.getAdminReportsInbox(churchId);
+    }
+    if (roles.includes('PASTOR')) {
+      return this.communicationsService.getPastorReportsInbox(churchId, user.userId);
+    }
+    throw new ForbiddenException('Leadership reports require ADMIN or PASTOR');
   }
 
-  @Post('pastor-reports/reply')
-  @Roles('PASTOR')
-  @ApiOperation({ summary: 'Pastor reply via in-app message' })
-  replyPastorInbox(
-    @ChurchId() churchId: string,
-    @CurrentUser() user: AuthUser,
-    @Body() body: { recipientId: string; subject?: string; body: string },
-  ) {
-    return this.communicationsService.replyToPastorInbox(churchId, user.userId, body);
-  }
-
-  @Get('admin-reports')
-  @Roles('ADMIN')
-  @ApiOperation({ summary: 'Church-wide admin reports and communications inbox' })
-  adminReportsInbox(@ChurchId() churchId: string) {
-    return this.communicationsService.getAdminReportsInbox(churchId);
-  }
-
-  @Post('admin-reports/reply')
-  @Roles('ADMIN')
-  @ApiOperation({ summary: 'Admin reply to member, leader, or pastor via in-app message' })
-  replyAdminInbox(
+  @Post('church-reports/reply')
+  @Roles('ADMIN', 'PASTOR')
+  @ApiOperation({ summary: 'Leadership reply via in-app message' })
+  replyChurchReportsInbox(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
     @Body() body: { recipientId: string; subject?: string; body: string },
   ) {
-    return this.communicationsService.replyToAdminInbox(churchId, user.userId, body);
+    const roles = user.roles ?? [];
+    if (roles.includes('ADMIN')) {
+      return this.communicationsService.replyToAdminInbox(churchId, user.userId, body);
+    }
+    if (roles.includes('PASTOR')) {
+      return this.communicationsService.replyToPastorInbox(churchId, user.userId, body);
+    }
+    throw new ForbiddenException('Leadership reports require ADMIN or PASTOR');
   }
 
   @Get('channels')

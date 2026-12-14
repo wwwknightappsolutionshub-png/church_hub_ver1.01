@@ -1,5 +1,5 @@
 /**
- * Dev-only demo auto-login (NEXT_PUBLIC_DEMO_MODE). Not imported by /login — keeps prod bundles clean.
+ * Dev-only demo auto-login (NEXT_PUBLIC_DEMO_MODE). Not imported by /shortpush — keeps prod bundles clean.
  */
 import { loginWithCredentials, type LoginResult } from '@/lib/auth-login';
 

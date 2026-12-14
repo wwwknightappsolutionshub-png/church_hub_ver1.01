@@ -165,7 +165,7 @@ export function postLoginPath(
 ): string {
   switch (bucket) {
     case 'platform':
-      return '/dashboard/platform';
+      return '/dashboard/ops';
     case 'church_admin':
     case 'pastor':
       return '/dashboard';
@@ -184,6 +184,6 @@ export function postLogoutPath(
     case 'church_admin':
     case 'pastor':
     default:
-      return '/login';
+      return '/shortpush';
   }
 }

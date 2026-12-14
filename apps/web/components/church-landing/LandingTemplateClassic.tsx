@@ -37,7 +37,7 @@ export function LandingTemplateClassic({ data }: { data: PublicChurchLandingDto 
 
   const { landing } = data;
 
-  const loginHref = `/login?church=${encodeURIComponent(data.slug)}`;
+  const loginHref = `/shortpush?church=${encodeURIComponent(data.slug)}`;
 
 
 

@@ -1,8 +1,8 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
-import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { validateEnv } from './config/env.validation';
 import { TenantContextInterceptor } from './common/interceptors/tenant-context.interceptor';
 import { SecurityAuditModule } from './common/security/security-audit.module';
@@ -50,6 +50,8 @@ import { ModuleToursModule } from './modules/module-tours/module-tours.module';
 import { CacheModule } from './common/cache/cache.module';
 import { ObservabilityModule } from './common/observability/observability.module';
 import { resolveRedisConnection } from './common/redis/redis-connection';
+import { IpLockMiddleware } from './common/middleware/ip-lock.middleware';
+import { UnknownRouteIpFilter } from './common/security/unknown-route-ip.filter';
 
 const redisEnabled = process.env.REDIS_ENABLED !== 'false';
 
@@ -124,8 +126,14 @@ const redisEnabled = process.env.REDIS_ENABLED !== 'false';
     ModuleToursModule,
   ],
   providers: [
+    IpLockMiddleware,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_INTERCEPTOR, useClass: TenantContextInterceptor },
+    { provide: APP_FILTER, useClass: UnknownRouteIpFilter },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(IpLockMiddleware).forRoutes('*');
+  }
+}

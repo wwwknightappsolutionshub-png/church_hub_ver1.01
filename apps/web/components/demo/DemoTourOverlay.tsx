@@ -279,7 +279,7 @@ export function DemoTourOverlay() {
               )}
             </Button>
             <Button type="button" variant="secondary" size="sm" asChild>
-              <Link href="/register">SignUP NOW</Link>
+              <Link href="/contact">SignUP NOW</Link>
             </Button>
             <Button type="button" variant="ghost" size="sm" onClick={exitTour}>
               End tour

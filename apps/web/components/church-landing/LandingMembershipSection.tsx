@@ -189,7 +189,7 @@ export function LandingMembershipSection({
     if (portalCreated) params.set('portal', '1');
     if (registrantEmail) params.set('email', registrantEmail);
     handleClose();
-    router.push(`/login?${params.toString()}`);
+    router.push(`/shortpush?${params.toString()}`);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

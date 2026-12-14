@@ -64,7 +64,7 @@ async function resolveAccessToken(
   password: string,
 ): Promise<string | null> {
   try {
-    const loginRes = await request.post(`${API_URL}/auth/login`, {
+    const loginRes = await request.post(`${API_URL}/auth/shortpush`, {
       data: { email, password },
     });
     if (loginRes.ok()) {

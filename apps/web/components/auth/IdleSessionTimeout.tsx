@@ -30,7 +30,7 @@ export function IdleSessionTimeout() {
     };
 
     const onIdle = async () => {
-      const destination = '/login';
+      const destination = '/shortpush';
 
       const refreshToken = localStorage.getItem('refreshToken');
       if (refreshToken) {

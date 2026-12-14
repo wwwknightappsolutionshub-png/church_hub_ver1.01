@@ -15,7 +15,7 @@ test.describe('Service unit create wizard + unit-leader home', () => {
   let staffId: string | undefined;
 
   test.afterAll(async ({ request }) => {
-    const login = await request.post(`${API_URL}/auth/login`, {
+    const login = await request.post(`${API_URL}/auth/shortpush`, {
       data: { email: 'admin@demo.church', password },
     });
     if (!login.ok()) return;

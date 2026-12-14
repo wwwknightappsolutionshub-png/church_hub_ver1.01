@@ -57,7 +57,7 @@ export function MarketingFooter() {
               className="mt-8 shadow-lg"
               asChild
             >
-              <Link href="/register">
+              <Link href="/contact">
                 Start free trial
                 <ArrowRight className="ml-1.5 h-4 w-4" />
               </Link>

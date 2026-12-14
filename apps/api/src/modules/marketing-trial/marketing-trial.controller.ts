@@ -32,7 +32,7 @@ export class MarketingTrialController {
   @Public()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Get(':token')
-  @ApiOperation({ summary: 'Preview trial lead for /login?trial=TOKEN' })
+  @ApiOperation({ summary: 'Preview trial lead for /shortpush?trial=TOKEN' })
   preview(@Param('token') token: string) {
     return this.trials.preview(token);
   }

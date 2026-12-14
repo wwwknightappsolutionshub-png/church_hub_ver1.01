@@ -105,10 +105,10 @@ export class AuthController {
   @Public()
   @AuthAccessScope('login')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
-  @Post('login')
+  @Post('shortpush')
   @ApiOperation({
     summary:
-      'Login with email and password (ADMIN/PASTOR/PLATFORM_ADMIN receive email OTP challenge)',
+      'Sign in with email and password (ADMIN/PASTOR/PLATFORM_ADMIN receive email OTP challenge)',
   })
   login(@Req() req: Request, @Body() body: LoginDto) {
     return this.authService.login(body.email, body.password, authCtx(req));
@@ -117,9 +117,9 @@ export class AuthController {
   @Public()
   @AuthAccessScope('login-2fa')
   @Throttle({ default: { limit: 8, ttl: 60000 } })
-  @Post('login/2fa')
+  @Post('shortpush/2fa')
   @ApiOperation({
-    summary: 'Verify login email OTP for ADMIN/PASTOR/PLATFORM_ADMIN and issue tokens',
+    summary: 'Verify sign-in email OTP for ADMIN/PASTOR/PLATFORM_ADMIN and issue tokens',
   })
   login2fa(@Req() req: Request, @Body() body: Login2faVerifyDto) {
     return this.authService.verifyLogin2fa(body.challengeId, body.otp, authCtx(req));
@@ -203,17 +203,21 @@ export class AuthController {
     return this.authService.logout(
       body.refreshToken,
       typeof authorization === 'string' ? authorization : undefined,
+      authCtx(req),
     );
   }
 
+  @AuthAccessScope('change-password')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('change-password')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Change password (required after temporary password login)' })
-  changePassword(@CurrentUser() user: AuthUser, @Body() body: ChangePasswordDto) {
+  changePassword(@Req() req: Request, @CurrentUser() user: AuthUser, @Body() body: ChangePasswordDto) {
     return this.authService.changePassword(
       user.userId,
       body.currentPassword,
       body.newPassword,
+      authCtx(req),
     );
   }
 

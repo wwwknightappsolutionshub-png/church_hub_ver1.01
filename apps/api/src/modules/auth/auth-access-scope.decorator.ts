@@ -15,6 +15,7 @@ export type AuthAccessScope =
   | 'magic-consume'
   | 'refresh'
   | 'logout'
+  | 'change-password'
   | 'trial-redeem';
 
 export const AuthAccessScope = (scope: AuthAccessScope) =>

@@ -62,7 +62,7 @@ export default function DashboardPage() {
   useEffect(() => {
     if (accessLoading) return;
     if (isPlatformOperator) {
-      router.replace('/dashboard/platform');
+      router.replace('/dashboard/ops');
       return;
     }
     if (!isChurchStaff) {

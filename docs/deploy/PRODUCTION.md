@@ -2,6 +2,8 @@
 
 **Mandatory for every production change on Church Hub VPS.**
 
+After deploy, confirm sign-in at **`/shortpush`** (not `/login`). See [OBSCURED-PATHS.md](../security/OBSCURED-PATHS.md) and [HARDENING-P0-P2.md](../security/HARDENING-P0-P2.md).
+
 Public host: https://church-hub.wazconnect.com  
 Repo path on server: `/www/wwwroot/church-hub.wazconnect.com`
 

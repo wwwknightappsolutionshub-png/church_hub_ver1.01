@@ -5,7 +5,7 @@
  */
 const MODULE_PAGE_CHROME_PREFIXES = [
   '/dashboard',
-  '/dashboard/admin',
+  '/dashboard/shortpush',
   '/dashboard/analytics',
   '/dashboard/automation',
   '/dashboard/membership',
@@ -15,8 +15,7 @@ const MODULE_PAGE_CHROME_PREFIXES = [
   '/dashboard/church-landing',
   '/dashboard/staff',
   '/dashboard/communications',
-  '/dashboard/pastor-reports',
-  '/dashboard/admin-reports',
+  '/dashboard/church-reports',
   '/dashboard/business',
   '/dashboard/follow-up',
   '/dashboard/establishment',
@@ -28,7 +27,7 @@ const MODULE_PAGE_CHROME_PREFIXES = [
   '/dashboard/youth',
   '/dashboard/lounge',
   '/dashboard/bus',
-  '/dashboard/platform',
+  '/dashboard/ops',
   '/dashboard/prayer-hub',
   '/dashboard/testimony-hub',
   '/dashboard/suggestions',
@@ -41,11 +40,11 @@ const MODULE_PAGE_CHROME_PREFIXES = [
   '/dashboard/discipleship',
   '/dashboard/wsf',
   '/dashboard/cell-minister',
-  '/dashboard/platform/marketing',
+  '/dashboard/ops/marketing',
 ];
 
 export function hasModulePageChrome(pathname: string): boolean {
-  if (pathname === '/dashboard/platform') return true;
+  if (pathname === '/dashboard/ops') return true;
   return MODULE_PAGE_CHROME_PREFIXES.some(
     (prefix) => pathname === prefix || (prefix !== '/dashboard' && pathname.startsWith(`${prefix}/`)),
   );
