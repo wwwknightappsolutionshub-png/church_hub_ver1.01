@@ -50,7 +50,8 @@ export type SecurityAuditAction =
   | 'USER_LOGIN'
   | 'USER_LOGIN_FAILED'
   | 'USER_LOGOUT'
-  | 'USER_PASSWORD_CHANGED';
+  | 'USER_PASSWORD_CHANGED'
+  | 'HELP_ME_REQUEST';
 
 export type SecurityAuditTargetType =
   | 'PastoralNote'

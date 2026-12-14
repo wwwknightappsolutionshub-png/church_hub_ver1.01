@@ -20,6 +20,7 @@ import { CacheModule } from '../../common/cache/cache.module';
 import { AuthAccessLimitService } from './auth-access-limit.service';
 import { AuthAccessGuard } from './auth-access.guard';
 import { AuthSecurityEventsService } from './auth-security-events.service';
+import { LandingLoginGateService } from './landing-login-gate.service';
 import { SecurityAuditModule } from '../../common/security/security-audit.module';
 
 @Module({
@@ -46,6 +47,7 @@ import { SecurityAuditModule } from '../../common/security/security-audit.module
     AuthService,
     AuthAccessLimitService,
     AuthSecurityEventsService,
+    LandingLoginGateService,
     AuthAccessGuard,
     JwtStrategy,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
@@ -56,6 +58,12 @@ import { SecurityAuditModule } from '../../common/security/security-audit.module
     { provide: APP_GUARD, useClass: ModuleAccessGuard },
     { provide: APP_GUARD, useClass: DestructiveOpsGuard },
   ],
-  exports: [AuthService, AuthAccessGuard, AuthAccessLimitService, AuthSecurityEventsService],
+  exports: [
+    AuthService,
+    AuthAccessGuard,
+    AuthAccessLimitService,
+    AuthSecurityEventsService,
+    LandingLoginGateService,
+  ],
 })
 export class AuthModule {}

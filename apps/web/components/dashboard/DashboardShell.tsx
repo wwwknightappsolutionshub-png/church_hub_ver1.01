@@ -40,6 +40,7 @@ import { accountAvatarUrl, userDisplayName } from '@/lib/user-display';
 import { UserAvatar } from '@/components/app/UserAvatar';
 import { LogoutButton } from '@/components/app/LogoutButton';
 import { NotificationBell } from '@/components/app/NotificationBell';
+import { HelpMeLauncher } from '@/components/help/HelpMeLauncher';
 import { WhatsNewBanner } from '@/components/security/WhatsNewBanner';
 import { WorkforceReplyModal } from '@/components/oversight/WorkforcePhaseThree';
 import { WsfReplyModal } from '@/components/oversight/WsfPhaseFive';
@@ -1204,6 +1205,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
                 !pathname.startsWith('/dashboard/workforce') ? (
                   <WorkforceReplyModal />
                 ) : null}
+                {!isPlatformOperator ? <HelpMeLauncher /> : null}
                 <NotificationBell />
                 {showMobileApp ? (
                   <Link

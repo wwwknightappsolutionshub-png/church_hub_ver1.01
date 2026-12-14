@@ -7,10 +7,12 @@ import {
   Patch,
   Post,
   Req,
+  Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
@@ -43,9 +45,25 @@ import { parseDepartmentModuleSettings } from '../../common/department-module-se
 import { AuthAccessGuard } from './auth-access.guard';
 import { AuthAccessScope } from './auth-access-scope.decorator';
 import { clientIpFromRequest } from './auth-client-ip.util';
+import { WelcomeBackProbeDto } from './dto/welcome-back.dto';
+import { LandingLoginGateService, WELCOME_GATE_COOKIE } from './landing-login-gate.service';
 
 function authCtx(req: Request) {
   return { clientIp: clientIpFromRequest(req) };
+}
+
+function readCookie(req: Request, name: string): string | undefined {
+  const raw = req.headers.cookie;
+  if (!raw) return undefined;
+  for (const segment of raw.split(';')) {
+    const trimmed = segment.trim();
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) continue;
+    if (trimmed.slice(0, eq) === name) {
+      return decodeURIComponent(trimmed.slice(eq + 1));
+    }
+  }
+  return undefined;
 }
 
 @ApiTags('auth')
@@ -57,6 +75,7 @@ export class AuthController {
     private readonly membershipAccess: MembershipAccessService,
     private readonly moduleAccess: ModuleAccessService,
     private readonly uploads: UploadsService,
+    private readonly landingGate: LandingLoginGateService,
   ) {}
 
   @Public()
@@ -100,6 +119,45 @@ export class AuthController {
   })
   register(@Body() body: RegisterStartDto) {
     return this.authService.startRegistration(body);
+  }
+
+  @Public()
+  @AuthAccessScope('welcome-back-probe')
+  @Throttle({ default: { limit: 8, ttl: 60_000 } })
+  @Post('welcome-back/probe')
+  @ApiOperation({ summary: 'Landing welcome-back email gate (sets 12h cookie when account exists)' })
+  async welcomeBackProbe(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body() body: WelcomeBackProbeDto,
+  ) {
+    const result = await this.landingGate.probeWelcomeBack(
+      body.email,
+      clientIpFromRequest(req),
+      body.companyWebsite,
+    );
+    const isProd = (process.env.NODE_ENV ?? '').toLowerCase() === 'production';
+    if (result.gateToken) {
+      const cookieDomain = process.env.WELCOME_GATE_COOKIE_DOMAIN?.trim();
+      res.cookie(WELCOME_GATE_COOKIE, result.gateToken, {
+        httpOnly: true,
+        secure: isProd,
+        sameSite: 'lax',
+        maxAge: 12 * 60 * 60 * 1000,
+        path: '/',
+        ...(cookieDomain ? { domain: cookieDomain } : {}),
+      });
+    }
+    return { allowed: result.allowed };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
+  @Get('welcome-back/prefill')
+  @ApiOperation({ summary: 'Read welcome-back gate cookie for /shortpush prefill' })
+  async welcomeBackPrefill(@Req() req: Request) {
+    const email = await this.landingGate.readGateFromToken(readCookie(req, WELCOME_GATE_COOKIE));
+    return { email };
   }
 
   @Public()

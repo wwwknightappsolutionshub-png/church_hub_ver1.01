@@ -12,6 +12,7 @@ import { ArrowRight, Loader2, Mail } from 'lucide-react';
 import { loginWithCredentials, verifyLogin2fa, isLogin2faChallenge, isLoginSuccess } from '@/lib/auth-login';
 import { requestMagicLink } from '@/lib/auth-links';
 import { api } from '@/lib/api';
+import { publicApi, readWelcomeGateClient } from '@/lib/public-api';
 import { checkApiReachable } from '@/lib/api-health';
 import { storeTrialRegisterPrefill } from '@/lib/marketing-trial';
 import { AuthMobileBrand } from '@/components/auth/AuthMobileBrand';
@@ -102,6 +103,22 @@ export default function LoginPage() {
     if (emailFromRegistration) {
       setValue('email', emailFromRegistration);
     }
+  }, [emailFromRegistration, setValue]);
+
+  useEffect(() => {
+    if (emailFromRegistration) return;
+    const cached = readWelcomeGateClient();
+    if (cached) {
+      setValue('email', cached);
+      return;
+    }
+    let cancelled = false;
+    void publicApi.get<{ email: string | null }>('/auth/welcome-back/prefill').then(({ data }) => {
+      if (!cancelled && data.email) setValue('email', data.email);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [emailFromRegistration, setValue]);
 
   useEffect(() => {

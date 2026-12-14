@@ -1,12 +1,16 @@
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
+import { RedisCacheService } from '../../common/cache/redis-cache.service';
+import { SecurityAuditService } from '../../common/security/security-audit.service';
 import { PrismaService } from '../../prisma/prisma.module';
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
 
@@ -17,7 +21,24 @@ export class PlatformMessagingService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly email: EmailAdapter,
+    private readonly cache: RedisCacheService,
+    private readonly securityAudit: SecurityAuditService,
   ) {}
+
+  private static sanitizeHelpTopic(raw: string): string {
+    return raw
+      .replace(/[\r\n\u0000-\u001f\u007f]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 120);
+  }
+
+  private static sanitizeHelpBody(raw: string): string {
+    return raw
+      .replace(/\u0000/g, '')
+      .trim()
+      .slice(0, 4000);
+  }
 
   private async staffUserIdsForChurch(churchId: string) {
     const users = await this.prisma.user.findMany({
@@ -37,8 +58,76 @@ export class PlatformMessagingService {
         isActive: true,
         roles: { some: { role: { name: 'PLATFORM_ADMIN' } } },
       },
-      select: { id: true, email: true, firstName: true },
+      select: { id: true, email: true, firstName: true, churchId: true },
     });
+  }
+
+  /** Member Help Me! — rate-limited, audited; does not return thread PII to client. */
+  async submitHelpMeRequest(
+    actor: { userId: string; churchId: string },
+    input: { topic: string; helpNeeded: string },
+    clientIp?: string | null,
+  ) {
+    const hourKey = `help:req:hour:${actor.userId}`;
+    const hourCount = (await this.cache.get<number>(hourKey)) ?? 0;
+    if (hourCount >= 8) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          message: 'Too many help requests this hour. Try again later.',
+          code: 'HELP_REQUEST_HOURLY_CAP',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const cooldownKey = `help:req:cooldown:${actor.userId}`;
+    if (await this.cache.get<boolean>(cooldownKey)) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          message: 'Please wait a few minutes before sending another help request.',
+          code: 'HELP_REQUEST_COOLDOWN',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const topic = PlatformMessagingService.sanitizeHelpTopic(input.topic);
+    const helpNeeded = PlatformMessagingService.sanitizeHelpBody(input.helpNeeded);
+    if (topic.length < 3 || helpNeeded.length < 10) {
+      throw new BadRequestException('Topic and help description are required');
+    }
+
+    const user = await this.prisma.user.findFirst({
+      where: { id: actor.userId, churchId: actor.churchId, isActive: true },
+      select: { id: true },
+    });
+    if (!user) {
+      throw new ForbiddenException('Account is not active');
+    }
+
+    const subject = `[Help Me!] ${topic}`;
+    const body = `${helpNeeded}\n\n— Submitted via Help Me!`;
+    const thread = await this.createSupportThread(
+      { userId: actor.userId, churchId: actor.churchId },
+      { subject, body },
+    );
+
+    await this.cache.set(cooldownKey, true, 5 * 60);
+    await this.cache.set(hourKey, hourCount + 1, 60 * 60);
+
+    await this.securityAudit.append({
+      churchId: actor.churchId,
+      actorId: actor.userId,
+      action: 'HELP_ME_REQUEST',
+      targetType: 'Other',
+      targetId: thread.id,
+      ip: clientIp ?? null,
+      metadata: { topicPreview: topic.slice(0, 48) },
+    });
+
+    return { success: true as const };
   }
 
   async listBroadcasts(opts?: { kind?: string }) {
@@ -373,6 +462,27 @@ export class PlatformMessagingService {
           });
         } catch {
           /* ignore */
+        }
+        if (admin.churchId) {
+          try {
+            await this.prisma.notification.create({
+              data: {
+                id: randomUUID(),
+                churchId: admin.churchId,
+                userId: admin.id,
+                title,
+                body,
+                type: 'PLATFORM_SUPPORT',
+                data: {
+                  threadId: thread.id,
+                  source: 'platform_support',
+                  audience: 'platform',
+                } as Prisma.InputJsonValue,
+              },
+            });
+          } catch {
+            /* non-blocking */
+          }
         }
       }
       return;

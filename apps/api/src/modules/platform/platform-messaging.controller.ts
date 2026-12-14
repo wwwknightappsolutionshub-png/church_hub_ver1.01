@@ -1,7 +1,12 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { IsArray, IsBoolean, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { Roles, RequirePlatformPermission } from '../auth/decorators';
+import { AuthAccessGuard } from '../auth/auth-access.guard';
+import { AuthAccessScope } from '../auth/auth-access-scope.decorator';
+import { clientIpFromRequest } from '../auth/auth-client-ip.util';
 import { AuthUser, CurrentUser } from '../auth/current-user.decorator';
 import { PlatformMessagingService } from './platform-messaging.service';
 
@@ -256,5 +261,41 @@ export class UserNotificationsController {
   @Post('push-unsubscribe')
   unsubscribe(@CurrentUser() user: AuthUser, @Body() body: { endpoint: string }) {
     return this.messaging.unregisterPushSubscription(user.userId, body.endpoint);
+  }
+}
+
+class HelpMeRequestDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(120)
+  topic!: string;
+
+  @IsString()
+  @MinLength(10)
+  @MaxLength(4000)
+  helpNeeded!: string;
+}
+
+/** Any signed-in church user — platform help when guides do not match. */
+@ApiTags('help')
+@ApiBearerAuth()
+@Controller('help')
+@UseGuards(AuthAccessGuard)
+export class HelpMeController {
+  constructor(private readonly messaging: PlatformMessagingService) {}
+
+  @AuthAccessScope('help-request')
+  @Post('requests')
+  @Throttle({ default: { limit: 6, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Submit Help Me! request to platform operators' })
+  submit(@Req() req: Request, @CurrentUser() user: AuthUser, @Body() body: HelpMeRequestDto) {
+    if (!user.churchId) {
+      throw new ForbiddenException('Church workspace required');
+    }
+    return this.messaging.submitHelpMeRequest(
+      { userId: user.userId, churchId: user.churchId },
+      body,
+      clientIpFromRequest(req),
+    );
   }
 }

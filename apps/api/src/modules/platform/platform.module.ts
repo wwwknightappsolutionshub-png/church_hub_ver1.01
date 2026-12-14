@@ -1,5 +1,8 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
+import { CacheModule } from '../../common/cache/cache.module';
+import { SecurityAuditModule } from '../../common/security/security-audit.module';
 import { AccessModule } from '../access/access.module';
+import { AuthModule } from '../auth/auth.module';
 import { MembershipModule } from '../membership/membership.module';
 import { UploadsModule } from '../uploads/uploads.module';
 import { MarketingInboundModule } from '../marketing-inbound/marketing-inbound.module';
@@ -17,6 +20,7 @@ import {
   PlatformMessagingController,
   TenantSupportController,
   UserNotificationsController,
+  HelpMeController,
 } from './platform-messaging.controller';
 import { PlatformAccessService } from './platform-access.service';
 import { PlatformPermissionGuard } from './platform-permission.guard';
@@ -41,7 +45,16 @@ import { PlatformGuideService } from './platform-guide.service';
 import { PlatformDelegationController } from './platform-delegation.controller';
 
 @Module({
-  imports: [AccessModule, MembershipModule, UploadsModule, PlatformWhatsAppConfigModule, MarketingInboundModule],
+  imports: [
+    AccessModule,
+    MembershipModule,
+    UploadsModule,
+    PlatformWhatsAppConfigModule,
+    MarketingInboundModule,
+    CacheModule,
+    SecurityAuditModule,
+    forwardRef(() => AuthModule),
+  ],
   controllers: [
     PlatformController,
     PlatformDelegationController,
@@ -50,6 +63,7 @@ import { PlatformDelegationController } from './platform-delegation.controller';
     PlatformMessagingController,
     TenantSupportController,
     UserNotificationsController,
+    HelpMeController,
     PlatformTeamController,
     PlatformCmsController,
     PlatformPrivacyController,

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { ArrowRight, Menu, X } from 'lucide-react';
 import { BrandMark } from '@/components/brand/BrandMark';
+import { MarketingWelcomeLogin } from '@/components/marketing/MarketingWelcomeLogin';
 import { Button } from '@/components/ui/button';
 
 const navLinks = [
@@ -36,7 +37,8 @@ export function MarketingHeader() {
           ))}
         </nav>
 
-        <div className="hidden items-center gap-3 lg:flex">
+        <div className="hidden items-center gap-2 lg:flex">
+          <MarketingWelcomeLogin />
           <Button asChild className="shadow-brand">
             <Link href="/contact">
               Contact us
@@ -45,15 +47,18 @@ export function MarketingHeader() {
           </Button>
         </div>
 
-        <button
-          type="button"
-          className="-mr-1 shrink-0 rounded-lg p-2 lg:hidden"
-          onClick={() => setOpen(!open)}
-          aria-label="Toggle menu"
-          aria-expanded={open}
-        >
-          {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
+        <div className="flex shrink-0 items-center gap-0.5 lg:hidden">
+          <MarketingWelcomeLogin iconClassName="h-9 w-9" />
+          <button
+            type="button"
+            className="-mr-1 rounded-lg p-2"
+            onClick={() => setOpen(!open)}
+            aria-label="Toggle menu"
+            aria-expanded={open}
+          >
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
       </div>
 
       {open && (

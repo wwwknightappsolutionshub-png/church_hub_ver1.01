@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Compass } from 'lucide-react';
 import {
   MODULE_TOUR_TENANT_MODULE,
@@ -14,11 +15,11 @@ import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { MODULE_TOUR_STEPS } from '@/lib/module-tour-steps';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { enterpriseHeroChipClass } from '@/components/layout/EnterpriseModuleShell';
 
 type ProgressRow = { tourId: string; seenVersion: number; status: string };
 
 export function ModuleTourButton({ tourId }: { tourId: ModuleTourId }) {
+  const reduceMotion = useReducedMotion();
   const { enabledModules } = useModuleAccess();
   const version = MODULE_TOUR_VERSIONS[tourId];
   const tenantKey = MODULE_TOUR_TENANT_MODULE[tourId];
@@ -85,14 +86,35 @@ export function ModuleTourButton({ tourId }: { tourId: ModuleTourId }) {
     <Button
       type="button"
       size="sm"
-      variant="secondary"
+      variant="outline"
       disabled={running}
-      className={cn(enterpriseHeroChipClass, 'gap-1.5')}
+      className={cn(
+        'relative gap-1.5 overflow-hidden border-amber-300/55 bg-amber-400/25 font-semibold text-amber-50',
+        'shadow-md shadow-amber-500/25 backdrop-blur-sm hover:bg-amber-400/40 hover:text-white',
+        tourUpdated && 'ring-2 ring-amber-200/70',
+        !reduceMotion && tourUpdated && 'animate-pulse',
+      )}
       onClick={() => void startTour()}
       data-tour="take-module-tour"
     >
-      <Compass className="h-4 w-4" aria-hidden />
-      {tourUpdated ? 'Tour updated — take a look' : 'Take a tour'}
+      {!reduceMotion ? (
+        <motion.span
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/15 to-transparent"
+          animate={{ x: ['-120%', '120%'] }}
+          transition={{ duration: 2.8, repeat: Infinity, ease: 'linear', repeatDelay: 1.2 }}
+          aria-hidden
+        />
+      ) : null}
+      <motion.span
+        animate={reduceMotion || running ? undefined : { rotate: [0, 12, -8, 0] }}
+        transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
+        className="relative inline-flex"
+      >
+        <Compass className="h-4 w-4" aria-hidden />
+      </motion.span>
+      <span className="relative">
+        {tourUpdated ? 'Tour updated — take a look' : 'Take a tour'}
+      </span>
     </Button>
   );
 }

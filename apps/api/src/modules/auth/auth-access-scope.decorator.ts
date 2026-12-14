@@ -16,7 +16,9 @@ export type AuthAccessScope =
   | 'refresh'
   | 'logout'
   | 'change-password'
-  | 'trial-redeem';
+  | 'trial-redeem'
+  | 'help-request'
+  | 'welcome-back-probe';
 
 export const AuthAccessScope = (scope: AuthAccessScope) =>
   SetMetadata(AUTH_ACCESS_SCOPE_KEY, scope);
