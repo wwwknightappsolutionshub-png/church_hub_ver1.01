@@ -41,6 +41,7 @@ import {
   type OperationalEmailSchedule,
 } from '../notifications/operational-email-schedule';
 import { UpdateOperationalEmailSchedulesDto } from './dto/operational-email-schedule.dto';
+import { PlatformProvisionTenantStaffDto } from './dto/platform-provision-tenant-staff.dto';
 
 const STAFF_ROLE_NAMES = [
   'ADMIN',
@@ -527,6 +528,98 @@ export class PlatformService {
     });
     if (!updated) throw new NotFoundException('User not found after email update');
     return this.mapStaffUser(updated);
+  }
+
+  async provisionTenantStaff(
+    churchId: string,
+    dto: PlatformProvisionTenantStaffDto,
+    actor: { userId: string; email: string },
+  ) {
+    await this.assertChurchExists(churchId);
+    const result = await this.provisioning.provisionAdditionalStaff({
+      churchId,
+      email: dto.email,
+      kind: dto.kind,
+    });
+    await this.securityAudit.append({
+      churchId,
+      actorId: actor.userId,
+      action: 'TENANT_STAFF_PROVISIONED',
+      targetType: 'User',
+      targetId: result.userId,
+      metadata: {
+        email: result.email,
+        kind: dto.kind,
+        userRoles: dto.kind === 'LEAD_PASTOR' ? ['PASTOR', 'ADMIN'] : ['ADMIN'],
+        source: 'platform_tenant_staff',
+      },
+    });
+    this.logger.log(
+      `Platform ${actor.email} provisioned ${dto.kind} for church ${churchId} (${result.email})`,
+    );
+    return result;
+  }
+
+  async deactivateTenantStaffUser(
+    churchId: string,
+    userId: string,
+    actor: { userId: string; email: string },
+  ) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, churchId },
+      include: { roles: { include: { role: true } } },
+    });
+    if (!user) throw new NotFoundException('User not found in this tenant');
+    if (!user.isActive) throw new BadRequestException('Account is already inactive');
+
+    const roleNames = user.roles.map((r) => r.role.name);
+    if (roleNames.includes('PLATFORM_ADMIN')) {
+      throw new BadRequestException('Cannot deactivate a platform admin from tenant tools');
+    }
+    if (!roleNames.includes('ADMIN') && !roleNames.includes('PASTOR')) {
+      throw new BadRequestException('Only church administrators and pastors can be removed here');
+    }
+
+    if (roleNames.includes('ADMIN')) {
+      const otherAdmins = await this.prisma.user.count({
+        where: {
+          churchId,
+          isActive: true,
+          id: { not: userId },
+          roles: { some: { role: { name: 'ADMIN' } } },
+        },
+      });
+      if (otherAdmins === 0) {
+        throw new BadRequestException(
+          'Cannot deactivate the last active church administrator. Provision another admin first.',
+        );
+      }
+    }
+
+    const deactivated = await this.prisma.user.updateMany({
+      where: { id: userId, churchId },
+      data: { isActive: false },
+    });
+    if (deactivated.count !== 1) {
+      throw new NotFoundException('User not found in this tenant');
+    }
+    await this.prisma.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+
+    await this.securityAudit.append({
+      churchId,
+      actorId: actor.userId,
+      action: 'TENANT_STAFF_DEACTIVATED',
+      targetType: 'User',
+      targetId: userId,
+      metadata: { email: user.email, roles: roleNames, source: 'platform_tenant_staff' },
+    });
+    this.logger.log(
+      `Platform ${actor.email} deactivated tenant user ${user.email} (church ${churchId})`,
+    );
+    return { success: true, userId, email: user.email };
   }
 
   /**

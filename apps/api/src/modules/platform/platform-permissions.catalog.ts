@@ -82,7 +82,7 @@ export const PLATFORM_PERMISSION_CATALOG: PlatformPermissionDef[] = [
     action: 'write',
     label: 'Manage tenant staff',
     group: 'Tenants',
-    description: 'Change tenant staff emails and reset passwords.',
+    description: 'Provision, deactivate, and manage tenant pastor/admin emails and passwords.',
   },
   {
     key: 'platform.messaging:read',

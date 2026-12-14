@@ -34,3 +34,4 @@ export * from './department-tab-catalog';
 export * from './platform-module-catalog';
 export * from './children-ministry';
 export * from './wisdom365';
+export * from './module-tours';

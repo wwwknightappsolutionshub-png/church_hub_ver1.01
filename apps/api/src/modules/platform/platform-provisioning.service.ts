@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import {
@@ -215,5 +215,41 @@ export class PlatformProvisioningService {
     }
 
     return results;
+  }
+
+  /** Platform or create-church: add admin or lead pastor to an existing tenant. */
+  async provisionAdditionalStaff(params: {
+    churchId: string;
+    email: string;
+    kind: 'ADMIN' | 'LEAD_PASTOR';
+  }): Promise<ProvisionedStaffResult> {
+    const church = await this.prisma.church.findUnique({
+      where: { id: params.churchId },
+      select: { id: true, name: true, slug: true, settings: true },
+    });
+    if (!church) throw new NotFoundException('Church not found');
+
+    const enabledModules = parseTenantModulesFromSettings(church.settings);
+    if (params.kind === 'ADMIN') {
+      return this.createStaffUser({
+        churchId: church.id,
+        email: params.email,
+        roleName: 'ADMIN',
+        roleLabel: 'Church Administrator',
+        churchName: church.name,
+        churchSlug: church.slug,
+        enabledModules,
+      });
+    }
+
+    return this.createStaffUser({
+      churchId: church.id,
+      email: params.email,
+      roleName: 'PASTOR',
+      roleLabel: 'Church Pastor & Administrator',
+      churchName: church.name,
+      churchSlug: church.slug,
+      enabledModules,
+    });
   }
 }

@@ -1,0 +1,93 @@
+'use client';
+
+import { useCallback, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Compass } from 'lucide-react';
+import {
+  MODULE_TOUR_TENANT_MODULE,
+  MODULE_TOUR_VERSIONS,
+  type ModuleTourId,
+} from '@church-hub/shared-types';
+import { api } from '@/lib/api';
+import { useApiQuery } from '@/lib/hooks/use-api-query';
+import { useModuleAccess } from '@/lib/hooks/use-module-access';
+import { MODULE_TOUR_STEPS } from '@/lib/module-tour-steps';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { enterpriseHeroChipClass } from '@/components/layout/EnterpriseModuleShell';
+
+type ProgressRow = { tourId: string; seenVersion: number; status: string };
+
+export function ModuleTourButton({ tourId }: { tourId: ModuleTourId }) {
+  const { enabledModules } = useModuleAccess();
+  const version = MODULE_TOUR_VERSIONS[tourId];
+  const tenantKey = MODULE_TOUR_TENANT_MODULE[tourId];
+  const [running, setRunning] = useState(false);
+  const queryClient = useQueryClient();
+
+  const { data: progress } = useApiQuery<ProgressRow[]>(
+    ['module-tour-progress'],
+    '/module-tours/progress',
+    { staleTime: 60_000 },
+  );
+
+  const row = progress?.find((p) => p.tourId === tourId);
+  const tourUpdated = Boolean(row && row.seenVersion < version);
+
+  if (tenantKey && enabledModules && enabledModules[tenantKey] === false) {
+    return null;
+  }
+
+  const persist = async (status: 'completed' | 'dismissed') => {
+    try {
+      await api.put(`/module-tours/progress/${tourId}`, { status, version });
+      await queryClient.invalidateQueries({ queryKey: ['module-tour-progress'] });
+    } catch {
+      /* non-blocking */
+    }
+  };
+
+  const startTour = useCallback(async () => {
+    if (running) return;
+    setRunning(true);
+    let reachedLastStep = false;
+    try {
+      const { driver } = await import('driver.js');
+      await import('driver.js/dist/driver.css');
+      const steps = MODULE_TOUR_STEPS[tourId].map((s) => ({
+        element: s.element,
+        popover: { title: s.title, description: s.description, side: 'bottom' as const },
+      }));
+      const drv = driver({
+        showProgress: true,
+        progressText: '{{current}} of {{total}}',
+        steps,
+        onHighlightStarted: (_el, _step, { state, config }) => {
+          if (state.activeIndex === config.steps.length - 1) reachedLastStep = true;
+        },
+        onDestroyed: () => {
+          void persist(reachedLastStep ? 'completed' : 'dismissed');
+          setRunning(false);
+        },
+      });
+      drv.drive();
+    } catch {
+      setRunning(false);
+    }
+  }, [running, tourId]);
+
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="secondary"
+      disabled={running}
+      className={cn(enterpriseHeroChipClass, 'gap-1.5')}
+      onClick={() => void startTour()}
+      data-tour="take-module-tour"
+    >
+      <Compass className="h-4 w-4" aria-hidden />
+      {tourUpdated ? 'Tour updated — take a look' : 'Take a tour'}
+    </Button>
+  );
+}

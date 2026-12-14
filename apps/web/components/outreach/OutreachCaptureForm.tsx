@@ -336,6 +336,14 @@ function OutreachCaptureFormInner({
       data-bwignore
       noValidate
     >
+      <div className="rounded-lg border border-border/60 bg-muted/25 px-3 py-3 text-sm text-muted-foreground">
+        <p className="font-medium text-foreground">How to submit</p>
+        <ul className="mt-2 list-disc space-y-1 pl-4">
+          <li>Enter the guest’s name and phone (email optional).</li>
+          <li>Tick consent so your church can store their details lawfully.</li>
+          <li>Submit — they appear as a New Contact in Establishment for follow-up.</li>
+        </ul>
+      </div>
       {duplicateBlock ? (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
           <p className="font-medium text-destructive">Duplicate journey detected</p>

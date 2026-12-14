@@ -381,6 +381,7 @@ export class OutreachController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Post('register/:code')
   @ApiOperation({ summary: 'Self-registration via team QR or NFC tap' })
   publicRegister(

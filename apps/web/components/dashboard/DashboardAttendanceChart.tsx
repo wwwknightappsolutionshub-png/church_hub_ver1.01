@@ -22,7 +22,7 @@ interface AttendancePerformance {
   summary: { average: number; latest: number; changePct: number };
 }
 
-const chartTick = { fontSize: 11, fontFamily: 'Montserrat' };
+const chartTick = { fontSize: 11, fontFamily: 'Anek Latin' };
 
 export function DashboardAttendanceChart() {
   const { data, isLoading } = useApiQuery<AttendancePerformance>(
@@ -89,7 +89,7 @@ export function DashboardAttendanceChart() {
                   contentStyle={{
                     borderRadius: 8,
                     border: '1px solid hsl(var(--border))',
-                    fontFamily: 'Montserrat',
+                    fontFamily: 'Anek Latin',
                   }}
                 />
                 <Bar dataKey="total" fill="hsl(160 84% 39%)" radius={[6, 6, 0, 0]} name="Total attendees" />

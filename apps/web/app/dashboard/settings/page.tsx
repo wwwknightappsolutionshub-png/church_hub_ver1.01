@@ -287,10 +287,14 @@ export default function SettingsPage() {
     <EnterpriseShell>
       <EnterpriseHero
         title="Settings"
+        moduleTourId="settings"
         description={MODULE_DESCRIPTIONS.settings}
       />
       <EnterpriseContent bare className="pb-24 md:pb-10">
-        <div className="lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-10 xl:grid-cols-[15.5rem_minmax(0,1fr)] xl:gap-12">
+        <div
+          className="lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-10 xl:grid-cols-[15.5rem_minmax(0,1fr)] xl:gap-12"
+          data-tour="settings-main"
+        >
           <SettingsSideNav items={navItems} activeId={activeId} onSelect={setActiveId} />
 
           <div className="min-w-0">

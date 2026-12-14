@@ -122,6 +122,7 @@ export default function MembershipAnalyticsPage() {
     <DashboardModuleShell
       eyebrow="Executive intelligence"
       title="Membership Analytics"
+      moduleTourId="analytics"
       description={MODULE_DESCRIPTIONS.analytics}
       badge={
         <Badge className="border border-amber-200/45 bg-amber-400/25 px-3 py-1 text-amber-50 shadow-sm">
@@ -208,6 +209,7 @@ export default function MembershipAnalyticsPage() {
       tabSingleRow
     >
       <div className="membership-hub-root space-y-5">
+        <div data-tour="analytics-filters">
         <AnalyticsFiltersBar
           draft={draft}
           onChange={setDraft}
@@ -217,6 +219,7 @@ export default function MembershipAnalyticsPage() {
             setApplied(DEFAULT_ANALYTICS_FILTERS);
           }}
         />
+        </div>
 
         {(isLoading || isFetching) && !dash ? <DashboardPageSkeleton cards={4} /> : null}
 
@@ -239,6 +242,7 @@ export default function MembershipAnalyticsPage() {
           <>
             <AnalyticsTabPanel tabId="overview" active={activeTab === 'overview'}>
               <div className="space-y-5">
+                <div data-tour="analytics-kpis">
                 <AnalyticsKpiRail
                   items={[
                     {
@@ -276,6 +280,7 @@ export default function MembershipAnalyticsPage() {
                     Filters: {appliedFiltersHint(dash.appliedFilters)}
                   </p>
                 ) : null}
+                </div>
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
                     Growth intelligence

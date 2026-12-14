@@ -78,7 +78,7 @@ type TemplateRow = {
   body: string;
 };
 
-const chartTick = { fontSize: 11, fontFamily: 'Montserrat', fill: '#64748b' };
+const chartTick = { fontSize: 11, fontFamily: 'Anek Latin', fill: '#64748b' };
 const gridStroke = '#e2e8f0';
 const presentFill = 'hsl(var(--primary))';
 const absentFill = 'hsl(var(--gold))';
@@ -548,7 +548,7 @@ export function WorkforceReports({
                         <CartesianGrid stroke={gridStroke} vertical={false} />
                         <XAxis dataKey="name" tick={chartTick} />
                         <YAxis tick={chartTick} width={28} />
-                        <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                        <Tooltip contentStyle={{ fontFamily: 'Anek Latin', fontSize: 12 }} />
                         <Bar dataKey="present" fill={presentFill} radius={[4, 4, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
@@ -576,7 +576,7 @@ export function WorkforceReports({
                           <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
                           <XAxis dataKey="label" tick={chartTick} axisLine={false} tickLine={false} />
                           <YAxis tick={chartTick} axisLine={false} tickLine={false} width={32} />
-                          <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                          <Tooltip contentStyle={{ fontFamily: 'Anek Latin', fontSize: 12 }} />
                           <Legend />
                           <Line type="monotone" dataKey="present" name="Present" stroke={presentFill} strokeWidth={2} dot={{ r: 2 }} />
                           <Line type="monotone" dataKey="absent" name="Absent" stroke={absentFill} strokeWidth={2} dot={{ r: 2 }} />
@@ -606,7 +606,7 @@ export function WorkforceReports({
                             <CartesianGrid stroke={gridStroke} horizontal={false} />
                             <XAxis type="number" tick={chartTick} axisLine={false} tickLine={false} />
                             <YAxis type="category" dataKey="name" tick={chartTick} width={72} axisLine={false} tickLine={false} />
-                            <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                            <Tooltip contentStyle={{ fontFamily: 'Anek Latin', fontSize: 12 }} />
                             <Bar dataKey="present" fill={presentFill} radius={[0, 4, 4, 0]} />
                           </BarChart>
                         </ResponsiveContainer>
@@ -690,7 +690,7 @@ export function WorkforceReports({
                       <CartesianGrid stroke={gridStroke} vertical={false} />
                       <XAxis dataKey="name" tick={chartTick} />
                       <YAxis tick={chartTick} width={28} />
-                      <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                      <Tooltip contentStyle={{ fontFamily: 'Anek Latin', fontSize: 12 }} />
                       <Bar dataKey="count" fill={presentFill} radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
@@ -780,7 +780,7 @@ export function WorkforceReports({
                       <CartesianGrid stroke={gridStroke} vertical={false} />
                       <XAxis dataKey="name" tick={chartTick} />
                       <YAxis tick={chartTick} width={28} />
-                      <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                      <Tooltip contentStyle={{ fontFamily: 'Anek Latin', fontSize: 12 }} />
                       <Bar dataKey="joined" fill={presentFill} radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
@@ -808,7 +808,7 @@ export function WorkforceReports({
                       <CartesianGrid stroke={gridStroke} vertical={false} />
                       <XAxis dataKey="name" tick={chartTick} axisLine={false} tickLine={false} />
                       <YAxis tick={chartTick} axisLine={false} tickLine={false} width={28} />
-                      <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                      <Tooltip contentStyle={{ fontFamily: 'Anek Latin', fontSize: 12 }} />
                       <Bar dataKey="count" name="Count" fill={presentFill} radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
@@ -839,7 +839,7 @@ export function WorkforceReports({
                         <CartesianGrid stroke={gridStroke} vertical={false} />
                         <XAxis dataKey="label" tick={chartTick} axisLine={false} tickLine={false} />
                         <YAxis tick={chartTick} axisLine={false} tickLine={false} width={28} />
-                        <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                        <Tooltip contentStyle={{ fontFamily: 'Anek Latin', fontSize: 12 }} />
                         <Legend />
                         <Bar dataKey="present" name="Present" fill={presentFill} radius={[4, 4, 0, 0]} />
                         <Bar dataKey="absent" name="Absent" fill={absentFill} radius={[4, 4, 0, 0]} />
@@ -858,7 +858,7 @@ export function WorkforceReports({
                         <CartesianGrid stroke={gridStroke} horizontal={false} />
                         <XAxis type="number" tick={chartTick} axisLine={false} tickLine={false} />
                         <YAxis type="category" dataKey="name" tick={chartTick} width={72} axisLine={false} tickLine={false} />
-                        <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                        <Tooltip contentStyle={{ fontFamily: 'Anek Latin', fontSize: 12 }} />
                         <Bar dataKey="present" name="Present" fill={presentFill} radius={[0, 4, 4, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
@@ -882,7 +882,7 @@ export function WorkforceReports({
                         <CartesianGrid stroke={gridStroke} vertical={false} />
                         <XAxis dataKey="label" tick={chartTick} hide={((data?.monthlyReports ?? []).length ?? 0) > 6} />
                         <YAxis tick={chartTick} width={28} />
-                        <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                        <Tooltip contentStyle={{ fontFamily: 'Anek Latin', fontSize: 12 }} />
                         <Bar dataKey="sent" fill={absentFill} radius={[4, 4, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
@@ -899,7 +899,7 @@ export function WorkforceReports({
                         <CartesianGrid stroke={gridStroke} vertical={false} />
                         <XAxis dataKey="name" tick={chartTick} />
                         <YAxis tick={chartTick} width={28} />
-                        <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                        <Tooltip contentStyle={{ fontFamily: 'Anek Latin', fontSize: 12 }} />
                         <Bar dataKey="joined" fill={presentFill} radius={[4, 4, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
@@ -915,7 +915,7 @@ export function WorkforceReports({
                       <CartesianGrid stroke={gridStroke} vertical={false} />
                       <XAxis dataKey="name" tick={chartTick} axisLine={false} tickLine={false} />
                       <YAxis tick={chartTick} axisLine={false} tickLine={false} width={28} />
-                      <Tooltip contentStyle={{ fontFamily: 'Montserrat', fontSize: 12 }} />
+                      <Tooltip contentStyle={{ fontFamily: 'Anek Latin', fontSize: 12 }} />
                       <Bar dataKey="count" name="Count" fill={presentFill} radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>

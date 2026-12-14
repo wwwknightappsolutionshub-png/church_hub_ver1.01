@@ -402,6 +402,7 @@ function FollowUpPageContent() {
         eyebrow="Discipleship"
         title="Establishment"
         description={MODULE_DESCRIPTIONS.establishment}
+        moduleTourId="establishment"
         actions={
           canCreate || canAddEstablishmentMember ? (
             <div className="flex flex-wrap gap-2">
@@ -620,6 +621,7 @@ function FollowUpPageContent() {
         <nav
           className="sticky top-[calc(3rem+env(safe-area-inset-top))] z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur xl:top-16 dark:border-slate-800 dark:bg-slate-950/95"
           aria-label="Pipeline stages"
+          data-tour="pipeline-stage-tabs"
         >
           <div className="w-full px-4 py-3 sm:px-6 md:px-8">
             <div className="flex w-full items-center gap-2">
@@ -685,6 +687,7 @@ function FollowUpPageContent() {
       ) : null}
 
       <EnterpriseContent>
+        <div data-tour="establishment-main" className="min-w-0">
         {isLoading && (
           <div className="flex flex-col items-center justify-center gap-3 py-24">
             <Loader2 className="h-10 w-10 animate-spin text-primary" />
@@ -837,6 +840,7 @@ function FollowUpPageContent() {
         )}
           </>
         ) : null}
+        </div>
       </EnterpriseContent>
 
       {canCreate ? (

@@ -7,10 +7,10 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['var(--font-montserrat)'],
+        sans: ['var(--font-anek)'],
         heading: ['var(--font-anek)'],
         display: ['var(--font-anek)'],
-        mono: ['var(--font-montserrat)'],
+        mono: ['var(--font-anek)'],
       },
       colors: {
         border: 'hsl(var(--border))',

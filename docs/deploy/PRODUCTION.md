@@ -96,6 +96,7 @@ npx prisma migrate status
 # One-off scripts from docs/releases/<your-release>.md, e.g.:
 pnpm exec ts-node --transpile-only scripts/backfill-member-contact-phones.ts
 pnpm exec ts-node --transpile-only scripts/seed-contact-identity-release.ts
+pnpm exec ts-node --transpile-only scripts/seed-security-auth-hardening-release.ts
 ```
 
 ## Rollback

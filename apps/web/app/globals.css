@@ -2,15 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Typography: Montserrat (body/UI) + Anek Latin (headings) only. */
+/* Typography: Anek Latin (global UI). */
 
 @layer base {
   :root {
-    --font-montserrat: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
     --font-anek: 'Anek Latin', ui-sans-serif, system-ui, sans-serif;
-    --font-sans: var(--font-montserrat);
+    --font-sans: var(--font-anek);
     --font-display: var(--font-anek);
-    --font-mono: var(--font-montserrat);
+    --font-mono: var(--font-anek);
     --background: 40 20% 98%;
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;

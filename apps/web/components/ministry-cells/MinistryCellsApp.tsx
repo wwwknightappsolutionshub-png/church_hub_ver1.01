@@ -442,6 +442,7 @@ export function MinistryCellsApp() {
       <EnterpriseHero
         eyebrow="Ministry"
         title="Ministry/Cells"
+        moduleTourId="ministryCells"
         description={MODULE_DESCRIPTIONS.ministryCells}
         badge={
           isCellWorkspace ? undefined : (
@@ -648,7 +649,7 @@ export function MinistryCellsApp() {
               </div>
 
               {showBranchGrid ? (
-                <div className="min-w-0">
+                <div className="min-w-0" data-tour="ministry-cells-directory">
                   <CollapsibleCellCardsSection
                     key={selectedProvinceId ?? directoryScope}
                     title={
@@ -710,7 +711,9 @@ export function MinistryCellsApp() {
               canRemove={!!ctx.canRemoveDeputies}
             />
           ) : null}
-          <ProvinceAttendancePanel provinceId={ctx.leaderProvinceId} />
+          <div data-tour="ministry-cells-attendance">
+            <ProvinceAttendancePanel provinceId={ctx.leaderProvinceId} />
+          </div>
         </div>
       )}
 

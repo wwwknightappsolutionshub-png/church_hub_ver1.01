@@ -46,6 +46,7 @@ import { MarketingTrialModule } from './modules/marketing-trial/marketing-trial.
 import { MarketingInboundModule } from './modules/marketing-inbound/marketing-inbound.module';
 import { GeoModule } from './modules/geo/geo.module';
 import { BackupsModule } from './modules/backups/backups.module';
+import { ModuleToursModule } from './modules/module-tours/module-tours.module';
 import { CacheModule } from './common/cache/cache.module';
 import { ObservabilityModule } from './common/observability/observability.module';
 import { resolveRedisConnection } from './common/redis/redis-connection';
@@ -120,6 +121,7 @@ const redisEnabled = process.env.REDIS_ENABLED !== 'false';
     MarketingTrialModule,
     MarketingInboundModule,
     GeoModule,
+    ModuleToursModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

@@ -934,6 +934,12 @@ export default function PlatformTenantsPage() {
 
               {selectedId && detail && !detailLoading && workspaceTab === 'staff' && (
                 <div className="space-y-4">
+                  {canManageTenantStaff ? (
+                    <PlatformTenantStaffProvision
+                      churchId={selectedId}
+                      onProvisioned={refresh}
+                    />
+                  ) : null}
                   <div className="grid gap-4 md:grid-cols-2">
                     <div>
                       <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
@@ -945,6 +951,7 @@ export default function PlatformTenantsPage() {
                         churchId={selectedId}
                         onStaffChange={refresh}
                         canManage={canManageTenantStaff}
+                        allowDeactivate
                       />
                     </div>
                     <div>
@@ -957,6 +964,7 @@ export default function PlatformTenantsPage() {
                         churchId={selectedId}
                         onStaffChange={refresh}
                         canManage={canManageTenantStaff}
+                        allowDeactivate
                       />
                     </div>
                   </div>
@@ -980,16 +988,89 @@ export default function PlatformTenantsPage() {
   );
 }
 
+function PlatformTenantStaffProvision({
+  churchId,
+  onProvisioned,
+}: {
+  churchId: string;
+  onProvisioned: () => void;
+}) {
+  const [email, setEmail] = useState('');
+  const [kind, setKind] = useState<'ADMIN' | 'LEAD_PASTOR'>('ADMIN');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const norm = email.trim().toLowerCase();
+    if (!norm.includes('@')) {
+      toast.error('Enter a valid email');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.post(`/platform/churches/${churchId}/staff`, { email: norm, kind });
+      toast.success(
+        kind === 'LEAD_PASTOR'
+          ? `Lead pastor provisioned (${norm}) — Pastor + Admin roles`
+          : `Administrator provisioned (${norm})`,
+      );
+      setEmail('');
+      onProvisioned();
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Could not provision staff'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={(e) => void submit(e)}
+      className="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 p-3 sm:flex-row sm:flex-wrap sm:items-end"
+    >
+      <div className="min-w-[12rem] flex-1">
+        <label className="text-xs font-medium text-muted-foreground">New login email</label>
+        <Input
+          type="email"
+          className="mt-1 h-9"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="pastor@church.example"
+          disabled={busy}
+        />
+      </div>
+      <div>
+        <label className="text-xs font-medium text-muted-foreground">Role</label>
+        <select
+          className="mt-1 h-9 w-full min-w-[10rem] rounded-md border border-input bg-background px-2 text-sm"
+          value={kind}
+          onChange={(e) => setKind(e.target.value as 'ADMIN' | 'LEAD_PASTOR')}
+          disabled={busy}
+        >
+          <option value="ADMIN">Church administrator</option>
+          <option value="LEAD_PASTOR">Lead pastor (Pastor + Admin)</option>
+        </select>
+      </div>
+      <Button type="submit" size="sm" disabled={busy}>
+        {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
+        Add account
+      </Button>
+    </form>
+  );
+}
+
 function StaffList({
   users,
   churchId,
   onStaffChange,
   canManage = true,
+  allowDeactivate = false,
 }: {
   users: StaffUser[];
   churchId: string;
   onStaffChange: () => void;
   canManage?: boolean;
+  allowDeactivate?: boolean;
 }) {
   const [openUserId, setOpenUserId] = useState<string | null>(null);
   const [emailDrafts, setEmailDrafts] = useState<Record<string, string>>({});
@@ -1027,6 +1108,26 @@ function StaffList({
       onStaffChange();
     } catch (err) {
       toast.error(apiErrorMessage(err, 'Could not update email'));
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const deactivateUser = async (user: StaffUser) => {
+    if (
+      !confirm(
+        `Deactivate ${user.firstName} ${user.lastName} (${user.email})? They will lose login access immediately.`,
+      )
+    ) {
+      return;
+    }
+    setBusyUserId(user.id);
+    try {
+      await api.post(`/platform/churches/${churchId}/users/${user.id}/deactivate`);
+      toast.success('Account deactivated');
+      onStaffChange();
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Could not deactivate'));
     } finally {
       setBusyUserId(null);
     }
@@ -1127,22 +1228,35 @@ function StaffList({
                 </div>
               </div>
               {canManage ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="shrink-0 gap-1"
-                onClick={() => {
-                  setOpenUserId(open ? null : u.id);
-                  setLastTempPassword(null);
-                  setCustomPassword('');
-                  setMustChangePassword(true);
-                  setNotifyUser(true);
-                }}
-              >
-                <Key className="h-3.5 w-3.5" />
-                {open ? 'Close' : 'Password'}
-              </Button>
+              <div className="flex shrink-0 flex-col gap-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1"
+                  onClick={() => {
+                    setOpenUserId(open ? null : u.id);
+                    setLastTempPassword(null);
+                    setCustomPassword('');
+                    setMustChangePassword(true);
+                    setNotifyUser(true);
+                  }}
+                >
+                  <Key className="h-3.5 w-3.5" />
+                  {open ? 'Close' : 'Password'}
+                </Button>
+                {allowDeactivate ? (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void deactivateUser(u)}
+                  >
+                    Remove access
+                  </Button>
+                ) : null}
+              </div>
               ) : null}
             </div>
 

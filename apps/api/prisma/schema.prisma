@@ -108,6 +108,7 @@ model Church {
   familyPropertyDefinitions  FamilyPropertyDefinition[]
   memberActivityLogs       MemberActivityLog[]
   securityAuditLogs        SecurityAuditLog[]
+  userModuleTourProgress   UserModuleTourProgress[]
   memberFieldAccessPolicies MemberFieldAccessPolicy[]
   classEnrollments         ClassEnrollment[]
   attendanceRecords        AttendanceRecord[]
@@ -297,6 +298,25 @@ model SecurityAuditLog {
   @@index([actorId, createdAt])
   @@index([ip, createdAt])
   @@map("security_audit_logs")
+}
+
+/// Per-user module walkthrough progress (dismiss / complete + version for re-show).
+model UserModuleTourProgress {
+  id          String   @id @default(uuid())
+  userId      String
+  churchId    String
+  tourId      String
+  seenVersion Int
+  status      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, churchId, tourId])
+  @@index([churchId, userId])
+  @@map("user_module_tour_progress")
 }
 
 enum MemberFieldPolicyScope {
@@ -508,6 +528,7 @@ model User {
   backupRequestsReviewed         BackupRequest[]          @relation("BackupRequestReviewer")
   backupSchedulesUpdated         BackupSchedule[]         @relation("BackupScheduleUpdater")
   workforceReportingAssignments  WorkforceReportingAssignment[]
+  moduleTourProgress             UserModuleTourProgress[]
 
   @@unique([churchId, email])
   @@index([churchId, phoneNormalized])

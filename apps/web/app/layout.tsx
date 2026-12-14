@@ -6,7 +6,7 @@ import { MARKETING_DESCRIPTION, MARKETING_TITLE } from '@/lib/marketing-seo';
 
 /** Runtime Google Fonts — avoids next/font build-time fetch (VPS builds often block fonts.gstatic.com). */
 const GOOGLE_FONTS_HREF =
-  'https://fonts.googleapis.com/css2?family=Anek+Latin:wght@300;400;500;600;700&family=Montserrat:wght@400;500;600;700;800&display=swap';
+  'https://fonts.googleapis.com/css2?family=Anek+Latin:wght@300;400;500;600;700&display=swap';
 
 const siteUrl = getSiteUrl();
 const title = MARKETING_TITLE;

@@ -92,6 +92,7 @@ export default function OutreachPage() {
     <DashboardModuleShell
       eyebrow="Evangelism"
       title="Outreach"
+      moduleTourId="outreach"
       description={MODULE_DESCRIPTIONS.outreach}
       badge={mobileCaptureOnly ? null : <Badge variant="success">Offline-ready</Badge>}
       actions={
@@ -173,7 +174,7 @@ export default function OutreachPage() {
 
         <div className={mobileCaptureOnly ? 'space-y-4' : 'grid gap-6 lg:grid-cols-3'}>
           <div className={mobileCaptureOnly ? 'space-y-4' : 'space-y-6 lg:col-span-2'}>
-            <Card className={mobileCaptureOnly ? 'border-0 shadow-none' : 'shadow-sm'}>
+            <Card className={mobileCaptureOnly ? 'border-0 shadow-none' : 'shadow-sm'} data-tour="outreach-capture">
               {!mobileCaptureOnly ? (
                 <CardHeader>
                   <CardTitle>Lead capture</CardTitle>
@@ -211,7 +212,7 @@ export default function OutreachPage() {
               </CardContent>
             </Card>
             {isLeader && !mobileCaptureOnly ? (
-              <div className="grid gap-4 xl:grid-cols-2">
+              <div className="grid gap-4 xl:grid-cols-2" data-tour="outreach-evangelists">
                 <OutreachCommandCentrePanel
                   campaignId={campaignId}
                   dateFrom={dateFrom}
