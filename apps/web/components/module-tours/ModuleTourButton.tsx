@@ -53,7 +53,6 @@ export function ModuleTourButton({ tourId }: { tourId: ModuleTourId }) {
     let reachedLastStep = false;
     try {
       const { driver } = await import('driver.js');
-      await import('driver.js/dist/driver.css');
       const steps = MODULE_TOUR_STEPS[tourId].map((s) => ({
         element: s.element,
         popover: { title: s.title, description: s.description, side: 'bottom' as const },
