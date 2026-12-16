@@ -41,6 +41,20 @@ import { MinistryCellsMapService } from './ministry-cells-map.service';
 import { MinistryCellsSuggestService } from './ministry-cells-suggest.service';
 import { CellBranchSuggestQuerySchema } from '@church-hub/shared-types';
 import { WsfConnectService } from './wsf-connect.service';
+import { CellMembershipLeadsService } from './cell-membership-leads.service';
+import { CellOrgHierarchyService } from './cell-org-hierarchy.service';
+import { CellOrgMigrationService } from './cell-org-migration.service';
+import { CellOrgRollupsService } from './cell-org-rollups.service';
+import { CellReportPackagesService } from './cell-report-packages.service';
+import {
+  ReportPackagePeriodStartSchema,
+  ReturnCellReportPackageSchema,
+} from '@church-hub/shared-types';
+import { PatchCellOrgLadderSchema, PatchCellOrgUnitSchema } from '@church-hub/shared-types';
+import {
+  AssignCellMembershipLeadSchema,
+  PatchCellMembershipLeadSchema,
+} from '@church-hub/shared-types';
 import { ChurchId, CurrentUser, AuthUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/decorators';
 import { AssignCellDeputyDto } from './dto/cell-deputy.dto';
@@ -82,7 +96,239 @@ export class MinistryCellsController {
     private readonly cellMap: MinistryCellsMapService,
     private readonly cellSuggest: MinistryCellsSuggestService,
     private readonly wsfConnect: WsfConnectService,
+    private readonly cellLeads: CellMembershipLeadsService,
+    private readonly cellOrg: CellOrgHierarchyService,
+    private readonly cellOrgMigration: CellOrgMigrationService,
+    private readonly cellOrgRollups: CellOrgRollupsService,
+    private readonly cellReportPackages: CellReportPackagesService,
   ) {}
+
+  @Get('report-packages')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: 'List hierarchical report packages (org hierarchy on)' })
+  listReportPackages(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.cellReportPackages.list(user, churchId);
+  }
+
+  @Get('report-packages/:packageId')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Report package detail (top-down read)' })
+  getReportPackage(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('packageId', ParseUUIDPipe) packageId: string,
+  ) {
+    return this.cellReportPackages.getOne(user, churchId, packageId);
+  }
+
+  @Post('report-packages/zone-weekly/compose')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Compose zone weekly package from cell WEEKLY_REPORT rows' })
+  composeZoneWeeklyPackage(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() body: unknown,
+  ) {
+    const parsed = ReportPackagePeriodStartSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid payload');
+    }
+    return this.cellReportPackages.composeZoneWeekly(user, churchId, parsed.data);
+  }
+
+  @Post('report-packages/district-quarterly/compose')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Compose district quarterly package from submitted zone weeklies' })
+  composeDistrictQuarterlyPackage(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() body: unknown,
+  ) {
+    const parsed = ReportPackagePeriodStartSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid payload');
+    }
+    return this.cellReportPackages.composeDistrictQuarterly(user, churchId, parsed.data);
+  }
+
+  @Post('report-packages/province-quarterly/compose')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Compose provincial quarterly package from district quarterlies' })
+  composeProvinceQuarterlyPackage(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() body: unknown,
+  ) {
+    const parsed = ReportPackagePeriodStartSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid payload');
+    }
+    return this.cellReportPackages.composeProvinceQuarterly(user, churchId, parsed.data);
+  }
+
+  @Post('report-packages/:packageId/submit')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Submit report package (assistant on-behalf audited)' })
+  submitReportPackage(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('packageId', ParseUUIDPipe) packageId: string,
+  ) {
+    return this.cellReportPackages.submit(user, churchId, packageId);
+  }
+
+  @Post('report-packages/:packageId/return')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Return submitted package to author for revision' })
+  returnReportPackage(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('packageId', ParseUUIDPipe) packageId: string,
+    @Body() body: unknown,
+  ) {
+    const parsed = ReturnCellReportPackageSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid payload');
+    }
+    return this.cellReportPackages.returnPackage(user, churchId, packageId, parsed.data);
+  }
+
+  @Post('report-packages/:packageId/email-digest')
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Email package digest to org unit leader' })
+  emailReportPackageDigest(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('packageId', ParseUUIDPipe) packageId: string,
+  ) {
+    return this.cellReportPackages.sendEmailDigest(user, churchId, packageId);
+  }
+
+  @Get('org-rollups')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Org-level roster + attendance KPI rollups (when hierarchy enabled)' })
+  getOrgRollups(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Query() query: Record<string, string | undefined>,
+  ) {
+    return this.cellOrgRollups.getRollups(user, churchId, query);
+  }
+
+  @Get('org-hierarchy')
+  @ApiOperation({ summary: 'Org ladder + tree (when enabled)' })
+  getOrgHierarchy(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.cellOrg.getTree(user, churchId);
+  }
+
+  @Patch('org-hierarchy/ladder')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Update org ladder labels and enabled levels' })
+  patchOrgLadder(@ChurchId() churchId: string, @CurrentUser() user: AuthUser, @Body() body: unknown) {
+    const parsed = PatchCellOrgLadderSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid payload');
+    }
+    return this.cellOrg.patchLadder(user, churchId, parsed.data);
+  }
+
+  @Patch('org-hierarchy/units/:unitId')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Update org unit name, leader, assistants' })
+  patchOrgUnit(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('unitId', ParseUUIDPipe) unitId: string,
+    @Body() body: unknown,
+  ) {
+    const parsed = PatchCellOrgUnitSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid payload');
+    }
+    return this.cellOrg.patchUnit(user, churchId, unitId, parsed.data);
+  }
+
+  @Post('org-hierarchy/units/:unitId/reparent')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Re-parent zone or district org unit' })
+  reparentOrgUnit(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('unitId', ParseUUIDPipe) unitId: string,
+    @Body() body: unknown,
+  ) {
+    return this.cellOrg.reparentUnit(user, churchId, unitId, body);
+  }
+
+  @Post('org-hierarchy/migration/propose')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Propose default zone/district migration from provinces' })
+  proposeOrgMigration(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.cellOrgMigration.proposeDefault(user, churchId);
+  }
+
+  @Post('org-hierarchy/migration/:migrationId/approve')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Approve migration and enable org hierarchy' })
+  approveOrgMigration(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('migrationId', ParseUUIDPipe) migrationId: string,
+  ) {
+    return this.cellOrgMigration.approve(user, churchId, migrationId);
+  }
+
+  @Post('org-hierarchy/migration/:migrationId/reject')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  rejectOrgMigration(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('migrationId', ParseUUIDPipe) migrationId: string,
+  ) {
+    return this.cellOrgMigration.reject(user, churchId, migrationId);
+  }
+
+  @Get('cell-membership-leads')
+  @ApiOperation({ summary: 'Cell membership leads (postcode captures awaiting cell assign)' })
+  listCellMembershipLeads(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.cellLeads.list(user, churchId);
+  }
+
+  @Patch('cell-membership-leads/:followUpId')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Update lead address/postcode/branch override' })
+  patchCellMembershipLead(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('followUpId', ParseUUIDPipe) followUpId: string,
+    @Body() body: unknown,
+  ) {
+    const parsed = PatchCellMembershipLeadSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid payload');
+    }
+    return this.cellLeads.patch(user, churchId, followUpId, parsed.data);
+  }
+
+  @Post('cell-membership-leads/:followUpId/assign')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Assign lead to a cell branch (creates member + notifications)' })
+  assignCellMembershipLead(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('followUpId', ParseUUIDPipe) followUpId: string,
+    @Body() body: unknown,
+  ) {
+    const parsed = AssignCellMembershipLeadSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid payload');
+    }
+    return this.cellLeads.assign(user, churchId, followUpId, parsed.data);
+  }
 
   @Get('context')
   @ApiOperation({ summary: 'Current user Ministry/Cells role and permissions' })

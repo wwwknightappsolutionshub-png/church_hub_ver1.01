@@ -141,6 +141,7 @@ export const PublicOutreachRegisterSchema = z.object({
       return s || undefined;
     })
     .optional(),
+  postcode: optionalPostalCodeSchema,
   /** Set after the registrant confirms they own an email already on file. */
   confirmSameOwner: z.boolean().optional(),
   gdprConsent: z.boolean().optional(),

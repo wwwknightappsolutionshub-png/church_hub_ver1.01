@@ -457,7 +457,7 @@ export class CommunicationsController {
     body: { subject?: string; bodyHtml?: string; isActive?: boolean; autoSend?: boolean },
   ) {
     const parsed = kind.toUpperCase() as CelebrationTemplateKind;
-    if (!['BIRTHDAY', 'ANNIVERSARY'].includes(parsed)) {
+    if (!['BIRTHDAY', 'ANNIVERSARY', 'CELL_WELCOME'].includes(parsed)) {
       throw new BadRequestException('Invalid template kind');
     }
     return this.celebrationTemplates.update(churchId, parsed, body);

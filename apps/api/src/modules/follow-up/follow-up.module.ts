@@ -11,9 +11,15 @@ import { PipelineMergeService } from './pipeline-merge.service';
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
 import { AccessModule } from '../access/access.module';
 import { DiscipleshipModule } from '../discipleship/discipleship.module';
+import { GeoModule } from '../geo/geo.module';
 
 @Module({
-  imports: [AccessModule, DiscipleshipModule, forwardRef(() => MinistryCellsSuggestModule)],
+  imports: [
+    AccessModule,
+    DiscipleshipModule,
+    GeoModule,
+    forwardRef(() => MinistryCellsSuggestModule),
+  ],
   controllers: [FollowUpController],
   providers: [
     FollowUpService,

@@ -4,7 +4,7 @@ import { GeoService } from '../geo/geo.service';
 import { PrismaService } from '../../prisma/prisma.module';
 import { RedisCacheService } from '../../common/cache/redis-cache.service';
 import { MinistryCellsAccessService } from './ministry-cells-access.service';
-import { cellBranchScopeWhere } from './cell-branch-scope.util';
+import { cellBranchWhereForContext } from './cell-hub-scope.util';
 import type { AuthUser } from '../auth/current-user.decorator';
 
 type GeocodeCacheEntry = { lat: number; lng: number } | null;
@@ -34,14 +34,7 @@ export class MinistryCellsMapService {
 
   async getCellMapPins(user: AuthUser, churchId: string) {
     const ctx = await this.access.assertCanAccess(user, churchId);
-    const where = cellBranchScopeWhere(
-      churchId,
-      ctx.role,
-      ctx.leaderBranchId,
-      ctx.leaderProvinceId,
-      ctx.deputyBranchIds,
-      ctx.deputyProvinceIds,
-    );
+    const where = cellBranchWhereForContext(churchId, ctx);
 
     const branches = await this.prisma.cellBranch.findMany({
       where: { ...where, postcode: { not: null } },

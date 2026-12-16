@@ -281,11 +281,11 @@ if [[ "$NEED_WEB_BUILD" == "1" ]]; then
   if ! (cd "$STANDALONE" && node -e "require('sharp')" 2>/dev/null); then
     deploy_failed "sharp missing in standalone after install — aborting deploy" web
   fi
-  LOGIN_CHUNK_FILE=$(find "$STANDALONE/apps/web/.next/static/chunks/app/login" -name 'page-*.js' 2>/dev/null | head -1 || true)
+  LOGIN_CHUNK_FILE=$(find "$STANDALONE/apps/web/.next/static/chunks/app/shortpush" -name 'page-*.js' 2>/dev/null | head -1 || true)
   if [[ -z "$LOGIN_CHUNK_FILE" ]]; then
-    echo "WARN: login page chunk missing under standalone .next/static" >&2
+    echo "WARN: sign-in page chunk missing under standalone .next/static" >&2
   else
-    echo "Login chunk present: $(basename "$LOGIN_CHUNK_FILE")"
+    echo "Sign-in chunk present: $(basename "$LOGIN_CHUNK_FILE")"
   fi
 fi
 
@@ -318,8 +318,8 @@ if ! wait_http_ok "http://127.0.0.1:${API_PORT}/api/v1/health" "api health" 30; 
   deploy_failed "church-hub-api not responding on :${API_PORT}/api/v1/health" api
 fi
 
-if ! wait_http_ok "http://127.0.0.1:${WEB_PORT}/login" "web /login" 30; then
-  deploy_failed "church-hub-web not responding on :${WEB_PORT} — deploy aborted (fix before nginx serves 502)" web
+if ! wait_http_ok "http://127.0.0.1:${WEB_PORT}/shortpush" "web /shortpush" 30; then
+  deploy_failed "church-hub-web not responding on :${WEB_PORT}/shortpush — deploy aborted (fix before nginx serves 502)" web
 fi
 
 if ! wait_http_ok "http://127.0.0.1:${WEB_PORT}/contact" "web /contact" 15; then

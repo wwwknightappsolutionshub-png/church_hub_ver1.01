@@ -46,6 +46,7 @@ import {
 } from './follow-up-assignment-sla';
 import { PipelineResolveService } from './pipeline-resolve.service';
 import { DiscipleshipService } from '../discipleship/discipleship.service';
+import { GeoService } from '../geo/geo.service';
 import {
   entryStageKey,
   graduatedStageKeys,
@@ -80,7 +81,17 @@ export class FollowUpService {
     private readonly contactIdentity: ChurchContactIdentityService,
     @Inject(forwardRef(() => MinistryCellsSuggestService))
     private readonly cellSuggest: MinistryCellsSuggestService,
+    private readonly geo: GeoService,
   ) {}
+
+  async enrichAddressFromPostcode(churchId: string, followUpId: string, postcode: string) {
+    const line = await this.geo.resolveAddressLine(postcode);
+    if (!line) return;
+    await this.prisma.followUp.updateMany({
+      where: { id: followUpId, churchId, contactAddressSource: { not: 'manual' } },
+      data: { contactAddressLine: line, contactAddressSource: 'geocode' },
+    });
+  }
 
   private async pipelineFlags(churchId: string): Promise<StageFlagRow[]> {
     const pipeline = await this.pipelineResolve.resolveForChurch(churchId);
@@ -1132,6 +1143,12 @@ export class FollowUpService {
       referredBy: data.referredBy,
       scheduleReminder: false,
     });
+
+    if (data.contactPostcode?.trim()) {
+      void this.enrichAddressFromPostcode(churchId, followUp.id, data.contactPostcode).catch(
+        () => undefined,
+      );
+    }
 
     try {
       await this.teamNotify.notifyTeamOnNewLead({

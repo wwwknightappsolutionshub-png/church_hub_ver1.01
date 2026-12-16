@@ -22,10 +22,22 @@ export interface BranchRow {
 }
 
 export interface MinistryCellsContext {
-  role: 'admin' | 'pastor' | 'provincialLeader' | 'cellLeader' | 'none';
+  role:
+    | 'admin'
+    | 'pastor'
+    | 'provincialLeader'
+    | 'districtLeader'
+    | 'zonalLeader'
+    | 'cellLeader'
+    | 'none';
   leaderBranchId: string | null;
   leaderProvinceId: string | null;
+  leaderOrgUnitId?: string | null;
+  hubOrgRole?: 'provincialLeader' | 'districtLeader' | 'zonalLeader' | null;
+  scopedZoneOrgUnitIds?: string[];
+  orgHierarchyEnabled?: boolean;
   isDeputy?: boolean;
+  isOrgAssistant?: boolean;
   deputyRole?: 'ASSISTANT' | 'SECRETARY' | null;
   deputyBranchIds?: string[];
   deputyProvinceIds?: string[];
@@ -34,6 +46,12 @@ export interface MinistryCellsContext {
   canRemoveDeputies?: boolean;
   canRequestDeputyRemoval?: boolean;
   canViewAnalytics: boolean;
+  canViewLeads?: boolean;
+  canViewOrgRollups?: boolean;
+  canViewReportPackages?: boolean;
+  canComposeReportPackages?: boolean;
+  canViewOrgStructure?: boolean;
+  canConfigureOrgLadder?: boolean;
 }
 
 export type CellDeputyRow = {
@@ -92,4 +110,12 @@ export interface CellProvinceRow {
   deputies?: CellDeputyRow[];
 }
 
-export type MinistryCellsTab = 'branches' | 'map' | 'analytics' | 'province';
+export type MinistryCellsTab =
+  | 'branches'
+  | 'map'
+  | 'analytics'
+  | 'rollups'
+  | 'reports'
+  | 'province'
+  | 'leads'
+  | 'org';

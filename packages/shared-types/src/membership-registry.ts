@@ -175,7 +175,7 @@ export interface MembershipCelebrationsDto {
 
 export interface CelebrationEmailTemplateDto {
   id: string;
-  kind: 'BIRTHDAY' | 'ANNIVERSARY';
+  kind: 'BIRTHDAY' | 'ANNIVERSARY' | 'CELL_WELCOME';
   subject: string;
   bodyHtml: string;
   isActive: boolean;

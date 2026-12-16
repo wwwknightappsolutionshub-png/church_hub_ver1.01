@@ -742,6 +742,7 @@ export class OutreachService {
       email?: string;
       notes?: string;
       referredBy?: string;
+      postcode?: string;
       gdprConsent?: boolean;
     },
   ) {
@@ -757,11 +758,17 @@ export class OutreachService {
     return this.captureContact(
       qr.churchId,
       {
-        ...data,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        phone: data.phone ?? '',
         email: email || undefined,
+        notes: data.notes,
+        referredBy: data.referredBy,
+        postcode: data.postcode,
         qrCodeId: qr.id,
         evangelistId,
-        referredBy: data.referredBy,
+        gdprConsent: data.gdprConsent ?? false,
+        photoConsent: false,
         sendWelcome: false,
       },
       { captureSource: 'PUBLIC_QR' },

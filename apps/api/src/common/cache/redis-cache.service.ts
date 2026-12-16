@@ -73,6 +73,26 @@ export class RedisCacheService implements OnModuleDestroy {
     return JSON.parse(entry.value) as T;
   }
 
+  /** True when this process wins the first claim in the TTL window (Redis SET NX or memory equivalent). */
+  async setIfAbsent(key: string, ttlSeconds = DEFAULT_TTL_SEC): Promise<boolean> {
+    if (this.redis && this.redisReady) {
+      try {
+        const result = await this.redis.set(key, '1', 'EX', ttlSeconds, 'NX');
+        return result === 'OK';
+      } catch {
+        /* fallback */
+      }
+    }
+    this.pruneMemory();
+    const entry = this.memory.get(key);
+    if (entry && entry.expiresAt > Date.now()) return false;
+    this.memory.set(key, {
+      value: '"1"',
+      expiresAt: Date.now() + ttlSeconds * 1000,
+    });
+    return true;
+  }
+
   async set(key: string, value: unknown, ttlSeconds = DEFAULT_TTL_SEC): Promise<void> {
     const payload = JSON.stringify(value);
     if (this.redis && this.redisReady) {

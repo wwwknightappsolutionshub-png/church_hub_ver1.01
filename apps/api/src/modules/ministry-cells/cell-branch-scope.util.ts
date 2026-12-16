@@ -1,4 +1,5 @@
 import type { MinistryCellsRole } from './ministry-cells-access.service';
+import { cellBranchScopeForOrgZones } from './cell-org-scope.util';
 
 /** Prisma where fragment: church branches visible to a resolved Ministry/Cells role. */
 export function cellBranchScopeWhere(
@@ -8,7 +9,14 @@ export function cellBranchScopeWhere(
   leaderProvinceId: string | null,
   deputyBranchIds: string[] = [],
   deputyProvinceIds: string[] = [],
-): { churchId: string; id?: string | { in: string[] }; provinceId?: string | { in: string[] } } {
+  scopedZoneOrgUnitIds: string[] = [],
+): { churchId: string; id?: string | { in: string[] }; provinceId?: string | { in: string[] }; zoneOrgUnitId?: string | { in: string[] } } {
+  if (
+    (role === 'zonalLeader' || role === 'districtLeader') &&
+    scopedZoneOrgUnitIds.length
+  ) {
+    return cellBranchScopeForOrgZones(churchId, scopedZoneOrgUnitIds);
+  }
   if (role === 'cellLeader') {
     const ids = Array.from(
       new Set([...(leaderBranchId ? [leaderBranchId] : []), ...deputyBranchIds]),

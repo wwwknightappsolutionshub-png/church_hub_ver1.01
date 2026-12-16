@@ -10,6 +10,11 @@ describe('Cell roll call workspace isolation', () => {
   it('denies provincial leader roll-call write on cells in their province (minister-only)', async () => {
     const prisma = {
       church: { findUnique: jest.fn().mockResolvedValue({ settings: {} }) },
+      user: {
+        findFirst: jest.fn().mockImplementation(({ where }: { where: { id?: string } }) =>
+          Promise.resolve(where?.id ? { id: where.id, isActive: true } : null),
+        ),
+      },
       userRole: { findMany: jest.fn().mockResolvedValue([]) },
       cellProvince: {
         findFirst: jest.fn().mockResolvedValue({ id: 'prov-1' }),
@@ -34,6 +39,11 @@ describe('Cell roll call workspace isolation', () => {
     const minister = { userId: 'min-user', churchId, roles: ['CELL_MINISTER'] };
     const prisma = {
       church: { findUnique: jest.fn().mockResolvedValue({ settings: {} }) },
+      user: {
+        findFirst: jest.fn().mockImplementation(({ where }: { where: { id?: string } }) =>
+          Promise.resolve(where?.id ? { id: where.id, isActive: true } : null),
+        ),
+      },
       userRole: { findMany: jest.fn().mockResolvedValue([]) },
       cellProvince: { findFirst: jest.fn().mockResolvedValue(null) },
       cellBranch: {

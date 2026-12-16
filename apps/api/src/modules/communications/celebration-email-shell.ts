@@ -3,6 +3,7 @@ export const CELEBRATION_BRAND = '#1e3a5f';
 export const CELEBRATION_ACCENT = '#c9a227';
 export const CELEBRATION_BIRTHDAY_ACCENT = '#d97706';
 export const CELEBRATION_ANNIVERSARY_ACCENT = '#7c3aed';
+export const CELEBRATION_CELL_WELCOME_ACCENT = '#0d9488';
 
 export function celebrationEmailShell(params: {
   eyebrow: string;
@@ -76,4 +77,19 @@ export const BRANDED_ANNIVERSARY_BODY = celebrationEmailShell({
 <p>We rejoice with you as <strong>{{churchName}}</strong> celebrates this special milestone.</p>
 <p>May God continue to strengthen, bless, and guide you in the seasons ahead. We are honoured to walk alongside you.</p>
 <p style="margin-top:24px;color:#64748b;font-size:14px;">With love and prayers,<br/><strong>Your church family</strong></p>`,
+});
+
+export const BRANDED_CELL_WELCOME_BODY = celebrationEmailShell({
+  eyebrow: 'Cell family',
+  headline: 'You have been added to the family of God',
+  subhead: '{{cellName}} · {{churchName}}',
+  accentColor: CELEBRATION_CELL_WELCOME_ACCENT,
+  bodyHtml: `${celebrationHighlightBox(
+    `<p style="margin:0;font-size:18px;font-weight:600;color:${CELEBRATION_BRAND};">Hello {{firstName}},</p>`,
+    CELEBRATION_CELL_WELCOME_ACCENT,
+  )}
+<p>We are glad to welcome you to <strong>{{cellName}}</strong>. It is our way of getting to know you personally and share in your joy.</p>
+<p>Feel free to connect, commit, and belong to the family — you shall be glad you did.</p>
+<p>The Cell Minister — <strong>{{ministerName}}</strong> — will reach out to you shortly to welcome you in person and share more about our activities.</p>
+<p>Once again, welcome to the family and God bless you.</p>`,
 });

@@ -15,6 +15,14 @@ import { MinistryCellsMapService } from './ministry-cells-map.service';
 import { CacheModule } from '../../common/cache/cache.module';
 import { AccessModule } from '../access/access.module';
 import { MinistryCellsSuggestModule } from './ministry-cells-suggest.module';
+import { FollowUpModule } from '../follow-up/follow-up.module';
+import { CellMembershipLeadsService } from './cell-membership-leads.service';
+import { CellOrgHierarchyService } from './cell-org-hierarchy.service';
+import { CellOrgMigrationService } from './cell-org-migration.service';
+import { CellOrgRollupsService } from './cell-org-rollups.service';
+import { CellReportPackagesService } from './cell-report-packages.service';
+import { CellReportPackageSlaService } from './cell-report-package-sla.service';
+import { CellReportPackageSlaScheduler } from './cell-report-package-sla.scheduler';
 
 @Module({
   imports: [
@@ -29,6 +37,7 @@ import { MinistryCellsSuggestModule } from './ministry-cells-suggest.module';
     SecurityAuditModule,
     AuthModule,
     forwardRef(() => AutomationModule),
+    forwardRef(() => FollowUpModule),
   ],
   controllers: [MinistryCellsController],
   providers: [
@@ -36,6 +45,13 @@ import { MinistryCellsSuggestModule } from './ministry-cells-suggest.module';
     MinistryCellsDigestScheduler,
     WsfConnectService,
     MinistryCellsMapService,
+    CellMembershipLeadsService,
+    CellOrgHierarchyService,
+    CellOrgMigrationService,
+    CellOrgRollupsService,
+    CellReportPackagesService,
+    CellReportPackageSlaService,
+    CellReportPackageSlaScheduler,
   ],
   exports: [
     MinistryCellsService,

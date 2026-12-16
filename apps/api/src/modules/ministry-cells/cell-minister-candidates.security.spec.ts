@@ -5,12 +5,7 @@ describe('cell minister candidate exclusions', () => {
   const admin = { userId: 'admin-1', churchId, roles: ['ADMIN'] } as never;
 
   it('excludes users who lead another cell or hold branch deputy roles', async () => {
-    const eligible = {
-      id: 'user-eligible',
-      firstName: 'Eli',
-      lastName: 'Gible',
-      email: 'eli@church.test',
-    };
+    const eligibleUserId = 'user-eligible';
     const ministerOther = 'user-minister-other';
     const deputyUser = 'user-deputy';
 
@@ -24,10 +19,29 @@ describe('cell minister candidate exclusions', () => {
       cellLeadershipDeputy: {
         findMany: jest.fn().mockResolvedValue([{ userId: deputyUser }]),
       },
-      user: {
-        findMany: jest.fn().mockResolvedValue([eligible]),
-        findFirst: jest.fn(),
+      member: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'member-eligible',
+            userId: eligibleUserId,
+            firstName: 'Eli',
+            lastName: 'Gible',
+            email: 'eli@church.test',
+            workEmail: null,
+            user: { id: eligibleUserId, isActive: true },
+          },
+          {
+            id: 'member-deputy',
+            userId: deputyUser,
+            firstName: 'Dep',
+            lastName: 'Uty',
+            email: 'dep@church.test',
+            workEmail: null,
+            user: { id: deputyUser, isActive: true },
+          },
+        ]),
       },
+      user: { findFirst: jest.fn() },
     };
 
     const access = {
@@ -45,18 +59,28 @@ describe('cell minister candidate exclusions', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
+      {} as never,
     );
 
     const result = await service.listCellMinisterCandidates(admin, churchId, {
       search: 'eli',
     });
 
-    expect(result).toEqual([eligible]);
-    expect(prisma.user.findMany).toHaveBeenCalledWith(
+    expect(result).toEqual([
+      {
+        memberId: 'member-eligible',
+        userId: eligibleUserId,
+        id: eligibleUserId,
+        firstName: 'Eli',
+        lastName: 'Gible',
+        email: 'eli@church.test',
+        needsLogin: false,
+      },
+    ]);
+    expect(prisma.member.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({
-          id: { notIn: expect.arrayContaining([ministerOther, deputyUser]) },
-        }),
+        where: expect.objectContaining({ churchId, deletedAt: null }),
       }),
     );
   });

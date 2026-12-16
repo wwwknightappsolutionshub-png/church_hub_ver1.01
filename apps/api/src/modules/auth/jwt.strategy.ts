@@ -17,7 +17,7 @@ type ActiveCacheEntry = {
 export class JwtStrategy extends PassportStrategy(Strategy) {
   /** Short TTL cache to avoid a DB hit on every authenticated request. */
   private readonly activeCache = new Map<string, ActiveCacheEntry>();
-  private readonly cacheTtlMs = 15_000;
+  private readonly cacheTtlMs = 5_000;
 
   constructor(
     config: ConfigService,

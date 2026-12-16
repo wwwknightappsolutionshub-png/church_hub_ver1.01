@@ -15,8 +15,11 @@ import {
   Plus,
   RefreshCw,
   Search,
+  UserPlus,
   Users,
   X,
+  Layers,
+  FileText,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { UpdateCellBranchSchema } from '@church-hub/shared-types';
@@ -61,6 +64,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { CellMembershipLeadsPanel } from '@/components/ministry-cells/CellMembershipLeadsPanel';
+import { CellOrgHierarchyPanel } from '@/components/ministry-cells/CellOrgHierarchyPanel';
+import { CellOrgRollupsPanel } from '@/components/ministry-cells/CellOrgRollupsPanel';
+import { CellReportPackagesPanel } from '@/components/ministry-cells/CellReportPackagesPanel';
 
 function apiError(err: AxiosError | null) {
   const status = err?.response?.status;
@@ -406,7 +413,18 @@ export function MinistryCellsApp() {
     );
   }
 
-  const isCellWorkspace = ctx.role === 'cellLeader';
+  const isCellWorkspace = ctx.role === 'cellLeader' && !ctx.hubOrgRole;
+  const canViewLeads = !!ctx.canViewLeads;
+  const canViewOrgRollups = !!ctx.canViewOrgRollups;
+  const canViewReportPackages = !!ctx.canViewReportPackages;
+  const canConfigureOrg = ctx.canConfigureOrgLadder ?? (ctx.role === 'admin' || ctx.role === 'pastor');
+  const canViewOrg = ctx.canViewOrgStructure ?? canConfigureOrg;
+  const hubProvincial =
+    ctx.role === 'provincialLeader' || ctx.hubOrgRole === 'provincialLeader';
+  const canReparentOrg =
+    ctx.role === 'admin' ||
+    ctx.role === 'pastor' ||
+    (hubProvincial && !ctx.isDeputy && !ctx.isOrgAssistant);
   const mapTab = { id: 'map' as const, label: 'Cell map', icon: MapPin };
   const tabs = isCellWorkspace
     ? [
@@ -419,9 +437,19 @@ export function MinistryCellsApp() {
         ...(ctx.canViewAnalytics
           ? [{ id: 'analytics' as const, label: 'Performance Analytics', icon: BarChart3 }]
           : []),
-        ...(ctx.role === 'provincialLeader' && ctx.leaderProvinceId
+        ...(canViewOrgRollups
+          ? [{ id: 'rollups' as const, label: 'Area rollups', icon: Layers }]
+          : []),
+        ...(canViewReportPackages
+          ? [{ id: 'reports' as const, label: 'Report packages', icon: FileText }]
+          : []),
+        ...(hubProvincial && ctx.leaderProvinceId
           ? [{ id: 'province' as const, label: 'Province attendance', icon: BarChart3 }]
           : []),
+        ...(canViewLeads
+          ? [{ id: 'leads' as const, label: 'Cell Membership Leads', icon: UserPlus }]
+          : []),
+        ...(canViewOrg ? [{ id: 'org' as const, label: 'Org structure', icon: Layers }] : []),
       ];
 
   const showBranchDetail = Boolean(selectedBranchId && branchDetail && detailProps);
@@ -713,7 +741,7 @@ export function MinistryCellsApp() {
 
       {tab === 'map' && <MinistryCellsMapView />}
 
-      {tab === 'province' && ctx.role === 'provincialLeader' && ctx.leaderProvinceId && (
+      {tab === 'province' && hubProvincial && ctx.leaderProvinceId && (
         <div className="space-y-4">
           {!ctx.isDeputy ? (
             <CellDeputyAssignPanel
@@ -728,6 +756,18 @@ export function MinistryCellsApp() {
           </div>
         </div>
       )}
+
+      {tab === 'leads' && canViewLeads ? <CellMembershipLeadsPanel /> : null}
+
+      {tab === 'rollups' && canViewOrgRollups ? <CellOrgRollupsPanel /> : null}
+
+      {tab === 'reports' && canViewReportPackages ? (
+        <CellReportPackagesPanel ctx={ctx} />
+      ) : null}
+
+      {tab === 'org' && canViewOrg ? (
+        <CellOrgHierarchyPanel canConfigure={canConfigureOrg} canReparent={canReparentOrg} />
+      ) : null}
 
       {tab === 'analytics' && ctx.canViewAnalytics && (
         <MinistryCellsAnalyticsPanel

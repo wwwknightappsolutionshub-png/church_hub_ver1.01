@@ -15,6 +15,11 @@ describe('Ministry cells cross-tenant IDOR', () => {
       church: {
         findUnique: jest.fn().mockResolvedValue({ settings: {} }),
       },
+      user: {
+        findFirst: jest.fn().mockImplementation(({ where }: { where: { id?: string } }) =>
+          Promise.resolve(where?.id ? { id: where.id } : null),
+        ),
+      },
       userRole: { findMany: jest.fn().mockResolvedValue([]) },
       cellProvince: { findFirst: jest.fn().mockResolvedValue(null) },
       cellBranch: {
@@ -52,6 +57,9 @@ describe('Ministry cells cross-tenant IDOR', () => {
     const otherBranch = 'branch-other';
     const prisma = {
       church: { findUnique: jest.fn().mockResolvedValue({ settings: {} }) },
+      user: {
+        findFirst: jest.fn().mockResolvedValue({ id: ministerA.userId }),
+      },
       userRole: { findMany: jest.fn().mockResolvedValue([]) },
       cellProvince: { findFirst: jest.fn().mockResolvedValue(null) },
       cellBranch: {
@@ -129,6 +137,9 @@ describe('Ministry cells cross-tenant IDOR', () => {
         findUnique: jest.fn().mockResolvedValue({
           settings: { tenantModules: { ministryCells: true } },
         }),
+      },
+      user: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'user-a' }),
       },
       userRole: { findMany: jest.fn().mockResolvedValue([{ role: { name: 'ADMIN' } }]) },
       cellProvince: { findFirst: jest.fn().mockResolvedValue(null) },
@@ -233,5 +244,15 @@ describe('Ministry cells cross-tenant IDOR', () => {
     expect(prisma.member.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: memberId, churchId: churchA } }),
     );
+  });
+
+  it('denies cell membership leads hub when JWT church does not match route church', async () => {
+    const access = accessWithBranch('branch-a', churchA);
+    await expect(
+      access.assertCellMembershipLeadsHub(
+        { userId: 'admin-a', churchId: churchA, roles: ['ADMIN'] } as never,
+        churchB,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

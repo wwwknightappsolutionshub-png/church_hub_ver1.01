@@ -14,6 +14,8 @@ import {
   emailFormatError,
   filterPhoneTyping,
   parseOptionalFlexiblePhone,
+  isValidUkPhone,
+  looksLikeUkPhone,
   phoneFormatError,
   PublicOutreachRegisterSchema,
   sanitizeEmail,
@@ -99,6 +101,7 @@ function CaptureForm() {
     email: '',
     referredBy: '',
     notes: '',
+    postcode: '',
     gdprConsent: false,
   });
 
@@ -173,6 +176,7 @@ function CaptureForm() {
       email: form.email.trim() || undefined,
       referredBy: form.referredBy.trim() || undefined,
       notes: form.notes.trim() || undefined,
+      postcode: form.postcode.trim() || undefined,
       gdprConsent: form.gdprConsent,
     });
     if (!parsed.success) {
@@ -329,6 +333,23 @@ function CaptureForm() {
                   </p>
                 )}
               </div>
+              {(isValidUkPhone(form.phone) || looksLikeUkPhone(form.phone)) && (
+                <div>
+                  <SpeakableField
+                    placeholder="Post code (optional)"
+                    value={form.postcode}
+                    onChange={(postcode) => setForm((f) => ({ ...f, postcode }))}
+                    autoComplete="postal-code"
+                    mode="replace"
+                  />
+                  <p
+                    className="mt-1 text-[10px] text-muted-foreground"
+                    title="Encourage the contact to give his postcode"
+                  >
+                    Encourage the contact to give his postcode
+                  </p>
+                </div>
+              )}
               <div>
                 <SpeakableField
                   ref={emailInputRef}
