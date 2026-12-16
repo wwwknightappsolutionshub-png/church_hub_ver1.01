@@ -19,6 +19,7 @@ describe('MembershipService member contact lookup (IDOR contract)', () => {
     {} as never,
     {} as never,
     contactIdentity as never,
+    {} as never,
   );
 
   beforeEach(() => {

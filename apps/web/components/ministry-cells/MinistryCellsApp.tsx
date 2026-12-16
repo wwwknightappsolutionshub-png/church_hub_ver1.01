@@ -101,6 +101,7 @@ export function MinistryCellsApp() {
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['ministry-cells'] });
+    queryClient.invalidateQueries({ queryKey: ['map', 'cell'] });
   };
 
   const sendCellDigest = async () => {

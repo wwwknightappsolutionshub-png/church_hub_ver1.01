@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -96,6 +97,7 @@ function OutreachCaptureFormInner({
   canOverrideDuplicate,
   onReadyForNext,
 }: OutreachCaptureFormProps & { onReadyForNext: () => void }) {
+  const queryClient = useQueryClient();
   const [duplicateBlock, setDuplicateBlock] = useState<{
     matches: Array<{ followUpId: string; contactName: string; stage: string }>;
     payload: FormData;
@@ -281,6 +283,7 @@ function OutreachCaptureFormInner({
         ...(allowDuplicateOverride ? { allowDuplicateOverride: true } : {}),
       });
       setDuplicateBlock(null);
+      void queryClient.invalidateQueries({ queryKey: ['map', 'outreach'] });
       toast.success('Successfully Added');
       await prepareNextCapture();
     } catch (err) {

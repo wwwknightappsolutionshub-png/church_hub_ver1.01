@@ -34,14 +34,14 @@ describe('Module tours tenant isolation', () => {
     prisma.user.findFirst.mockResolvedValue({ id: userA });
     prisma.userModuleTourProgress.upsert.mockResolvedValue({
       tourId: 'settings',
-      seenVersion: 1,
+      seenVersion: 2,
       status: 'completed',
       updatedAt: new Date(),
     });
 
     await service.upsertProgress(userA, churchA, 'settings', {
       status: 'completed',
-      version: 1,
+      version: 2,
     });
 
     expect(prisma.userModuleTourProgress.upsert).toHaveBeenCalledWith(

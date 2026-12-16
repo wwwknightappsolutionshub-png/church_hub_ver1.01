@@ -71,6 +71,41 @@ describe('Ministry cells map tenant scoping', () => {
     );
   });
 
+  it('revision uses tenant scope and returns stable hash without geocode', async () => {
+    const prisma = {
+      cellBranch: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'b1',
+            postcode: 'SW1A 1AA',
+            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+          },
+        ]),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    };
+    const access = {
+      assertCanAccess: jest.fn().mockResolvedValue({
+        role: 'admin',
+        leaderBranchId: null,
+        leaderProvinceId: null,
+        deputyBranchIds: [],
+        deputyProvinceIds: [],
+      }),
+    };
+    const service = new MinistryCellsMapService(
+      prisma as never,
+      access as never,
+      {} as never,
+      { get: jest.fn(), set: jest.fn() } as never,
+    );
+    const rev = await service.getCellMapRevision(userA as never, churchA);
+    expect(rev.pinCount).toBe(1);
+    expect(rev.revision).toHaveLength(16);
+    expect(prisma.cellBranch.findMany).toHaveBeenCalled();
+    expect(prisma.cellBranch.count).toHaveBeenCalled();
+  });
+
   it('denies when access service rejects user', async () => {
     const access = {
       assertCanAccess: jest.fn().mockRejectedValue(new ForbiddenException()),

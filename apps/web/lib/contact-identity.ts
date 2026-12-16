@@ -64,13 +64,11 @@ export async function checkOutreachPublicContact(
   if (!params.toString()) return { available: true, message: null };
   const res = await publicApi.get<{
     available: boolean;
-    exists: boolean;
     message: string | null;
   }>(`${publicApiBaseUrl()}/outreach/register/${encodeURIComponent(code)}/check-contact?${params}`);
-  const exists = res.data.exists || !res.data.available;
   return {
-    available: !exists,
-    message: exists ? (res.data.message ?? CONTACT_IDENTITY_EXISTS_MESSAGE) : null,
+    available: res.data.available,
+    message: res.data.available ? null : (res.data.message ?? CONTACT_IDENTITY_EXISTS_MESSAGE),
   };
 }
 

@@ -36,7 +36,7 @@ export class ChurchLandingPublicController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Throttle({ default: { limit: 12, ttl: 60_000 } })
   @Get(':slug/membership/check-contact')
   @ApiOperation({ summary: 'Public check: member/user email or phone already on file' })
   checkMembershipContact(

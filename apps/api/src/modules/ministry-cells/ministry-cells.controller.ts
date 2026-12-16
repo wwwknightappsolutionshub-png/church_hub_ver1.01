@@ -10,6 +10,7 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -334,6 +335,28 @@ export class MinistryCellsController {
   @ApiOperation({ summary: 'Current user Ministry/Cells role and permissions' })
   getContext(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
     return this.service.getContext(user, churchId);
+  }
+
+  @Get('cell-map/preview')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Static SVG pin preview (no CARTO tiles)' })
+  async getCellMapPreview(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Res({ passthrough: false }) res: import('express').Response,
+  ) {
+    const { svg, revision } = await this.cellMap.getCellMapPreviewSvg(user, churchId);
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('ETag', `"${revision}"`);
+    res.send(svg);
+  }
+
+  @Get('cell-map/revision')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Revision hash for cell map pins (cheap; no geocode)' })
+  getCellMapRevision(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.cellMap.getCellMapRevision(user, churchId);
   }
 
   @Get('cell-map')

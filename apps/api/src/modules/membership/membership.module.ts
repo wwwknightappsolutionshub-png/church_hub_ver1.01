@@ -26,9 +26,11 @@ import { ChurchChopPoolService } from './church-chop-pool.service';
 import { ChurchChopPoolDigestScheduler } from './church-chop-pool-digest.scheduler';
 import { ChopSubmitAccessService } from './chop-submit-access.service';
 import { MinistryCellsSuggestModule } from '../ministry-cells/ministry-cells-suggest.module';
+import { CacheModule } from '../../common/cache/cache.module';
 
 @Module({
   imports: [
+    CacheModule,
     forwardRef(() => AuthModule),
     forwardRef(() => MinistryCellsSuggestModule),
     forwardRef(() => FollowUpModule),

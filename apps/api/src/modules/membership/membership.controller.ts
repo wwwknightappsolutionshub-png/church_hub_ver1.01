@@ -134,6 +134,8 @@ export class MembershipController {
   }
 
   @Get('stats')
+  @Roles('ADMIN', 'PASTOR', 'LEADER')
+  @ApiOperation({ summary: 'Membership counts by status (leadership)' })
   getStats(@ChurchId() churchId: string) {
     return this.membershipService.getStats(churchId);
   }
@@ -704,6 +706,28 @@ export class MembershipController {
       birthdays: { ...data.birthdays, items: birthdays },
       anniversaries: { ...data.anniversaries, items: anniversaries },
     };
+  }
+
+  @Get('family-map/preview')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Static SVG family map preview (no CARTO tiles)' })
+  async getFamilyMapPreview(
+    @ChurchId() churchId: string,
+    @Res({ passthrough: false }) res: import('express').Response,
+  ) {
+    const { svg, revision } = await this.membershipFamilyMap.getFamilyMapPreviewSvg(churchId);
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('ETag', `"${revision}"`);
+    res.send(svg);
+  }
+
+  @Get('family-map/revision')
+  @Roles('ADMIN', 'PASTOR')
+  @ApiOperation({ summary: 'Revision hash for family map (no geocode)' })
+  getFamilyMapRevision(@ChurchId() churchId: string) {
+    return this.membershipFamilyMap.getFamilyMapRevision(churchId);
   }
 
   @Get('family-map')

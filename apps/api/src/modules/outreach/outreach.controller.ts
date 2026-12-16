@@ -9,6 +9,7 @@ import {
   Post,
   Query,
   Req,
+  Res,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { clientIpFromRequest } from '../auth/auth-client-ip.util';
@@ -161,6 +162,44 @@ export class OutreachController {
     @Query('campaignId') campaignId?: string,
   ) {
     return this.intelligence.teamScorecard(churchId, from, to, campaignId);
+  }
+
+  @Get('map-points/preview')
+  @ApiBearerAuth()
+  @Roles(...LEADER_ROLES)
+  @ModuleGate('followUp')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Static SVG outreach map preview (no CARTO tiles)' })
+  async mapPointsPreview(
+    @ChurchId() churchId: string,
+    @Res({ passthrough: false }) res: import('express').Response,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('campaignId') campaignId?: string,
+  ) {
+    const { svg, revision } = await this.intelligence.mapPointsPreviewSvg(
+      churchId,
+      from,
+      to,
+      campaignId,
+    );
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('ETag', `"${revision}"`);
+    res.send(svg);
+  }
+
+  @Get('map-points/revision')
+  @ApiBearerAuth()
+  @Roles(...LEADER_ROLES)
+  @ModuleGate('followUp')
+  mapPointsRevision(
+    @ChurchId() churchId: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('campaignId') campaignId?: string,
+  ) {
+    return this.intelligence.mapPointsRevision(churchId, from, to, campaignId);
   }
 
   @Get('map-points')
@@ -357,7 +396,7 @@ export class OutreachController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Throttle({ default: { limit: 12, ttl: 60_000 } })
   @Get('register/:code/check-email')
   @ApiOperation({ summary: 'Check if email already exists for this church (public)' })
   checkRegisterEmail(@Param('code') code: string, @Query('email') email?: string) {
@@ -365,7 +404,7 @@ export class OutreachController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Throttle({ default: { limit: 12, ttl: 60_000 } })
   @Get('register/:code/check-contact')
   @ApiOperation({ summary: 'Public check: member/user email or phone already on file' })
   checkRegisterContact(

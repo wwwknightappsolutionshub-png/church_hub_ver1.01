@@ -219,7 +219,7 @@ export class LandingMembershipService {
       ? optionalPhoneSchema.safeParse(phoneRaw.trim())
       : null;
     if ((email?.success && email.data) || (phone?.success && phone.data)) {
-      this.contactProbes.recordProbe({
+      await this.contactProbes.guardPublicContactProbe({
         churchId: church.id,
         ip: meta?.ipAddress,
         route: meta?.route ?? `GET /church-landing/${slug}/membership/check-contact`,

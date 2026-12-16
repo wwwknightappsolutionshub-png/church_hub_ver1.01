@@ -119,8 +119,7 @@ async function bootstrap() {
   app.setGlobalPrefix('api/v1');
 
   const isProd = isProdEnv();
-  const swaggerEnabled =
-    !isProd || process.env.ENABLE_SWAGGER === 'true' || process.env.ENABLE_SWAGGER === '1';
+  const swaggerEnabled = !isProd;
 
   if (swaggerEnabled) {
     const swaggerConfig = new DocumentBuilder()

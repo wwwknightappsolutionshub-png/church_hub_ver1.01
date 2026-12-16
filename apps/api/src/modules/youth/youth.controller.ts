@@ -340,8 +340,12 @@ export class YouthController {
 
   @Post('gamification/:memberId/badges/:badgeId')
   @Roles('ADMIN', 'PASTOR', 'LEADER', 'YOUTH_ADMIN')
-  awardBadge(@Param('memberId') memberId: string, @Param('badgeId') badgeId: string) {
-    return this.gamificationService.issueBadge(memberId, badgeId);
+  awardBadge(
+    @ChurchId() churchId: string,
+    @Param('memberId') memberId: string,
+    @Param('badgeId') badgeId: string,
+  ) {
+    return this.gamificationService.issueBadge(churchId, memberId, badgeId);
   }
 
   // Parents

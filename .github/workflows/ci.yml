@@ -63,6 +63,14 @@ jobs:
       - name: Type check
         run: pnpm type-check
 
+      - name: API security regression suite
+        run: pnpm --filter @church-hub/api test:security
+        env:
+          DATABASE_URL: postgresql://churchhub:churchhub@localhost:5432/churchhub
+          JWT_ACCESS_SECRET: test-access-secret-min-32-characters-long
+          JWT_REFRESH_SECRET: test-refresh-secret-min-32-characters-long
+          REDIS_ENABLED: 'false'
+
       - name: API unit tests
         run: pnpm --filter @church-hub/api test
         env:
@@ -79,7 +87,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://churchhub:churchhub@localhost:5432/churchhub
 
-      - name: API E2E (health + devotional hub)
+      - name: API E2E (health + devotional hub + IDOR)
         run: pnpm --filter @church-hub/api test:e2e
         env:
           DATABASE_URL: postgresql://churchhub:churchhub@localhost:5432/churchhub

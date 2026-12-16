@@ -37,6 +37,7 @@ export * from './children-ministry';
 export * from './wisdom365';
 export * from './module-tours';
 export * from './ministry-cells-map';
+export * from './map-revision';
 export * from './ministry-cells-suggest';
 export * from './cell-membership-leads';
 export * from './ministry-cells-org';

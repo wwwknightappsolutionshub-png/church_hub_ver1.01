@@ -705,9 +705,9 @@ export class OutreachService {
     const email = emailRaw ? sanitizeEmail(emailRaw) : '';
     const phone = phoneRaw ? normalizeChurchContactPhone(phoneRaw) : undefined;
     if (!email && !phone) {
-      return { available: true as const, exists: false as const, message: null };
+      return { available: true as const, message: null };
     }
-    this.contactProbes.recordProbe({
+    await this.contactProbes.guardPublicContactProbe({
       churchId: qr.churchId,
       ip: meta?.ipAddress,
       route: meta?.route ?? `GET /outreach/register/${code}/check-contact`,
@@ -716,20 +716,21 @@ export class OutreachService {
       emails: email ? [email] : [],
       phones: phone ? [phone] : [],
     });
-    const exists = conflicts.length > 0;
-    return {
-      available: !exists,
-      exists,
-      message: exists ? CONTACT_IDENTITY_EXISTS_MESSAGE : null,
-    };
+    if (conflicts.length > 0) {
+      return {
+        available: false as const,
+        message: CONTACT_IDENTITY_EXISTS_MESSAGE,
+      };
+    }
+    return { available: true as const, message: null };
   }
 
   /** @deprecated Prefer checkRegisterContact — kept for older clients. */
   async checkRegisterEmail(code: string, emailRaw: string) {
     const result = await this.checkRegisterContact(code, emailRaw, undefined);
     return {
-      exists: result.exists,
-      message: result.message ?? CONTACT_IDENTITY_EXISTS_MESSAGE,
+      available: result.available,
+      message: result.message,
     };
   }
 

@@ -25,6 +25,7 @@ describe('ChurchStaffService delete security', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     );
 
     await expect(

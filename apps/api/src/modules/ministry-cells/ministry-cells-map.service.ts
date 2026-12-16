@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { sanitizeUkPostcode, type CellMapPinDto } from '@church-hub/shared-types';
+import { sanitizeUkPostcode, type CellMapPinDto, type MapRevisionDto } from '@church-hub/shared-types';
+import { mapRevisionDigest } from '../../common/maps/map-revision-hash.util';
+import { buildMapPreviewSvg } from '../../common/maps/map-preview-svg.util';
 import { GeoService } from '../geo/geo.service';
 import { PrismaService } from '../../prisma/prisma.module';
 import { RedisCacheService } from '../../common/cache/redis-cache.service';
@@ -82,6 +84,47 @@ export class MinistryCellsMapService {
     }
 
     return { pins, skipped };
+  }
+
+  async getCellMapRevision(user: AuthUser, churchId: string): Promise<MapRevisionDto> {
+    const ctx = await this.access.assertCanAccess(user, churchId);
+    const where = cellBranchWhereForContext(churchId, ctx);
+
+    const branches = await this.prisma.cellBranch.findMany({
+      where: { ...where, postcode: { not: null } },
+      select: { id: true, postcode: true, updatedAt: true },
+      take: MAX_BRANCHES_TO_GEOCODE,
+    });
+
+    const withPostcode = branches.filter((b) => b.postcode?.trim());
+    const revision = mapRevisionDigest(
+      withPostcode.map(
+        (b) => `${b.id}:${sanitizeUkPostcode(b.postcode!.trim()).toLowerCase()}:${b.updatedAt.toISOString()}`,
+      ),
+    );
+
+    const totalWithField = await this.prisma.cellBranch.count({
+      where: { ...where, postcode: { not: null } },
+    });
+
+    return {
+      revision,
+      pinCount: withPostcode.length,
+      skipped: Math.max(0, totalWithField - withPostcode.length),
+    };
+  }
+
+  async getCellMapPreviewSvg(user: AuthUser, churchId: string): Promise<{ revision: string; svg: string }> {
+    const { revision } = await this.getCellMapRevision(user, churchId);
+    const cacheKey = `map-preview:cell:${churchId}:${revision}`;
+    const cached = await this.cache.get<string>(cacheKey);
+    if (cached) {
+      return { revision, svg: cached };
+    }
+    const { pins } = await this.getCellMapPins(user, churchId);
+    const svg = buildMapPreviewSvg(pins);
+    await this.cache.set(cacheKey, svg, 7 * 24 * 60 * 60);
+    return { revision, svg };
   }
 
   private rememberLocalGeocode(key: string, entry: GeocodeCacheEntry) {

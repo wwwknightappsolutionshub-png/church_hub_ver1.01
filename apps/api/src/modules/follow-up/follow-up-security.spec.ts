@@ -25,6 +25,7 @@ const followUpServiceDeps = (
     {} as never,
     (overrides?.contactIdentity ?? { assertUnique: jest.fn() }) as never,
     (overrides?.cellSuggest ?? { resolveBestBranchId: jest.fn() }) as never,
+    {} as never,
   ] as const;
 
 describe('Establishment security hardenings', () => {

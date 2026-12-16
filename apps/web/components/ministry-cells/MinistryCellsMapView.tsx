@@ -1,24 +1,14 @@
 'use client';
 
-import dynamic from 'next/dynamic';
-import { Loader2, MapPin } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import type { MinistryCellMapDto } from '@church-hub/shared-types';
-import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import type { LeafletMapPin } from '@/components/maps/LeafletPinMap';
-
-const LeafletPinMap = dynamic(
-  () => import('@/components/maps/LeafletPinMap').then((m) => m.LeafletPinMap),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-[min(70vh,520px)] items-center justify-center rounded-lg border border-border bg-muted/30">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    ),
-  },
-);
+import { MapPanel } from '@/components/maps/MapPanel';
+import type { LeafletMapPin } from '@/components/maps/InteractiveLeafletMap';
+import { MapPreviewImage } from '@/components/maps/MapPreviewImage';
+import { useMapData } from '@/lib/hooks/use-map-data';
+import { mapQueryKeys } from '@/lib/map-query-keys';
 
 function toMapPins(data: MinistryCellMapDto | undefined): LeafletMapPin[] {
   if (!data?.pins?.length) return [];
@@ -38,12 +28,16 @@ function toMapPins(data: MinistryCellMapDto | undefined): LeafletMapPin[] {
 }
 
 export function MinistryCellsMapView() {
-  const { data, isLoading, error, refetch } = useApiQuery<MinistryCellMapDto>(
-    ['ministry-cells-map'],
-    '/ministry-cells/cell-map',
-  );
+  const { data, dataLoading, dataError, refetchData, revision: revisionDto } = useMapData<MinistryCellMapDto>({
+    revisionKey: mapQueryKeys.cellRevision(),
+    dataKey: mapQueryKeys.cellData,
+    revisionUrl: '/ministry-cells/cell-map/revision',
+    dataUrl: '/ministry-cells/cell-map',
+  });
 
   const pins = toMapPins(data);
+  const skipped = data?.skipped ?? revisionDto?.skipped;
+  const mapRevision = revisionDto?.revision;
 
   return (
     <div className="space-y-4" data-tour="cell-map-panel" data-testid="ministry-cells-map">
@@ -59,39 +53,33 @@ export function MinistryCellsMapView() {
               appear here.
             </CardDescription>
           </div>
-          {!isLoading && data ? (
+          {!dataLoading && (pins.length > 0 || (skipped ?? 0) > 0) ? (
             <div className="flex gap-2 sm:justify-end">
               <Badge variant="secondary">{pins.length} pinned</Badge>
-              {data.skipped > 0 ? (
-                <Badge variant="outline">{data.skipped} without coordinates</Badge>
+              {skipped != null && skipped > 0 ? (
+                <Badge variant="outline">{skipped} without coordinates</Badge>
               ) : null}
             </div>
           ) : null}
         </CardHeader>
         <CardContent>
-          {isLoading ? (
-            <div className="flex h-[min(70vh,520px)] items-center justify-center">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            </div>
-          ) : error ? (
-            <div className="py-12 text-center text-sm">
-              <p className="text-destructive">Could not load cell map data.</p>
-              <button
-                type="button"
-                className="mt-3 font-semibold text-primary underline"
-                onClick={() => refetch()}
-              >
-                Retry
-              </button>
-            </div>
-          ) : pins.length === 0 ? (
-            <p className="py-12 text-center text-sm text-muted-foreground">
-              No cells with a valid postcode yet. Open a cell and add a UK postcode to see it on the
-              map.
-            </p>
-          ) : (
-            <LeafletPinMap pins={pins} testId="cell-map-canvas" />
-          )}
+          <MapPanel
+            pins={pins}
+            isLoading={dataLoading}
+            error={dataError}
+            onRetry={() => void refetchData()}
+            emptyMessage="No cells with a valid postcode yet. Open a cell and add a UK postcode to see it on the map."
+            testId="cell-map"
+            previewSlot={
+              pins.length > 0 ? (
+                <MapPreviewImage
+                  previewUrl="/ministry-cells/cell-map/preview"
+                  revision={mapRevision}
+                  testId="cell-map-preview"
+                />
+              ) : null
+            }
+          />
         </CardContent>
       </Card>
     </div>
