@@ -42,7 +42,7 @@ async function main() {
       return;
     }
     const platformAdmin = await prisma.user.findFirst({
-      where: { roles: { some: { role: { name: 'PLATFORM_ADMIN' } } } } },
+      where: { roles: { some: { role: { name: 'PLATFORM_ADMIN' } } } },
       select: { id: true },
     });
     if (!platformAdmin) {
