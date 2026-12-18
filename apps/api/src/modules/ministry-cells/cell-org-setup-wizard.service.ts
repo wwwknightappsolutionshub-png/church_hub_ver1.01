@@ -26,6 +26,7 @@ import { CellOrgHierarchyService } from './cell-org-hierarchy.service';
 import { SecurityAuditService } from '../../common/security/security-audit.service';
 import { isMinistryCellsOrgConfigurator } from './cell-hub-scope.util';
 import { GeoService } from '../geo/geo.service';
+import { syncWsfOrgMinisterRolesForUser } from './cell-org-minister-role.util';
 
 function isWizardSnapshot(raw: unknown): raw is CellOrgSetupWizardDraft {
   const parsed = CellOrgSetupWizardDraftSchema.safeParse(raw);
@@ -454,11 +455,6 @@ export class CellOrgSetupWizardService {
           throw new BadRequestException('Invalid tree parent during publish');
         }
 
-        const provinceForUnit =
-          node.levelKey === 'province'
-            ? cellProvinceId
-            : this.resolveProvinceIdForNode(node, draft.nodes, clientToProvinceId);
-
         const referencePostcode =
           node.levelKey === 'district' || node.levelKey === 'zone'
             ? await this.normalizeRefPostcode(node.levelKey, node.referencePostcode ?? null)
@@ -474,7 +470,8 @@ export class CellOrgSetupWizardService {
             name: node.name,
             leaderUserId: node.leaderUserId ?? null,
             referencePostcode,
-            cellProvinceId: provinceForUnit,
+            // cellProvinceId is unique per org unit — only the province-level row links the legacy province.
+            cellProvinceId: node.levelKey === 'province' ? cellProvinceId : null,
           },
         });
         clientToUnitId.set(node.clientKey, unitId);
@@ -527,6 +524,13 @@ export class CellOrgSetupWizardService {
 
     await this.hierarchy.setHierarchyEnabled(churchId, true);
 
+    const leaderUserIds = new Set(
+      draft.nodes.map((n) => n.leaderUserId).filter((id): id is string => Boolean(id)),
+    );
+    for (const leaderId of leaderUserIds) {
+      await syncWsfOrgMinisterRolesForUser(this.prisma, churchId, leaderId);
+    }
+
     await this.securityAudit.append({
       churchId,
       actorId: user.userId,
@@ -536,30 +540,6 @@ export class CellOrgSetupWizardService {
     });
 
     return this.hierarchy.getTree(user, churchId);
-  }
-
-  private resolveProvinceIdForNode(
-    node: CellOrgSetupWizardNode,
-    all: CellOrgSetupWizardNode[],
-    provinceByClient: Map<string, string>,
-  ): string | null {
-    let current: CellOrgSetupWizardNode | undefined = node;
-    const byKey = new Map(all.map((n) => [n.clientKey, n]));
-    const seen = new Set<string>();
-    while (current && !seen.has(current.clientKey)) {
-      seen.add(current.clientKey);
-      if (current.levelKey === 'province') {
-        return (
-          current.cellProvinceId ??
-          provinceByClient.get(current.clientKey) ??
-          null
-        );
-      }
-      current = current.parentClientKey
-        ? byKey.get(current.parentClientKey)
-        : undefined;
-    }
-    return null;
   }
 
   private sortNodesForCreate(nodes: CellOrgSetupWizardNode[]): CellOrgSetupWizardNode[] {

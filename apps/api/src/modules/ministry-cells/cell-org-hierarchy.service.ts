@@ -454,15 +454,14 @@ export class CellOrgHierarchyService {
     const referencePostcode = parsed.referencePostcode
       ? ((await this.normalizeReferencePostcode(childLevel, parsed.referencePostcode)) ?? null)
       : null;
-    const provinceId = await this.provinceIdForUnit(churchId, parent);
-  const created = await this.prisma.cellOrgUnit.create({
+    const created = await this.prisma.cellOrgUnit.create({
       data: {
         churchId,
         parentId: parsed.parentId,
         name: parsed.name,
         levelKey: levelKeyToPrisma(childLevel),
         referencePostcode,
-        cellProvinceId: provinceId,
+        cellProvinceId: null,
       },
     });
     await this.securityAudit.append({
