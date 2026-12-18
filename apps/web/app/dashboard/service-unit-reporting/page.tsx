@@ -62,7 +62,7 @@ export default function ServiceUnitReportingPage() {
     <DashboardModuleShell
       eyebrow="Workforce"
       title="Service Unit Reporting"
-      moduleTourId="service-unit-reporting"
+      moduleTourId="serviceUnitReporting"
       description={MODULE_DESCRIPTIONS.serviceUnitReporting}
       badge={
         <Badge className="border border-amber-200/45 bg-amber-400/25 px-3 py-1 text-amber-50 shadow-sm">

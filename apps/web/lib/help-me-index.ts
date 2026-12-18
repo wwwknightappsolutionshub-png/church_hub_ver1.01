@@ -15,6 +15,7 @@ const TOUR_ROUTES: Record<ModuleTourId, string> = {
   outreach: '/dashboard/outreach',
   ministryCells: '/dashboard/ministry-cells',
   analytics: '/dashboard/analytics',
+  serviceUnitReporting: '/dashboard/service-unit-reporting',
   membership: '/dashboard/membership/members',
   settings: '/dashboard/settings',
 };

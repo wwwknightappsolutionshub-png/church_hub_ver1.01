@@ -78,6 +78,14 @@ export const MODULE_TOUR_STEPS: Record<ModuleTourId, ModuleTourStepDef[]> = {
       description: 'Narrow by period or unit. Export CSV or PDF for leadership meetings when you need a snapshot.',
     },
   ],
+  serviceUnitReporting: [
+    {
+      element: '[data-tour="module-hero"]',
+      title: 'Service unit reporting',
+      description:
+        'Sunday attendance, monthly unit reports, growth, and aggregate roll call — scoped to your workforce units.',
+    },
+  ],
   membership: [
     {
       element: '[data-tour="module-hero"]',

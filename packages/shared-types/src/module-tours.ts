@@ -5,6 +5,7 @@ export const MODULE_TOUR_IDS = [
   'outreach',
   'ministryCells',
   'analytics',
+  'serviceUnitReporting',
   'membership',
   'settings',
 ] as const;
@@ -17,6 +18,7 @@ export const MODULE_TOUR_VERSIONS: Record<ModuleTourId, number> = {
   outreach: 2,
   ministryCells: 2,
   analytics: 2,
+  serviceUnitReporting: 1,
   membership: 2,
   settings: 2,
 };
