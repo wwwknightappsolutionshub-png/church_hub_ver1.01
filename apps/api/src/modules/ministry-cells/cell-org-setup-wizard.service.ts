@@ -167,6 +167,7 @@ export class CellOrgSetupWizardService {
 
     const parsed = CellOrgSetupWizardDraftSchema.parse(raw);
     this.validateDraftStructure(parsed);
+    await this.assertDraftTenantRefs(churchId, parsed);
 
     const existingV1 = await this.prisma.cellOrgMigration.findFirst({
       where: { churchId, status: 'PENDING' },
@@ -236,6 +237,46 @@ export class CellOrgSetupWizardService {
       if (enabled.has('province')) return 'province';
     }
     return null;
+  }
+
+  private async assertDraftTenantRefs(churchId: string, draft: CellOrgSetupWizardDraft) {
+    const userIds = new Set<string>();
+    const branchIds = new Set<string>();
+    const provinceIds = new Set<string>();
+
+    for (const node of draft.nodes) {
+      if (node.leaderUserId) userIds.add(node.leaderUserId);
+      for (const uid of node.assistantUserIds ?? []) userIds.add(uid);
+      if (node.cellProvinceId) provinceIds.add(node.cellProvinceId);
+      for (const bid of node.branchIds ?? []) branchIds.add(bid);
+    }
+
+    if (userIds.size) {
+      const count = await this.prisma.user.count({
+        where: { churchId, isActive: true, id: { in: [...userIds] } },
+      });
+      if (count !== userIds.size) {
+        throw new BadRequestException('Draft references a leader or assistant outside this church');
+      }
+    }
+
+    if (provinceIds.size) {
+      const count = await this.prisma.cellProvince.count({
+        where: { churchId, id: { in: [...provinceIds] } },
+      });
+      if (count !== provinceIds.size) {
+        throw new BadRequestException('Draft links a province that does not belong to this church');
+      }
+    }
+
+    if (branchIds.size) {
+      const count = await this.prisma.cellBranch.count({
+        where: { churchId, id: { in: [...branchIds] } },
+      });
+      if (count !== branchIds.size) {
+        throw new BadRequestException('Draft assigns a cell branch that does not belong to this church');
+      }
+    }
   }
 
   private validateDraftStructure(draft: CellOrgSetupWizardDraft) {
@@ -325,6 +366,7 @@ export class CellOrgSetupWizardService {
       );
     }
     this.validateDraftStructure(draft);
+    await this.assertDraftTenantRefs(churchId, draft);
 
     const provinceEnabled = draft.ladder.levels.some((l) => l.key === 'province' && l.enabled);
     const provinceNodes = draft.nodes.filter((n) => n.levelKey === 'province');

@@ -16,6 +16,7 @@ import { SmsAdapter } from '../notifications/adapters/sms.adapter';
 import { trySendWhatsApp } from '../notifications/try-send-whatsapp';
 import {
   CHURCH_ASSIGNABLE_ROLES,
+  type ChurchAssignableRole,
   CreateChurchStaffDto,
   CreatePastoralOfficerDto,
   UpdateChurchStaffDto,
@@ -220,12 +221,16 @@ export class ChurchStaffService {
 
   /** Grant WSF Secretary (WSF_ADMIN) to an existing church user from the directory. */
   async assignWsfSecretary(churchId: string, actorUserId: string, userId: string) {
+    if (userId === actorUserId) {
+      throw new BadRequestException('Use church staff settings to change your own roles');
+    }
     const user = await this.prisma.user.findFirst({
       where: { id: userId, churchId, isActive: true },
       include: { roles: { include: { role: true } } },
     });
     if (!user) throw new NotFoundException('User not found in this church');
     const current = user.roles.map((r) => r.role.name);
+    this.assertStaffRoleGrantTarget(current);
     if (current.includes('WSF_ADMIN')) {
       throw new ConflictException('This person is already a WSF Secretary');
     }
@@ -233,8 +238,17 @@ export class ChurchStaffService {
       throw new BadRequestException('WSF Lead Pastor already has full command centre access');
     }
     await this.assertCanCreate(actorUserId, churchId, ['WSF_ADMIN']);
-    const merged = [...new Set([...current, 'WSF_ADMIN'])];
-    return this.update(churchId, userId, actorUserId, { roles: merged });
+    const merged = [...new Set([...current, 'WSF_ADMIN'])] as ChurchAssignableRole[];
+    await this.assertCanModify(actorUserId, churchId, user, merged);
+    const updated = await this.update(churchId, userId, actorUserId, { roles: merged });
+    await this.securityAudit.append({
+      churchId,
+      actorId: actorUserId,
+      action: 'STAFF_WSF_SECRETARY_ASSIGNED',
+      targetType: 'User',
+      targetId: userId,
+    });
+    return updated;
   }
 
   /** Church Officers page — admin-only; pastor or assistant pastor role only. */
@@ -361,6 +375,10 @@ export class ChurchStaffService {
       },
     });
     if (!user) throw new NotFoundException('Staff user not found');
+
+    if (dto.roles?.length) {
+      this.assertStaffRoleGrantTarget(user.roles.map((r) => r.role.name));
+    }
 
     await this.assertCanModify(actorUserId, churchId, user, dto.roles);
 
@@ -587,6 +605,12 @@ export class ChurchStaffService {
   }
 
   /** Lead PASTOR+ADMIN dual role is platform provisioning only — block privilege cloning via church APIs. */
+  private assertStaffRoleGrantTarget(roleNames: string[]) {
+    if (roleNames.includes('PLATFORM_ADMIN')) {
+      throw new ForbiddenException('Cannot grant church staff roles to a platform admin account');
+    }
+  }
+
   private assertNoChurchGrantedPastorAdminBundle(roles: string[]) {
     if (roles.includes('PASTOR') && roles.includes('ADMIN')) {
       throw new BadRequestException(

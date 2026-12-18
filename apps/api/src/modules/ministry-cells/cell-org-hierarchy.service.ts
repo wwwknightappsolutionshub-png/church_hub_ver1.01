@@ -15,6 +15,7 @@ import {
   sanitizeUkPostcode,
   levelKeyFromPrisma,
   levelKeyToPrisma,
+  orgLadderHasEnabledLevel,
   parseMinistryCellsOrgFromSettings,
   type CellOrgLevelKey,
   type CellOrgTreeDto,
@@ -139,6 +140,11 @@ export class CellOrgHierarchyService {
     const parsed = PatchCellOrgLadderSchema.parse(raw);
     const settings = await this.churchSettings(churchId);
     const org = parseMinistryCellsOrgFromSettings(settings);
+    if (org.enabled && !orgLadderHasEnabledLevel(parsed)) {
+      throw new BadRequestException(
+        'At least one org level must stay enabled while the org hierarchy is active',
+      );
+    }
     if (org.enabled) {
       const prev = org.ladder.levels;
       for (const level of parsed.levels) {

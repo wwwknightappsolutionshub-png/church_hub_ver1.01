@@ -32,11 +32,6 @@ export class ChurchStaffController {
     return this.staff.list(churchId);
   }
 
-  @Get(':id')
-  getOne(@ChurchId() churchId: string, @Param('id', ParseUUIDPipe) id: string) {
-    return this.staff.findOne(churchId, id);
-  }
-
   @Post()
   create(
     @ChurchId() churchId: string,
@@ -47,6 +42,7 @@ export class ChurchStaffController {
   }
 
   @Post('wsf-secretary')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   assignWsfSecretary(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
@@ -63,6 +59,11 @@ export class ChurchStaffController {
     @Body() body: CreatePastoralOfficerDto,
   ) {
     return this.staff.createPastoralOfficer(churchId, user.userId, body);
+  }
+
+  @Get(':id')
+  getOne(@ChurchId() churchId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return this.staff.findOne(churchId, id);
   }
 
   @Patch(':id')
