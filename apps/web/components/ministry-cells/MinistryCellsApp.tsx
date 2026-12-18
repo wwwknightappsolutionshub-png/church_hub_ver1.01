@@ -65,6 +65,7 @@ import type {
   TeachingResource,
 } from '@/components/ministry-cells/types';
 import { MinistryCellsManageActions } from '@/components/ministry-cells/MinistryCellsAddMenu';
+import { MinistryCellsLeadershipNav } from '@/components/ministry-cells/MinistryCellsLeadershipNav';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -282,6 +283,23 @@ export function MinistryCellsApp() {
     // Reject non-UUID values to avoid probing arbitrary IDs via query string.
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(branchFromQuery)) {
       setSelectedBranchId(branchFromQuery);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    const tabFromQuery = searchParams.get('tab')?.trim() ?? '';
+    const allowed: MinistryCellsTab[] = [
+      'branches',
+      'map',
+      'analytics',
+      'rollups',
+      'reports',
+      'province',
+      'leads',
+      'org',
+    ];
+    if (allowed.includes(tabFromQuery as MinistryCellsTab)) {
+      setTab(tabFromQuery as MinistryCellsTab);
     }
   }, [searchParams]);
 
@@ -618,15 +636,11 @@ export function MinistryCellsApp() {
                 <MinistryCellsKpiStrip branches={branches} className="min-w-0" />
                 {ctx.canManage && (
                   <div className="flex flex-wrap items-center gap-2">
-                    <Button asChild size="sm" variant="outline" className="h-9">
-                      <Link href="/dashboard/ministry-cells/ministers">
-                        <Users className="mr-1.5 h-4 w-4 shrink-0" />
-                        Cell Ministers
-                      </Link>
-                    </Button>
+                    <MinistryCellsLeadershipNav />
                     <MinistryCellsManageActions
                       onAddCellMinister={() => setShowAssignCellMinister(true)}
                       onAddProvincialMinister={() => setShowCreateProvince(true)}
+                      wsfSecretaryAssigned={ctx.wsfSecretaryAssigned === true}
                       onAddWsfAdmin={
                         canConfigureOrg ? () => setShowCreateWsfAdmin(true) : undefined
                       }

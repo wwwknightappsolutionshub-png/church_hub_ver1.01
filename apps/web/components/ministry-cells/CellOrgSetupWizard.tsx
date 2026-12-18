@@ -23,7 +23,7 @@ import {
   orgWizardChildParents,
   zoneParentCandidates,
 } from '@/lib/cell-org-setup-wizard.util';
-import { BranchLeaderSelect } from '@/components/ministry-cells/BranchLeaderSelect';
+import { CellPersonPicker } from '@/components/ministry-cells/CellPersonPicker';
 import { CellOrgWizardReviewTree } from '@/components/ministry-cells/CellOrgWizardReviewTree';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -450,8 +450,16 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
           <LeadersStep
             draft={draft}
             busy={busy}
-            patchNode={patchNode}
-            onLeaderCommitted={commitNodeField}
+            onAssignLeader={async (clientKey, leaderUserId) => {
+              await updateDraft((prev) => ({
+                ...prev,
+                nodes: prev.nodes.map((n) =>
+                  n.clientKey === clientKey
+                    ? { ...n, leaderUserId: leaderUserId || null }
+                    : n,
+                ),
+              }));
+            }}
           />
         )}
 
@@ -617,13 +625,11 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
 function LeadersStep({
   draft,
   busy,
-  patchNode,
-  onLeaderCommitted,
+  onAssignLeader,
 }: {
   draft: CellOrgSetupWizardDraft;
   busy: boolean;
-  patchNode: (clientKey: string, patch: Partial<CellOrgSetupWizardNode>) => void;
-  onLeaderCommitted: () => Promise<void>;
+  onAssignLeader: (clientKey: string, leaderUserId: string) => Promise<void>;
 }) {
   const provinceLabel = levelLabel(draft, 'province');
   const districtLabel = levelLabel(draft, 'district');
@@ -634,8 +640,7 @@ function LeadersStep({
   const rootZones = nodesOfLevel(draft.nodes, 'zone').filter((n) => !n.parentClientKey);
 
   const setLeader = (clientKey: string, leaderUserId: string) => {
-    patchNode(clientKey, { leaderUserId: leaderUserId || null });
-    void onLeaderCommitted();
+    void onAssignLeader(clientKey, leaderUserId);
   };
 
   if (!draft.nodes.length) {
@@ -649,9 +654,8 @@ function LeadersStep({
   return (
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">
-        Assign one primary leader per unit. Search by name or email (at least two characters).
-        Province leaders use the provincial pool; districts and zones use the cell minister
-        directory.
+        Assign one primary leader per unit. Choose From Church Directory to search membership, or
+        Add New to look up, create, or invite someone—the same flow as elsewhere in Ministry/Cells.
       </p>
 
       {provinces.length > 0 ? (
@@ -680,9 +684,9 @@ function LeadersStep({
                     unitName={province.name}
                     variant="province"
                     leaderUserId={province.leaderUserId ?? ''}
+                    provinceId={province.cellProvinceId ?? undefined}
                     busy={busy}
                     onLeaderChange={(id) => setLeader(province.clientKey, id)}
-                    onBlur={onLeaderCommitted}
                   />
                   {districts.length > 0 ? (
                     <div className="space-y-3 border-l-2 border-primary/25 pl-4">
@@ -882,8 +886,8 @@ function LeaderUnitField({
   busy,
   variant = 'branch',
   compact,
+  provinceId,
   onLeaderChange,
-  onBlur,
 }: {
   levelLabel: string;
   unitName: string;
@@ -891,28 +895,26 @@ function LeaderUnitField({
   busy: boolean;
   variant?: 'province' | 'branch';
   compact?: boolean;
+  provinceId?: string;
   onLeaderChange: (leaderUserId: string) => void;
-  onBlur?: () => Promise<void>;
 }) {
   const fieldId = `leader-${unitName.replace(/\s+/g, '-').slice(0, 24)}`;
-  if (variant === 'province') {
-    return (
-      <ProvincialLeaderPick
-        value={leaderUserId}
-        disabled={busy}
-        onChange={onLeaderChange}
-        onBlur={onBlur ?? (() => Promise.resolve())}
-      />
-    );
-  }
+
   return (
     <div className={cn(compact && 'max-w-xl')}>
-      <BranchLeaderSelect
-        id={fieldId}
-        label={`${levelLabel} leader`}
+      <CellPersonPicker
+        idPrefix={fieldId}
+        label={variant === 'province' ? 'Provincial leader' : `${levelLabel} leader`}
         value={leaderUserId}
         disabled={busy}
+        fullWidth
         onChange={onLeaderChange}
+        addNew={variant === 'province' ? 'provincial-minister' : 'cell-leader'}
+        source={
+          variant === 'province'
+            ? { type: 'provincial', excludeProvinceId: provinceId }
+            : { type: 'cell-minister' }
+        }
       />
     </div>
   );
@@ -1126,42 +1128,6 @@ function LevelStep({
           Add {parentLevel} units in the previous steps first.
         </p>
       )}
-    </div>
-  );
-}
-
-function ProvincialLeaderPick({
-  value,
-  onChange,
-  onBlur,
-  disabled,
-}: {
-  value: string;
-  onChange: (id: string) => void;
-  onBlur: () => void;
-  disabled?: boolean;
-}) {
-  const { data: candidates = [] } = useApiQuery<{ id: string; name: string; email: string }[]>(
-    ['ministry-cells', 'provincial-leader-candidates'],
-    '/ministry-cells/provincial-leader-candidates',
-  );
-  return (
-    <div className="space-y-1">
-      <Label>Provincial leader</Label>
-      <select
-        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={onBlur}
-      >
-        <option value="">Select leader…</option>
-        {candidates.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name} ({c.email})
-          </option>
-        ))}
-      </select>
     </div>
   );
 }

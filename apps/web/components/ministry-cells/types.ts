@@ -56,6 +56,8 @@ export interface MinistryCellsContext {
   canViewOrgStructure?: boolean;
   canConfigureOrgLadder?: boolean;
   canRunOrgSetupWizard?: boolean;
+  /** True when an active user already has WSF_ADMIN (one secretary per church). */
+  wsfSecretaryAssigned?: boolean;
 }
 
 export type CellDeputyRow = {

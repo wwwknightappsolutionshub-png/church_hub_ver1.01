@@ -613,6 +613,29 @@ export class MinistryCellsController {
     return this.service.listCellMinisters(user, churchId);
   }
 
+  @Get('ministers/org/:level')
+  @Roles(
+    'ADMIN',
+    'PASTOR',
+    'PROVINCIAL_LEADER',
+    'WSF_PROVINCIAL_MINISTER',
+    'WSF_DISTRICT_MINISTER',
+    'WSF_ZONAL_MINISTER',
+    'WSF_ADMIN',
+    'WSF_LEAD_PASTOR',
+  )
+  @ApiOperation({ summary: 'Org-unit ministers roster (province, district, or zone)' })
+  listOrgMinisters(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('level') level: string,
+  ) {
+    if (level !== 'province' && level !== 'district' && level !== 'zone') {
+      throw new BadRequestException('level must be province, district, or zone');
+    }
+    return this.service.listOrgMinisters(user, churchId, level);
+  }
+
   @Post('branches')
   @Roles('ADMIN', 'PASTOR')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
@@ -705,16 +728,18 @@ export class MinistryCellsController {
   }
 
   @Get('provincial-leader-candidates')
-  @Roles('ADMIN', 'PASTOR')
+  @Roles('ADMIN', 'PASTOR', 'WSF_ADMIN')
   provincialLeaderCandidates(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
     @Query('excludeProvinceId') excludeProvinceId?: string,
+    @Query('includeUserId', new ParseUUIDPipe({ optional: true })) includeUserId?: string,
   ) {
     return this.service.listProvincialLeaderCandidates(
       user,
       churchId,
       excludeProvinceId,
+      includeUserId,
     );
   }
 
@@ -1191,7 +1216,7 @@ export class MinistryCellsController {
   }
 
   @Post('leadership/provision-member-login')
-  @Roles('ADMIN', 'PASTOR')
+  @Roles('ADMIN', 'PASTOR', 'WSF_ADMIN')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   provisionCellLeadershipMemberLogin(
     @ChurchId() churchId: string,
@@ -1202,7 +1227,7 @@ export class MinistryCellsController {
   }
 
   @Get('cell-minister-candidates')
-  @Roles('ADMIN', 'PASTOR')
+  @Roles('ADMIN', 'PASTOR', 'WSF_ADMIN')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOperation({
     summary:

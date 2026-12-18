@@ -10,9 +10,14 @@ type AddAction = 'cell-minister' | 'provincial-minister' | 'wsf-admin';
 export function MinistryCellsAddMenu({
   onPick,
   className,
+  wsfSecretaryAssigned,
+  showWsfSecretaryOption = true,
 }: {
   onPick: (action: AddAction) => void;
   className?: string;
+  wsfSecretaryAssigned?: boolean;
+  /** When false, hides WSF from the + Add menu (e.g. cell ministers roster page). */
+  showWsfSecretaryOption?: boolean;
 }) {
   return (
     <FormSelect
@@ -32,7 +37,11 @@ export function MinistryCellsAddMenu({
       <option value="">+ Add</option>
       <option value="cell-minister">Cell Minister</option>
       <option value="provincial-minister">Provincial Minister</option>
-      <option value="wsf-admin">WSF Secretary / Admin</option>
+      {showWsfSecretaryOption ? (
+        <option value="wsf-admin" disabled={wsfSecretaryAssigned}>
+          {wsfSecretaryAssigned ? 'WSF Secretary (assigned)' : 'WSF Secretary / Admin'}
+        </option>
+      ) : null}
     </FormSelect>
   );
 }
@@ -42,11 +51,13 @@ export function MinistryCellsManageActions({
   onAddCellMinister,
   onAddProvincialMinister,
   onAddWsfAdmin,
+  wsfSecretaryAssigned = false,
   showMinisterActions = true,
 }: {
   onAddCellMinister: () => void;
   onAddProvincialMinister: () => void;
   onAddWsfAdmin?: () => void;
+  wsfSecretaryAssigned?: boolean;
   showMinisterActions?: boolean;
 }) {
   if (!showMinisterActions) return null;
@@ -54,21 +65,31 @@ export function MinistryCellsManageActions({
     <>
       <div className="md:hidden">
         <MinistryCellsAddMenu
+          wsfSecretaryAssigned={wsfSecretaryAssigned}
           onPick={(action) => {
             if (action === 'cell-minister') onAddCellMinister();
-            else if (action === 'wsf-admin') onAddWsfAdmin?.();
-            else onAddProvincialMinister();
+            else if (action === 'wsf-admin') {
+              if (!wsfSecretaryAssigned) onAddWsfAdmin?.();
+            } else onAddProvincialMinister();
           }}
         />
       </div>
       <div className="hidden flex-wrap items-center gap-2 md:flex">
-        {onAddWsfAdmin ? (
+        {onAddWsfAdmin !== undefined ? (
           <Button
             size="sm"
             variant="outline"
             className="h-9"
             data-testid="new-wsf-admin-btn"
-            onClick={onAddWsfAdmin}
+            disabled={wsfSecretaryAssigned}
+            title={
+              wsfSecretaryAssigned
+                ? 'Only one WSF Secretary / Admin per church. Manage roles in Church Staff if you need to change assignee.'
+                : undefined
+            }
+            onClick={() => {
+              if (!wsfSecretaryAssigned) onAddWsfAdmin?.();
+            }}
           >
             <Plus className="mr-1.5 h-4 w-4 shrink-0" />
             New WSF Admin

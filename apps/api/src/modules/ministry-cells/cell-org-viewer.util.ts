@@ -37,7 +37,14 @@ export function filterOrgUnitsForViewer<T extends OrgUnitViewerRow & { id: strin
   provByUnit: Map<string, string | null>,
 ): T[] {
   const role = hubScopeRole(ctx);
-  if (role === 'admin' || role === 'pastor') return units;
+  if (
+    role === 'admin' ||
+    role === 'pastor' ||
+    role === 'wsfAdmin' ||
+    role === 'wsfLeadPastor'
+  ) {
+    return units;
+  }
   if (role === 'zonalLeader' && ctx.leaderOrgUnitId) {
     return units.filter((u) => u.id === ctx.leaderOrgUnitId);
   }

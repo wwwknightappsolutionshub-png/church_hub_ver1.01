@@ -33,6 +33,7 @@ export class ChurchStaffController {
   }
 
   @Post()
+  @Roles('PASTOR', 'ADMIN', 'WSF_ADMIN')
   create(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,

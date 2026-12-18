@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -50,6 +51,21 @@ describe('ChurchStaffService WSF secretary assignment security', () => {
     await expect(service.assignWsfSecretary(churchA, adminA, adminA)).rejects.toBeInstanceOf(
       BadRequestException,
     );
+  });
+
+  it('rejects a second WSF Secretary when slot is filled', async () => {
+    const findFirst = jest
+      .fn()
+      .mockResolvedValueOnce({
+        id: targetMember,
+        roles: [{ role: { name: 'MEMBER' } }],
+      })
+      .mockResolvedValueOnce({ id: 'existing-wsf' });
+    const { service } = serviceWith({ user: { findFirst } });
+
+    await expect(
+      service.assignWsfSecretary(churchA, adminA, targetMember),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('rejects granting WSF to platform admin targets', async () => {

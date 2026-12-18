@@ -12,6 +12,7 @@ const IDOR_CONTRACT_SPECS = [
   'business/business-idor.security.spec.ts',
   'ministry-cells/ministry-cells-idor.security.spec.ts',
   'ministry-cells/ministry-cells-map.security.spec.ts',
+  'ministry-cells/ministry-cells-org-ministers.idor.spec.ts',
   'backups/backups-idor.security.spec.ts',
   'youth/gamification/gamification-tenant.security.spec.ts',
   'outreach/outreach-intelligence-tenant.security.spec.ts',

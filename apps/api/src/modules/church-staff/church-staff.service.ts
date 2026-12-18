@@ -145,6 +145,9 @@ export class ChurchStaffService {
 
   async create(churchId: string, actorUserId: string, dto: CreateChurchStaffDto) {
     await this.assertCanCreate(actorUserId, churchId, dto.roles);
+    if (dto.roles.includes('WSF_ADMIN')) {
+      await this.assertWsfSecretarySlotAvailable(churchId);
+    }
     this.assertUnitLeaderAssignment(dto.roles, dto.serviceUnitIds, true);
 
     await this.contactIdentity.assertUnique(churchId, {
@@ -237,6 +240,7 @@ export class ChurchStaffService {
     if (current.includes('WSF_LEAD_PASTOR')) {
       throw new BadRequestException('WSF Lead Pastor already has full command centre access');
     }
+    await this.assertWsfSecretarySlotAvailable(churchId, userId);
     await this.assertCanCreate(actorUserId, churchId, ['WSF_ADMIN']);
     const merged = [...new Set([...current, 'WSF_ADMIN'])] as ChurchAssignableRole[];
     await this.assertCanModify(actorUserId, churchId, user, merged);
@@ -619,6 +623,24 @@ export class ChurchStaffService {
     }
   }
 
+  /** At most one active WSF_ADMIN (WSF Secretary) per church. */
+  private async assertWsfSecretarySlotAvailable(churchId: string, exceptUserId?: string) {
+    const existing = await this.prisma.user.findFirst({
+      where: {
+        churchId,
+        isActive: true,
+        ...(exceptUserId ? { id: { not: exceptUserId } } : {}),
+        roles: { some: { role: { name: 'WSF_ADMIN' } } },
+      },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException(
+        'This church already has a WSF Secretary. Only one WSF Secretary / Admin is allowed.',
+      );
+    }
+  }
+
   private async assertCanCreate(
     actorUserId: string,
     churchId: string,
@@ -633,6 +655,15 @@ export class ChurchStaffService {
 
     const actorNames = actor.roles.map((r) => r.role.name);
     if (actorNames.includes('ADMIN')) return;
+
+    if (
+      actorNames.includes('WSF_ADMIN') &&
+      !actorNames.includes('PASTOR') &&
+      roles.length === 1 &&
+      roles[0] === 'WSF_PROVINCIAL_MINISTER'
+    ) {
+      return;
+    }
 
     if (!actorNames.includes('PASTOR')) {
       throw new ForbiddenException('Only pastors and church admins may add staff');

@@ -15,6 +15,7 @@ import { CreateCellMinisterModal } from '@/components/ministry-cells/CreateCellM
 import { CreateProvinceModal } from '@/components/ministry-cells/CreateProvinceModal';
 import type { MinistryCellsContext } from '@/components/ministry-cells/types';
 import { MinistryCellsAddMenu } from '@/components/ministry-cells/MinistryCellsAddMenu';
+import { MinistryCellsLeadershipNav } from '@/components/ministry-cells/MinistryCellsLeadershipNav';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 
@@ -96,6 +97,7 @@ export function CellMinistersPage() {
                 <span className="sr-only sm:not-sr-only sm:inline">Back</span>
               </Link>
             </Button>
+            <MinistryCellsLeadershipNav className="h-8 min-w-[8.5rem] border-white/30 bg-white/95 text-slate-900 sm:h-9" />
             {ctx?.canManage ? (
               <>
                 <Button
@@ -112,6 +114,7 @@ export function CellMinistersPage() {
                 <div className="md:hidden">
                   <MinistryCellsAddMenu
                     className="h-8 min-w-[5.5rem] bg-white/95 text-slate-900"
+                    showWsfSecretaryOption={false}
                     onPick={(action) => {
                       if (action === 'cell-minister') setShowCellModal(true);
                       else setShowProvinceModal(true);

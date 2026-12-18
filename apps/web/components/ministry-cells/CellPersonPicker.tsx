@@ -12,8 +12,11 @@ import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { cn } from '@/lib/utils';
 import { CellLeaderRegisterForm } from '@/components/ministry-cells/CellLeaderRegisterForm';
+import { ProvincialMinisterInviteForm } from '@/components/ministry-cells/ProvincialMinisterInviteForm';
 
 export type DeputyCandidate = { id: string; name: string; email: string };
+
+type ProvincialCandidate = { id: string; name: string; email: string; phone?: string | null };
 
 type CellMinisterCandidate = {
   memberId: string;
@@ -27,7 +30,10 @@ type CellMinisterCandidate = {
 
 export type CellPersonPickerSource =
   | { type: 'cell-minister'; excludeBranchId?: string }
-  | { type: 'deputy'; candidates: DeputyCandidate[] };
+  | { type: 'deputy'; candidates: DeputyCandidate[] }
+  | { type: 'provincial'; excludeProvinceId?: string };
+
+export type CellPersonPickerAddNew = 'cell-leader' | 'provincial-minister';
 
 function formatMinister(c: CellMinisterCandidate) {
   const name = `${c.firstName} ${c.lastName}`.trim();
@@ -48,6 +54,21 @@ function filterDeputyCandidates(list: DeputyCandidate[], search: string) {
   );
 }
 
+function filterProvincialCandidates(list: ProvincialCandidate[], search: string) {
+  const q = search.trim().toLowerCase();
+  if (!q) return list.slice(0, 80);
+  return list.filter(
+    (c) =>
+      c.name.toLowerCase().includes(q) ||
+      c.email.toLowerCase().includes(q) ||
+      (c.phone?.toLowerCase().includes(q) ?? false),
+  );
+}
+
+function formatProvincial(c: ProvincialCandidate) {
+  return c.email ? `${c.name} (${c.email})` : c.name;
+}
+
 type PersonMode = 'directory' | 'add-new';
 
 export function CellPersonPicker({
@@ -59,6 +80,7 @@ export function CellPersonPicker({
   enabled = true,
   source,
   fullWidth,
+  addNew = 'cell-leader',
 }: {
   idPrefix: string;
   label?: string;
@@ -67,6 +89,7 @@ export function CellPersonPicker({
   disabled?: boolean;
   enabled?: boolean;
   source: CellPersonPickerSource;
+  addNew?: CellPersonPickerAddNew;
   /** Use inside modals — picker spans container width; directory dialog portals to body. */
   fullWidth?: boolean;
 }) {
@@ -142,10 +165,46 @@ export function CellPersonPicker({
     if (hit) setSelectedLabel(formatMinister(hit));
   }, [ministerCandidates, value, source.type]);
 
+  const provincialQuery = useMemo(() => {
+    if (source.type !== 'provincial') return '';
+    const params = new URLSearchParams();
+    if (source.excludeProvinceId) params.set('excludeProvinceId', source.excludeProvinceId);
+    if (value) params.set('includeUserId', value);
+    const qs = params.toString();
+    return qs ? `?${qs}` : '';
+  }, [source, value]);
+
+  const { data: provincialCandidates = [] } = useApiQuery<ProvincialCandidate[]>(
+    [
+      'ministry-cells',
+      'provincial-leader-candidates',
+      source.type === 'provincial' ? source.excludeProvinceId ?? '' : '',
+      value,
+    ],
+    `/ministry-cells/provincial-leader-candidates${provincialQuery}`,
+    {
+      enabled:
+        enabled &&
+        source.type === 'provincial' &&
+        (directoryOpen || Boolean(value)),
+    },
+  );
+
+  useEffect(() => {
+    if (source.type !== 'provincial' || !value) return;
+    const hit = provincialCandidates.find((c) => c.id === value);
+    if (hit) setSelectedLabel(formatProvincial(hit));
+  }, [provincialCandidates, value, source.type]);
+
   const deputyResults = useMemo(() => {
     if (source.type !== 'deputy') return [];
     return filterDeputyCandidates(source.candidates, debouncedSearch);
   }, [source, debouncedSearch]);
+
+  const provincialResults = useMemo(() => {
+    if (source.type !== 'provincial') return [];
+    return filterProvincialCandidates(provincialCandidates, debouncedSearch);
+  }, [source, provincialCandidates, debouncedSearch]);
 
   const pickMinister = async (c: CellMinisterCandidate) => {
     try {
@@ -177,10 +236,21 @@ export function CellPersonPicker({
     setSearch('');
   };
 
+  const pickProvincial = (c: ProvincialCandidate) => {
+    onChange(c.id);
+    setSelectedLabel(formatProvincial(c));
+    setDirectoryOpen(false);
+    setSearch('');
+  };
+
   const onRegistered = (userId: string) => {
     onChange(userId);
     setMode('directory');
-    setSelectedLabel('Selected person');
+    if (source.type === 'provincial') {
+      setSelectedLabel('Provincial minister selected');
+    } else {
+      setSelectedLabel('Selected person');
+    }
   };
 
   const modeButtons = (
@@ -257,7 +327,7 @@ export function CellPersonPicker({
                 placeholder={
                   source.type === 'cell-minister'
                     ? 'Type at least 2 characters…'
-                    : 'Search name or email…'
+                    : 'Search name, email, or phone…'
                 }
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -298,6 +368,30 @@ export function CellPersonPicker({
                       onClick={() => void pickMinister(c)}
                     >
                       {formatMinister(c)}
+                    </button>
+                  </li>
+                ))}
+              </>
+            ) : source.type === 'provincial' ? (
+              <>
+                {provincialResults.length === 0 ? (
+                  <li className="px-4 py-6 text-center text-sm text-muted-foreground">
+                    {provincialCandidates.length === 0
+                      ? 'No provincial ministers yet. Use Add New to invite one.'
+                      : 'No matches. Try Add New or a different search.'}
+                  </li>
+                ) : null}
+                {provincialResults.map((c) => (
+                  <li key={c.id} role="option" aria-selected={c.id === value}>
+                    <button
+                      type="button"
+                      className={cn(
+                        'w-full px-4 py-2.5 text-left text-sm hover:bg-muted',
+                        c.id === value && 'bg-muted/80 font-medium',
+                      )}
+                      onClick={() => pickProvincial(c)}
+                    >
+                      {formatProvincial(c)}
                     </button>
                   </li>
                 ))}
@@ -369,6 +463,11 @@ export function CellPersonPicker({
           </span>
           <ChevronRight className="h-4 w-4 shrink-0 opacity-60" />
         </Button>
+      ) : addNew === 'provincial-minister' ? (
+        <ProvincialMinisterInviteForm
+          onCreated={onRegistered}
+          onCancel={() => setMode('directory')}
+        />
       ) : (
         <CellLeaderRegisterForm
           onCreated={onRegistered}

@@ -63,6 +63,7 @@ export function CreateWsfAdminModal({
       await api.post('/church-staff/wsf-secretary', { userId: directoryUserId });
       toast.success('WSF Secretary assigned — they can open the WSF Command Centre dashboard');
       queryClient.invalidateQueries({ queryKey: ['church-staff'] });
+      queryClient.invalidateQueries({ queryKey: ['ministry-cells', 'context'] });
       handleClose();
     } catch (err: unknown) {
       const msg =
@@ -102,6 +103,7 @@ export function CreateWsfAdminModal({
       await api.post('/church-staff', parsed.data);
       toast.success('WSF Secretary invited — check email for password setup');
       queryClient.invalidateQueries({ queryKey: ['church-staff'] });
+      queryClient.invalidateQueries({ queryKey: ['ministry-cells', 'context'] });
       handleClose();
     } catch (err: unknown) {
       const msg =
@@ -151,6 +153,10 @@ export function CreateWsfAdminModal({
 
         {mode === 'directory' ? (
           <form className="space-y-3" onSubmit={(e) => void submitDirectory(e)}>
+            <p className="text-xs text-muted-foreground">
+              Search by name or email (same pool as cell leader assignment). Existing unit roles are
+              kept — they can switch workspaces from the top bar.
+            </p>
             <BranchLeaderSelect
               id="wsf-secretary-directory"
               label="Person from church directory"
@@ -159,10 +165,6 @@ export function CreateWsfAdminModal({
               disabled={busy}
               enabled
             />
-            <p className="text-xs text-muted-foreground">
-              Search by name or email (same pool as cell leader assignment). Existing unit roles are
-              kept — they can switch workspaces from the top bar.
-            </p>
             <Button type="submit" className="w-full" disabled={busy || !directoryUserId}>
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Assign Leader'}
             </Button>
