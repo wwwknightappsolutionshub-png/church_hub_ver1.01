@@ -886,7 +886,7 @@ function LeadersStep({
                     onLeaderChange={(id) => setLeader(province.clientKey, id)}
                   />
                   {districts.length > 0 ? (
-                    <div className="space-y-2 border-l-2 border-primary/25 pl-3 sm:pl-4">
+                    <div className="mt-5 space-y-3 border-l-2 border-primary/25 pl-3 pt-1 sm:pl-4">
                       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                         {districtLabel}
                       </p>
@@ -1124,7 +1124,6 @@ function LeaderUnitField({
         label={variant === 'province' ? 'Provincial leader' : `${levelLabel} leader`}
         value={leaderUserId}
         disabled={busy}
-        fullWidth
         onChange={onLeaderChange}
         addNew={variant === 'province' ? 'provincial-minister' : 'cell-leader'}
         source={

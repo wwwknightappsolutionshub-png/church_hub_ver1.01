@@ -81,6 +81,8 @@ describe('CellOrgSetupWizardService publish', () => {
         const tx = {
           cellOrgUnit: {
             count: jest.fn().mockResolvedValue(0),
+            findMany: jest.fn().mockResolvedValue([]),
+            deleteMany: jest.fn(),
             create: jest.fn(async ({ data }: { data: { levelKey: string; cellProvinceId: string | null } }) => {
               creates.push({ levelKey: data.levelKey, cellProvinceId: data.cellProvinceId });
             }),
@@ -88,7 +90,7 @@ describe('CellOrgSetupWizardService publish', () => {
           cellProvince: prisma.cellProvince,
           cellBranch: prisma.cellBranch,
           cellOrgMigration: prisma.cellOrgMigration,
-          cellOrgUnitAssistant: prisma.cellOrgUnitAssistant,
+          cellOrgUnitAssistant: { deleteMany: jest.fn(), createMany: jest.fn() },
         };
         await fn(tx);
       }),

@@ -260,7 +260,8 @@ export function CellPersonPicker({
 
   const modeTabClass = (active: boolean) =>
     cn(
-      'flex-1 rounded-md px-2 py-2 text-xs font-semibold transition-colors sm:text-sm',
+      'rounded-md px-3 py-2 text-xs font-semibold transition-colors sm:text-sm',
+      fullWidth && 'flex-1',
       active
         ? 'bg-primary text-primary-foreground shadow-sm'
         : 'text-muted-foreground hover:bg-muted/80 hover:text-foreground',
@@ -269,8 +270,8 @@ export function CellPersonPicker({
   const modeButtons = (
     <div
       className={cn(
-        'inline-flex w-full rounded-lg border border-border bg-muted/30 p-0.5',
-        !fullWidth && 'max-w-md',
+        'inline-flex max-w-full rounded-lg border border-border bg-muted/30 p-0.5',
+        fullWidth ? 'w-full' : 'w-auto',
       )}
       role="group"
       aria-label="Person source"

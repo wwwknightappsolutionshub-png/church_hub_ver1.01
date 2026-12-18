@@ -281,6 +281,100 @@ export class CellOrgSetupWizardService {
     }
   }
 
+  /** Each legacy province can link to at most one draft province node; leaders cannot duplicate across provinces. */
+  private async assertProvincePublishRules(churchId: string, draft: CellOrgSetupWizardDraft) {
+    const provinceNodes = draft.nodes.filter((n) => n.levelKey === 'province');
+    const linkedProvinceIds = new Set<string>();
+    const leaderIds = new Set<string>();
+
+    for (const node of provinceNodes) {
+      if (node.cellProvinceId) {
+        if (linkedProvinceIds.has(node.cellProvinceId)) {
+          throw new BadRequestException(
+            `Province "${node.name}" shares a link with another province row — each province can only appear once in the org tree.`,
+          );
+        }
+        linkedProvinceIds.add(node.cellProvinceId);
+      }
+      if (node.leaderUserId) {
+        if (leaderIds.has(node.leaderUserId)) {
+          throw new BadRequestException(
+            'The same person cannot be provincial leader for more than one province in this draft. Assign a different leader per province.',
+          );
+        }
+        leaderIds.add(node.leaderUserId);
+
+        const conflict = await this.prisma.cellProvince.findFirst({
+          where: {
+            churchId,
+            leaderUserId: node.leaderUserId,
+            ...(node.cellProvinceId ? { id: { not: node.cellProvinceId } } : {}),
+          },
+          select: { name: true },
+        });
+        if (conflict) {
+          throw new BadRequestException(
+            `This leader already leads province "${conflict.name}". Reassign them in Church Officers or pick another provincial leader.`,
+          );
+        }
+      }
+    }
+  }
+
+  private prismaUniquePublishMessage(error: Prisma.PrismaClientKnownRequestError): string {
+    const target = Array.isArray(error.meta?.target)
+      ? (error.meta.target as string[]).join(',')
+      : String(error.meta?.target ?? '');
+    if (target.includes('leaderUserId') || target.includes('churchId_leaderUserId')) {
+      return 'This leader already leads another province. Assign a unique provincial leader per province.';
+    }
+    if (target.includes('cellProvinceId')) {
+      return 'This province is already linked to an org unit (likely from a prior failed publish). Try publishing again; stale units are cleared automatically when hierarchy is not yet enabled.';
+    }
+    if (target.includes('churchId_name') && target.includes('cell_provinces')) {
+      return 'A province with this name already exists in your church.';
+    }
+    return 'Could not publish org structure because of a duplicate record. Review provincial leaders and province names, then try again.';
+  }
+
+  /** Remove orphan org units left from a failed publish while hierarchy is still disabled. */
+  private async clearStaleOrgUnitsForWizard(
+    tx: Pick<
+      PrismaService,
+      | 'cellOrgUnit'
+      | 'cellOrgUnitAssistant'
+      | 'cellBranch'
+    >,
+    churchId: string,
+  ) {
+    const count = await tx.cellOrgUnit.count({ where: { churchId } });
+    if (count === 0) return;
+
+    await tx.cellBranch.updateMany({
+      where: { churchId, zoneOrgUnitId: { not: null } },
+      data: { zoneOrgUnitId: null },
+    });
+    await tx.cellOrgUnitAssistant.deleteMany({ where: { churchId } });
+
+    for (let pass = 0; pass < 32; pass++) {
+      const remaining = await tx.cellOrgUnit.count({ where: { churchId } });
+      if (remaining === 0) return;
+      const leafRows = await tx.cellOrgUnit.findMany({
+        where: { churchId, children: { none: {} } },
+        select: { id: true },
+        take: 100,
+      });
+      if (!leafRows.length) {
+        throw new BadRequestException(
+          'Org units already exist and could not be reset automatically. Contact support before publishing again.',
+        );
+      }
+      await tx.cellOrgUnit.deleteMany({
+        where: { churchId, id: { in: leafRows.map((r) => r.id) } },
+      });
+    }
+  }
+
   private validateDraftStructure(draft: CellOrgSetupWizardDraft) {
     const enabled = this.enabledKeys(draft.ladder);
     if (!draft.nodes.length) {
@@ -369,6 +463,7 @@ export class CellOrgSetupWizardService {
     }
     this.validateDraftStructure(draft);
     await this.assertDraftTenantRefs(churchId, draft);
+    await this.assertProvincePublishRules(churchId, draft);
 
     const provinceEnabled = draft.ladder.levels.some((l) => l.key === 'province' && l.enabled);
     const provinceNodes = draft.nodes.filter((n) => n.levelKey === 'province');
@@ -409,10 +504,7 @@ export class CellOrgSetupWizardService {
 
     try {
       await this.prisma.$transaction(async (tx) => {
-      const existingUnits = await tx.cellOrgUnit.count({ where: { churchId } });
-      if (existingUnits > 0) {
-        throw new BadRequestException('Org units already exist');
-      }
+      await this.clearStaleOrgUnitsForWizard(tx, churchId);
 
       const clientToUnitId = new Map<string, string>();
       const clientToProvinceId = new Map<string, string>();
@@ -511,9 +603,7 @@ export class CellOrgSetupWizardService {
       });
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        throw new BadRequestException(
-          'Could not publish org structure: a duplicate province link was detected. Update to the latest server build and try again.',
-        );
+        throw new BadRequestException(this.prismaUniquePublishMessage(e));
       }
       throw e;
     }
