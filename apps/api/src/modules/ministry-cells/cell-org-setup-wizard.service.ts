@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import { Prisma } from '@prisma/client';
 import {
   CellOrgLadderSchema,
   CellOrgSetupWizardDraftSchema,
@@ -406,7 +407,8 @@ export class CellOrgSetupWizardService {
 
     const sorted = this.sortNodesForCreate(draft.nodes);
 
-    await this.prisma.$transaction(async (tx) => {
+    try {
+      await this.prisma.$transaction(async (tx) => {
       const existingUnits = await tx.cellOrgUnit.count({ where: { churchId } });
       if (existingUnits > 0) {
         throw new BadRequestException('Org units already exist');
@@ -506,7 +508,15 @@ export class CellOrgSetupWizardService {
           resolvedAt: new Date(),
         },
       });
-    });
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw new BadRequestException(
+          'Could not publish org structure: a duplicate province link was detected. Update to the latest server build and try again.',
+        );
+      }
+      throw e;
+    }
 
     const settings =
       church?.settings && typeof church.settings === 'object' && !Array.isArray(church.settings)

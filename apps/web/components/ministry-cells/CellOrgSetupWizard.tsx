@@ -238,7 +238,12 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
       await refetch();
       await onPublished();
     } catch (err) {
-      toast.error(apiErrorMessage(err, 'Could not publish org structure'));
+      const msg = apiErrorMessage(err, 'Could not publish org structure');
+      toast.error(
+        msg === 'Internal server error'
+          ? 'Publish failed on the server. Redeploy the latest API (org wizard publish fix) and try again.'
+          : msg,
+      );
     } finally {
       setBusy(false);
     }
@@ -464,78 +469,33 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
         )}
 
         {stepMeta.id === 'cells' && isLevelEnabled(draft, 'zone') && (
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Assign cells to zones now or leave them unmapped — you can map them later on the
-              structure board.
-            </p>
-            {nodesOfLevel(draft.nodes, 'zone').map((zone) => (
-              <div key={zone.clientKey} className="space-y-2 rounded-md border border-border p-3">
-                <p className="font-medium">{zone.name}</p>
-                <Select
-                  value=""
-                  onValueChange={async (branchId) => {
-                    const ids = new Set(zone.branchIds ?? []);
-                    ids.add(branchId);
-                    patchNode(zone.clientKey, { branchIds: [...ids] });
-                    await saveDraft({
-                      ...draft,
-                      nodes: draft.nodes.map((n) =>
-                        n.clientKey === zone.clientKey
-                          ? { ...n, branchIds: [...ids] }
-                          : n,
-                      ),
-                    });
-                  }}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Add cell to this zone" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {unmappedBranches
-                      .filter((b) => !assignedBranchIds.has(b.id) || zone.branchIds?.includes(b.id))
-                      .filter((b) => !(zone.branchIds ?? []).includes(b.id))
-                      .map((b) => (
-                        <SelectItem key={b.id} value={b.id}>
-                          {b.name}
-                          {b.postcode ? ` (${b.postcode})` : ''}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
-                <ul className="flex flex-wrap gap-2">
-                  {(zone.branchIds ?? []).map((bid) => {
-                    const b = data.branches.find((x) => x.id === bid);
-                    return (
-                      <li
-                        key={bid}
-                        className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs"
-                      >
-                        {b?.name ?? bid.slice(0, 8)}
-                        <button
-                          type="button"
-                          className="text-muted-foreground hover:text-foreground"
-                          onClick={async () => {
-                            const nextIds = (zone.branchIds ?? []).filter((id) => id !== bid);
-                            await updateDraft((prev) => ({
-                              ...prev,
-                              nodes: prev.nodes.map((n) =>
-                                n.clientKey === zone.clientKey
-                                  ? { ...n, branchIds: nextIds }
-                                  : n,
-                              ),
-                            }));
-                          }}
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            ))}
-          </div>
+          <MapCellsStep
+            draft={draft}
+            branches={data.branches}
+            unmappedBranches={unmappedBranches}
+            assignedBranchIds={assignedBranchIds}
+            onAssignBranch={async (zoneClientKey, branchId) => {
+              await updateDraft((prev) => ({
+                ...prev,
+                nodes: prev.nodes.map((n) => {
+                  if (n.clientKey !== zoneClientKey) return n;
+                  const ids = new Set(n.branchIds ?? []);
+                  ids.add(branchId);
+                  return { ...n, branchIds: [...ids] };
+                }),
+              }));
+            }}
+            onRemoveBranch={async (zoneClientKey, branchId) => {
+              await updateDraft((prev) => ({
+                ...prev,
+                nodes: prev.nodes.map((n) =>
+                  n.clientKey === zoneClientKey
+                    ? { ...n, branchIds: (n.branchIds ?? []).filter((id) => id !== branchId) }
+                    : n,
+                ),
+              }));
+            }}
+          />
         )}
 
         {stepMeta.id === 'review' && (
@@ -619,6 +579,242 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+type WizardBranch = { id: string; name: string; postcode: string | null };
+
+function ZoneCellAssignment({
+  zone,
+  branches,
+  unmappedBranches,
+  assignedBranchIds,
+  onAssignBranch,
+  onRemoveBranch,
+}: {
+  zone: CellOrgSetupWizardNode;
+  branches: WizardBranch[];
+  unmappedBranches: WizardBranch[];
+  assignedBranchIds: Set<string>;
+  onAssignBranch: (branchId: string) => Promise<void>;
+  onRemoveBranch: (branchId: string) => Promise<void>;
+}) {
+  const candidates = unmappedBranches.filter(
+    (b) => !(zone.branchIds ?? []).includes(b.id),
+  );
+
+  return (
+    <div className="flex h-full flex-col gap-2 rounded-md border border-border/60 bg-background p-2.5 sm:p-3">
+      <p className="truncate text-xs font-semibold leading-tight text-foreground">{zone.name}</p>
+      <Select
+        value=""
+        onValueChange={(branchId) => {
+          if (!branchId) return;
+          void onAssignBranch(branchId);
+        }}
+      >
+        <SelectTrigger className="h-9 text-xs">
+          <SelectValue placeholder="Add cell to this zone" />
+        </SelectTrigger>
+        <SelectContent>
+          {candidates.length === 0 ? (
+            <SelectItem value="__none" disabled>
+              {assignedBranchIds.size >= branches.length
+                ? 'All cells assigned'
+                : 'No cells available'}
+            </SelectItem>
+          ) : (
+            candidates.map((b) => (
+              <SelectItem key={b.id} value={b.id}>
+                {b.name}
+                {b.postcode ? ` (${b.postcode})` : ''}
+              </SelectItem>
+            ))
+          )}
+        </SelectContent>
+      </Select>
+      {(zone.branchIds ?? []).length > 0 ? (
+        <ul className="flex flex-wrap gap-1.5">
+          {(zone.branchIds ?? []).map((bid) => {
+            const b = branches.find((x) => x.id === bid);
+            return (
+              <li
+                key={bid}
+                className="inline-flex max-w-full items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11px]"
+              >
+                <span className="truncate">{b?.name ?? bid.slice(0, 8)}</span>
+                <button
+                  type="button"
+                  className="shrink-0 text-muted-foreground hover:text-foreground"
+                  aria-label={`Remove ${b?.name ?? 'cell'}`}
+                  onClick={() => void onRemoveBranch(bid)}
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+function MapCellsStep({
+  draft,
+  branches,
+  unmappedBranches,
+  assignedBranchIds,
+  onAssignBranch,
+  onRemoveBranch,
+}: {
+  draft: CellOrgSetupWizardDraft;
+  branches: WizardBranch[];
+  unmappedBranches: WizardBranch[];
+  assignedBranchIds: Set<string>;
+  onAssignBranch: (zoneClientKey: string, branchId: string) => Promise<void>;
+  onRemoveBranch: (zoneClientKey: string, branchId: string) => Promise<void>;
+}) {
+  const provinceLabel = levelLabel(draft, 'province');
+  const districtLabel = levelLabel(draft, 'district');
+  const zoneLabel = levelLabel(draft, 'zone');
+  const provinces = nodesOfLevel(draft.nodes, 'province');
+  const rootDistricts = nodesOfLevel(draft.nodes, 'district').filter((n) => !n.parentClientKey);
+  const rootZones = nodesOfLevel(draft.nodes, 'zone').filter((n) => !n.parentClientKey);
+
+  const zonePickerProps = (zone: CellOrgSetupWizardNode) => ({
+    zone,
+    branches,
+    unmappedBranches,
+    assignedBranchIds,
+    onAssignBranch: (branchId: string) => onAssignBranch(zone.clientKey, branchId),
+    onRemoveBranch: (branchId: string) => onRemoveBranch(zone.clientKey, branchId),
+  });
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Assign cells to zones now or leave them unmapped — you can map them later on the structure
+        board.
+      </p>
+
+      {provinces.length > 0 ? (
+        <div className="space-y-4">
+          {provinces.map((province) => {
+            const districts = childNodes(draft.nodes, province.clientKey).filter(
+              (n) => n.levelKey === 'district',
+            );
+            const directZones = childNodes(draft.nodes, province.clientKey).filter(
+              (n) => n.levelKey === 'zone',
+            );
+            return (
+              <section
+                key={province.clientKey}
+                className="overflow-hidden rounded-lg border border-border bg-card shadow-sm"
+              >
+                <header className="border-b border-border/80 bg-muted/35 px-4 py-3">
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    {provinceLabel}
+                  </p>
+                  <p className="font-heading text-base font-semibold text-foreground">
+                    {province.name}
+                  </p>
+                </header>
+                <div className="space-y-3 p-3 sm:p-4">
+                  {districts.length > 0 ? (
+                    <div className="space-y-2 border-l-2 border-primary/25 pl-3 sm:pl-4">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        {districtLabel}
+                      </p>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {districts.map((district) => {
+                          const zones = childNodes(draft.nodes, district.clientKey).filter(
+                            (n) => n.levelKey === 'zone',
+                          );
+                          return (
+                            <div
+                              key={district.clientKey}
+                              className="flex h-full flex-col gap-2 rounded-md border border-dashed border-border/80 bg-muted/15 p-2.5 sm:p-3"
+                            >
+                              <p className="text-sm font-semibold leading-tight text-foreground">
+                                {district.name}
+                              </p>
+                              {zones.length > 0 ? (
+                                <div className="space-y-1.5">
+                                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                    {zoneLabel}
+                                  </p>
+                                  <div className="grid gap-2 sm:grid-cols-2">
+                                    {zones.map((zone) => (
+                                      <ZoneCellAssignment key={zone.clientKey} {...zonePickerProps(zone)} />
+                                    ))}
+                                  </div>
+                                </div>
+                              ) : (
+                                <p className="text-xs text-muted-foreground">No zones in this district.</p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+                  {directZones.length > 0 ? (
+                    <div className="space-y-2 border-l-2 border-primary/25 pl-3 sm:pl-4">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        {zoneLabel}
+                      </p>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {directZones.map((zone) => (
+                          <ZoneCellAssignment key={zone.clientKey} {...zonePickerProps(zone)} />
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {rootDistricts.length > 0 ? (
+        <OrgLeaderGroupSection
+          title={`Top-level ${districtLabel}`}
+          description={`Map cells to zones under each ${districtLabel.toLowerCase()}.`}
+        >
+          {rootDistricts.map((district) => {
+            const zones = childNodes(draft.nodes, district.clientKey).filter(
+              (n) => n.levelKey === 'zone',
+            );
+            return (
+              <div
+                key={district.clientKey}
+                className="flex h-full flex-col gap-2 rounded-lg border border-border bg-muted/10 p-2.5 sm:p-3"
+              >
+                <p className="text-sm font-semibold leading-tight">{district.name}</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {zones.map((zone) => (
+                    <ZoneCellAssignment key={zone.clientKey} {...zonePickerProps(zone)} />
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </OrgLeaderGroupSection>
+      ) : null}
+
+      {rootZones.length > 0 ? (
+        <OrgLeaderGroupSection
+          title={`Top-level ${zoneLabel}`}
+          description="Assign cells directly to zones."
+        >
+          {rootZones.map((zone) => (
+            <ZoneCellAssignment key={zone.clientKey} {...zonePickerProps(zone)} />
+          ))}
+        </OrgLeaderGroupSection>
+      ) : null}
+    </div>
   );
 }
 
