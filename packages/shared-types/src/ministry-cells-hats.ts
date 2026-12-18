@@ -60,9 +60,12 @@ export function buildMinistryCellsHatOptions(input: {
 
   if (input.isWsfCommandCentreUser) {
     const rank = wsfOperationsRank(roles);
+    let label = 'WSF Command Centre';
+    if (roles.includes('WSF_LEAD_PASTOR')) label = 'WSF Lead Pastor';
+    else if (roles.includes('WSF_ADMIN')) label = 'WSF Secretary';
     hats.push({
       id: MINISTRY_CELLS_HAT_WSF_COMMAND,
-      label: roles.includes('WSF_LEAD_PASTOR') ? 'WSF Lead Pastor' : 'WSF Command Centre',
+      label,
       href: '/dashboard/wsf',
       rank: rank || 50,
     });

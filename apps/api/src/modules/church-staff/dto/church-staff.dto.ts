@@ -166,3 +166,8 @@ export class UpdateChurchStaffDto {
   @IsUUID('4', { each: true })
   serviceUnitIds?: string[];
 }
+
+export class AssignWsfSecretaryDto {
+  @IsUUID('4')
+  userId!: string;
+}

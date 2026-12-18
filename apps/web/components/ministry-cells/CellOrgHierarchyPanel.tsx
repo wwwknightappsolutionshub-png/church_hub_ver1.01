@@ -391,7 +391,7 @@ export function CellOrgHierarchyPanel({
             {ladder.map((level) => (
               <div key={level.key} className="flex flex-wrap items-end gap-3">
                 <div className="min-w-[140px] space-y-1">
-                  <Label>{level.key}</Label>
+                  <Label>{level.label}</Label>
                   <Input
                     value={level.label}
                     onChange={(e) =>
@@ -406,7 +406,6 @@ export function CellOrgHierarchyPanel({
                 <label className="flex items-center gap-2 pb-2 text-sm">
                   <input
                     type="checkbox"
-                    disabled={level.key === 'province'}
                     checked={level.enabled}
                     onChange={(e) =>
                       setDraftLevels((prev) =>

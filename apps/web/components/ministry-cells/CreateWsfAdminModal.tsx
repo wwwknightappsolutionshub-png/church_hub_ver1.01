@@ -12,9 +12,13 @@ import {
   flexiblePhoneFormatError,
   parseOptionalFlexiblePhone,
 } from '@/lib/contact-validation';
+import { BranchLeaderSelect } from '@/components/ministry-cells/BranchLeaderSelect';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
+
+type Mode = 'directory' | 'invite';
 
 export function CreateWsfAdminModal({
   open,
@@ -24,6 +28,8 @@ export function CreateWsfAdminModal({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const [mode, setMode] = useState<Mode>('directory');
+  const [directoryUserId, setDirectoryUserId] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -33,6 +39,8 @@ export function CreateWsfAdminModal({
   if (!open) return null;
 
   const reset = () => {
+    setMode('directory');
+    setDirectoryUserId('');
     setFirstName('');
     setLastName('');
     setEmail('');
@@ -44,7 +52,29 @@ export function CreateWsfAdminModal({
     onClose();
   };
 
-  const submit = async (e: React.FormEvent) => {
+  const submitDirectory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!directoryUserId) {
+      toast.error('Choose someone from the church directory');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.post('/church-staff/wsf-secretary', { userId: directoryUserId });
+      toast.success('WSF Secretary assigned — they can open the WSF Command Centre dashboard');
+      queryClient.invalidateQueries({ queryKey: ['church-staff'] });
+      handleClose();
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string | string[] } } })?.response?.data
+          ?.message;
+      toast.error(Array.isArray(msg) ? msg[0] : msg || 'Could not assign WSF Secretary');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     const emailErr = emailFormatError(email);
     if (emailErr) {
@@ -70,14 +100,14 @@ export function CreateWsfAdminModal({
     setBusy(true);
     try {
       await api.post('/church-staff', parsed.data);
-      toast.success('WSF Secretary / Admin invited — check email for password setup');
+      toast.success('WSF Secretary invited — check email for password setup');
       queryClient.invalidateQueries({ queryKey: ['church-staff'] });
       handleClose();
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { message?: string | string[] } } })?.response?.data
           ?.message;
-      toast.error(Array.isArray(msg) ? msg[0] : msg || 'Could not create WSF admin');
+      toast.error(Array.isArray(msg) ? msg[0] : msg || 'Could not create WSF Secretary');
     } finally {
       setBusy(false);
     }
@@ -95,54 +125,98 @@ export function CreateWsfAdminModal({
             <X className="h-5 w-5" />
           </button>
         </div>
-        <form className="space-y-3" onSubmit={(e) => void submit(e)}>
-          <div className="grid gap-3 sm:grid-cols-2">
+
+        <div className="mb-4 flex rounded-lg border border-border p-0.5 text-sm">
+          <button
+            type="button"
+            className={cn(
+              'flex-1 rounded-md px-2 py-1.5 font-medium transition-colors',
+              mode === 'directory' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground',
+            )}
+            onClick={() => setMode('directory')}
+          >
+            Church directory
+          </button>
+          <button
+            type="button"
+            className={cn(
+              'flex-1 rounded-md px-2 py-1.5 font-medium transition-colors',
+              mode === 'invite' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground',
+            )}
+            onClick={() => setMode('invite')}
+          >
+            Invite new
+          </button>
+        </div>
+
+        {mode === 'directory' ? (
+          <form className="space-y-3" onSubmit={(e) => void submitDirectory(e)}>
+            <BranchLeaderSelect
+              id="wsf-secretary-directory"
+              label="Person from church directory"
+              value={directoryUserId}
+              onChange={setDirectoryUserId}
+              disabled={busy}
+              enabled
+            />
+            <p className="text-xs text-muted-foreground">
+              Search by name or email (same pool as cell leader assignment). Existing unit roles are
+              kept — they can switch workspaces from the top bar.
+            </p>
+            <Button type="submit" className="w-full" disabled={busy || !directoryUserId}>
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Assign Leader'}
+            </Button>
+          </form>
+        ) : (
+          <form className="space-y-3" onSubmit={(e) => void submitInvite(e)}>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="wsf-admin-first">First name</Label>
+                <Input
+                  id="wsf-admin-first"
+                  className="mt-1"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="wsf-admin-last">Last name</Label>
+                <Input
+                  id="wsf-admin-last"
+                  className="mt-1"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
             <div>
-              <Label htmlFor="wsf-admin-first">First name</Label>
+              <Label htmlFor="wsf-admin-email">Email</Label>
               <Input
-                id="wsf-admin-first"
+                id="wsf-admin-email"
+                type="email"
                 className="mt-1"
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 required
               />
             </div>
             <div>
-              <Label htmlFor="wsf-admin-last">Last name</Label>
+              <Label htmlFor="wsf-admin-phone">Phone (optional)</Label>
               <Input
-                id="wsf-admin-last"
+                id="wsf-admin-phone"
+                type="tel"
                 className="mt-1"
-                value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
-                required
+                value={phone}
+                onChange={(e) => setPhone(filterPhoneTyping(e.target.value))}
               />
             </div>
-          </div>
-          <div>
-            <Label htmlFor="wsf-admin-email">Email</Label>
-            <Input
-              id="wsf-admin-email"
-              type="email"
-              className="mt-1"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </div>
-          <div>
-            <Label htmlFor="wsf-admin-phone">Phone (optional)</Label>
-            <Input
-              id="wsf-admin-phone"
-              type="tel"
-              className="mt-1"
-              value={phone}
-              onChange={(e) => setPhone(filterPhoneTyping(e.target.value))}
-            />
-          </div>
-          <Button type="submit" className="w-full" disabled={busy}>
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Send invite'}
-          </Button>
-        </form>
+            <Button type="submit" className="w-full" disabled={busy}>
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Assign Leader'}
+            </Button>
+          </form>
+        )}
       </div>
     </div>
   );

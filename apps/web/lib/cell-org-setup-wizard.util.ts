@@ -3,6 +3,7 @@ import type {
   CellOrgSetupWizardDraft,
   CellOrgSetupWizardNode,
 } from '@church-hub/shared-types';
+import { orgLadderHasEnabledLevel } from '@church-hub/shared-types';
 
 export const ORG_SETUP_WIZARD_STEPS = [
   { id: 'ladder', label: 'Ladder & naming' },
@@ -28,13 +29,51 @@ export function isLevelEnabled(
 export function activeWizardStepIndices(draft: CellOrgSetupWizardDraft): number[] {
   const indices: number[] = [];
   ORG_SETUP_WIZARD_STEPS.forEach((step, index) => {
+    if (step.id === 'provinces') {
+      if (isLevelEnabled(draft, 'province')) indices.push(index);
+      return;
+    }
     if (!('level' in step)) {
+      if (step.id === 'leaders' && !orgLadderHasEnabledLevel(draft.ladder)) {
+        return;
+      }
       indices.push(index);
       return;
     }
     if (isLevelEnabled(draft, step.level)) indices.push(index);
   });
   return indices;
+}
+
+/** Parents under which new district/zone rows are added in the setup wizard. */
+export function orgWizardChildParents(
+  draft: CellOrgSetupWizardDraft,
+  level: 'district' | 'zone',
+): CellOrgSetupWizardNode[] {
+  if (level === 'district') {
+    if (isLevelEnabled(draft, 'province')) {
+      return nodesOfLevel(draft.nodes, 'province');
+    }
+    return [];
+  }
+  return zoneParentCandidates(draft);
+}
+
+export function orgWizardCanAddRootNode(
+  draft: CellOrgSetupWizardDraft,
+  level: 'district' | 'zone',
+): boolean {
+  if (level === 'district') {
+    return isLevelEnabled(draft, 'district') && !isLevelEnabled(draft, 'province');
+  }
+  if (level === 'zone') {
+    return (
+      isLevelEnabled(draft, 'zone') &&
+      !isLevelEnabled(draft, 'district') &&
+      !isLevelEnabled(draft, 'province')
+    );
+  }
+  return false;
 }
 
 export function nodesOfLevel(

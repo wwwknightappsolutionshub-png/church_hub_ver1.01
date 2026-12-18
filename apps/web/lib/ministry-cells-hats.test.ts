@@ -29,6 +29,14 @@ describe('ministry-cells-hats', () => {
     expect(defaultMinistryCellsHat(hats)?.id).toBe(MINISTRY_CELLS_HAT_HUB);
   });
 
+  it('labels WSF command hat as WSF Secretary for WSF_ADMIN', () => {
+    const hats = buildMinistryCellsHatOptions({
+      userRoles: ['WSF_ADMIN'],
+      isWsfCommandCentreUser: true,
+    });
+    expect(hats[0]?.label).toBe('WSF Secretary');
+  });
+
   it('includes all applicable hats for the switcher', () => {
     const hats = buildMinistryCellsHatOptions({
       userRoles: ['WSF_ADMIN', 'WSF_ZONAL_MINISTER', 'CELL_MINISTER'],

@@ -1247,7 +1247,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
               ) : (
                 <div className="min-w-0 flex-1 xl:hidden" />
               )}
-              <div className="ml-auto flex max-w-[58%] shrink-0 items-center justify-end gap-0.5 sm:max-w-none sm:gap-1.5">
+              <div className="ml-auto flex min-w-0 shrink-0 items-center justify-end gap-0.5 sm:gap-1.5">
                 <ServiceUnitSwitcher
                   isChurchStaff={isChurchStaff}
                   unitAdminUnitIds={unitAdminUnitIds}
@@ -1257,14 +1257,17 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
                   otherServiceUnitIds={otherServiceUnitIds}
                   ministryCellsHatIds={ministryCellsHats.map((hat) => hat.id)}
                 />
-                {!pathname.startsWith('/dashboard/wsf') &&
-                !pathname.startsWith('/dashboard/cell-minister') ? (
-                  <WsfReplyModal />
-                ) : null}
-                {(isChurchStaff || (unitAdminUnitIds.length > 0 && workforceLeaderUnitIds.length === 0)) &&
-                !pathname.startsWith('/dashboard/workforce') ? (
-                  <WorkforceReplyModal />
-                ) : null}
+                <div className="flex shrink-0 items-center gap-0.5 max-sm:gap-px">
+                  {!pathname.startsWith('/dashboard/wsf') &&
+                  !pathname.startsWith('/dashboard/cell-minister') ? (
+                    <WsfReplyModal />
+                  ) : null}
+                  {(isChurchStaff ||
+                    (unitAdminUnitIds.length > 0 && workforceLeaderUnitIds.length === 0)) &&
+                  !pathname.startsWith('/dashboard/workforce') ? (
+                    <WorkforceReplyModal />
+                  ) : null}
+                </div>
                 {!isPlatformOperator ? <HelpMeLauncher /> : null}
                 <NotificationBell />
                 {showMobileApp ? (

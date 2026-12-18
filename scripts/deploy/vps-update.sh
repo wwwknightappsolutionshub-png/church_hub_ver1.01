@@ -294,6 +294,9 @@ cd apps/api
 if ! npx prisma migrate deploy; then
   echo "WARN: prisma migrate deploy failed — check DATABASE_URL and permissions." >&2
 fi
+if ! pnpm exec ts-node --transpile-only scripts/ensure-church-hub-roles.ts; then
+  echo "WARN: ensure-church-hub-roles failed — WSF role assignment may error until fixed." >&2
+fi
 cd "$ROOT"
 
 export CHURCHHUB_ROOT="$ROOT"

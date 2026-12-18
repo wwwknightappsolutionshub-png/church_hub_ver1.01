@@ -218,6 +218,25 @@ export class ChurchStaffService {
     return this.findOne(churchId, user.id);
   }
 
+  /** Grant WSF Secretary (WSF_ADMIN) to an existing church user from the directory. */
+  async assignWsfSecretary(churchId: string, actorUserId: string, userId: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, churchId, isActive: true },
+      include: { roles: { include: { role: true } } },
+    });
+    if (!user) throw new NotFoundException('User not found in this church');
+    const current = user.roles.map((r) => r.role.name);
+    if (current.includes('WSF_ADMIN')) {
+      throw new ConflictException('This person is already a WSF Secretary');
+    }
+    if (current.includes('WSF_LEAD_PASTOR')) {
+      throw new BadRequestException('WSF Lead Pastor already has full command centre access');
+    }
+    await this.assertCanCreate(actorUserId, churchId, ['WSF_ADMIN']);
+    const merged = [...new Set([...current, 'WSF_ADMIN'])];
+    return this.update(churchId, userId, actorUserId, { roles: merged });
+  }
+
   /** Church Officers page — admin-only; pastor or assistant pastor role only. */
   async createPastoralOfficer(
     churchId: string,

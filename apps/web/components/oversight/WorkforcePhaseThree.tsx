@@ -322,10 +322,10 @@ export function WorkforceReplyModal() {
         type="button"
         title="Workforce messages"
         aria-label="Workforce messages"
-        className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm hover:bg-primary/90"
+        className="dashboard-msg-launcher relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 sm:h-9 sm:w-9"
         onClick={() => setOpen(true)}
       >
-        <MessageSquare className="h-5 w-5" strokeWidth={2} />
+        <MessageSquare className="h-4 w-4 sm:h-[1.125rem] sm:w-[1.125rem]" strokeWidth={2} />
         <UnreadCount count={unread.data?.count ?? 0} />
       </button>
       {open

@@ -10,6 +10,7 @@ import {
   CellOrgSetupWizardDraftSchema,
   DEFAULT_CELL_ORG_LADDER,
   MINISTRY_CELLS_ORG_LADDER_SETTINGS_KEY,
+  orgLadderHasEnabledLevel,
   levelKeyToPrisma,
   parseMinistryCellsOrgFromSettings,
   sanitizeUkPostcode,
@@ -70,10 +71,12 @@ export class CellOrgSetupWizardService {
       select: { id: true, name: true, leaderUserId: true },
       orderBy: { name: 'asc' },
     });
+    const provinceEnabled = org.ladder.levels.some((l) => l.key === 'province' && l.enabled);
     return {
       version: 2,
       ladder: org.ladder,
-      nodes: provinces.map((p) => ({
+      nodes: provinceEnabled
+        ? provinces.map((p) => ({
         clientKey: `province-${p.id}`,
         levelKey: 'province' as const,
         name: p.name,
@@ -82,7 +85,8 @@ export class CellOrgSetupWizardService {
         leaderUserId: p.leaderUserId,
         assistantUserIds: [],
         branchIds: [],
-      })),
+      }))
+        : [],
     };
   }
 
@@ -162,10 +166,6 @@ export class CellOrgSetupWizardService {
     }
 
     const parsed = CellOrgSetupWizardDraftSchema.parse(raw);
-    const provinceLevel = parsed.ladder.levels.find((l) => l.key === 'province');
-    if (!provinceLevel?.enabled) {
-      throw new BadRequestException('Province level cannot be disabled');
-    }
     this.validateDraftStructure(parsed);
 
     const existingV1 = await this.prisma.cellOrgMigration.findFirst({
@@ -225,28 +225,51 @@ export class CellOrgSetupWizardService {
     return this.getContext(user, churchId);
   }
 
+  private expectedParentLevel(
+    child: CellOrgLevelKey,
+    enabled: Set<CellOrgLevelKey>,
+  ): CellOrgLevelKey | null {
+    if (child === 'province') return null;
+    if (child === 'district') return enabled.has('province') ? 'province' : null;
+    if (child === 'zone') {
+      if (enabled.has('district')) return 'district';
+      if (enabled.has('province')) return 'province';
+    }
+    return null;
+  }
+
   private validateDraftStructure(draft: CellOrgSetupWizardDraft) {
     const enabled = this.enabledKeys(draft.ladder);
+    if (!draft.nodes.length) {
+      return;
+    }
+    if (!orgLadderHasEnabledLevel(draft.ladder)) {
+      throw new BadRequestException(
+        'Enable at least one org level (Province, District, or Zone) before adding tree nodes',
+      );
+    }
     const byKey = new Map(draft.nodes.map((n) => [n.clientKey, n]));
     for (const node of draft.nodes) {
       if (!enabled.has(node.levelKey)) {
         throw new BadRequestException(`${node.levelKey} level is disabled in the ladder`);
       }
+      const expectedParent = this.expectedParentLevel(node.levelKey, enabled);
       if (node.levelKey === 'province' && node.parentClientKey) {
         throw new BadRequestException('Province nodes cannot have a parent');
       }
-      if (node.levelKey !== 'province' && !node.parentClientKey) {
-        throw new BadRequestException(`${node.levelKey} nodes require a parent`);
-      }
-      if (node.parentClientKey) {
+      if (expectedParent === null && node.levelKey !== 'province') {
+        if (node.parentClientKey) {
+          throw new BadRequestException(`${node.levelKey} nodes must be top-level when ${node.levelKey} is the first enabled level`);
+        }
+      } else if (expectedParent !== null) {
+        if (!node.parentClientKey) {
+          throw new BadRequestException(`${node.levelKey} nodes require a parent`);
+        }
         const parent = byKey.get(node.parentClientKey);
         if (!parent) throw new BadRequestException('Invalid parent reference in draft');
-        const ok =
-          (node.levelKey === 'district' && parent.levelKey === 'province') ||
-          (node.levelKey === 'zone' &&
-            (parent.levelKey === 'district' ||
-              (parent.levelKey === 'province' && !enabled.has('district'))));
-        if (!ok) throw new BadRequestException('Invalid parent level for org node');
+        if (parent.levelKey !== expectedParent) {
+          throw new BadRequestException('Invalid parent level for org node');
+        }
       }
       if (node.branchIds?.length && node.levelKey !== 'zone') {
         throw new BadRequestException('Only zone nodes can list cell branches');
@@ -296,18 +319,35 @@ export class CellOrgSetupWizardService {
     const draft: CellOrgSetupWizardDraft = CellOrgSetupWizardDraftSchema.parse(
       pending.snapshot,
     );
+    if (!orgLadderHasEnabledLevel(draft.ladder)) {
+      throw new BadRequestException(
+        'Enable at least one org level and complete setup before publishing. With all levels off, cells stay on the legacy layout.',
+      );
+    }
     this.validateDraftStructure(draft);
 
+    const provinceEnabled = draft.ladder.levels.some((l) => l.key === 'province' && l.enabled);
     const provinceNodes = draft.nodes.filter((n) => n.levelKey === 'province');
-    if (!provinceNodes.length) {
-      throw new BadRequestException('Add at least one province before publishing');
+    if (provinceEnabled) {
+      if (!provinceNodes.length) {
+        throw new BadRequestException(`Add at least one ${draft.ladder.levels.find((l) => l.key === 'province')?.label ?? 'province'} before publishing`);
+      }
+      for (const node of provinceNodes) {
+        if (!node.cellProvinceId && !node.leaderUserId) {
+          throw new BadRequestException(
+            `Province "${node.name}" needs a leader (new provinces require a leader)`,
+          );
+        }
+      }
+    } else if (provinceNodes.length > 0) {
+      throw new BadRequestException('Province level is disabled — remove province nodes from the draft');
     }
 
-    for (const node of provinceNodes) {
-      if (!node.cellProvinceId && !node.leaderUserId) {
-        throw new BadRequestException(
-          `Province "${node.name}" needs a leader (new provinces require a leader)`,
-        );
+    for (const level of draft.ladder.levels) {
+      if (!level.enabled) continue;
+      const count = draft.nodes.filter((n) => n.levelKey === level.key).length;
+      if (count === 0) {
+        throw new BadRequestException(`Add at least one ${level.label} unit before publishing`);
       }
     }
 
@@ -366,7 +406,9 @@ export class CellOrgSetupWizardService {
         const parentId = node.parentClientKey
           ? (clientToUnitId.get(node.parentClientKey) ?? null)
           : null;
-        if (node.levelKey !== 'province' && !parentId) {
+        const enabled = this.enabledKeys(draft.ladder);
+        const expectedParent = this.expectedParentLevel(node.levelKey, enabled);
+        if (expectedParent !== null && !parentId) {
           throw new BadRequestException('Invalid tree parent during publish');
         }
 

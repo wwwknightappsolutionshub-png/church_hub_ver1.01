@@ -137,10 +137,6 @@ export class CellOrgHierarchyService {
     await this.assertOrgAdmin(user, churchId);
     await this.access.assertModuleEnabled(churchId);
     const parsed = PatchCellOrgLadderSchema.parse(raw);
-    const province = parsed.levels.find((l) => l.key === 'province');
-    if (!province?.enabled) {
-      throw new BadRequestException('Province level cannot be disabled');
-    }
     const settings = await this.churchSettings(churchId);
     const org = parseMinistryCellsOrgFromSettings(settings);
     if (org.enabled) {

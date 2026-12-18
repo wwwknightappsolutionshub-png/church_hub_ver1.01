@@ -12,6 +12,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ChurchStaffService } from './church-staff.service';
 import {
+  AssignWsfSecretaryDto,
   CreateChurchStaffDto,
   CreatePastoralOfficerDto,
   UpdateChurchStaffDto,
@@ -43,6 +44,15 @@ export class ChurchStaffController {
     @Body() body: CreateChurchStaffDto,
   ) {
     return this.staff.create(churchId, user.userId, body);
+  }
+
+  @Post('wsf-secretary')
+  assignWsfSecretary(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() body: AssignWsfSecretaryDto,
+  ) {
+    return this.staff.assignWsfSecretary(churchId, user.userId, body.userId);
   }
 
   @Post('pastoral-officers')

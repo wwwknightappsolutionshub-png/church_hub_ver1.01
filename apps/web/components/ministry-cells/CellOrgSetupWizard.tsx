@@ -6,7 +6,7 @@ import type {
   CellOrgSetupWizardDraft,
   CellOrgSetupWizardNode,
 } from '@church-hub/shared-types';
-import { DEFAULT_CELL_ORG_LADDER } from '@church-hub/shared-types';
+import { DEFAULT_CELL_ORG_LADDER, orgLadderHasEnabledLevel } from '@church-hub/shared-types';
 import { ChevronLeft, ChevronRight, Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
@@ -19,6 +19,8 @@ import {
   isLevelEnabled,
   newWizardClientKey,
   nodesOfLevel,
+  orgWizardCanAddRootNode,
+  orgWizardChildParents,
   zoneParentCandidates,
 } from '@/lib/cell-org-setup-wizard.util';
 import { BranchLeaderSelect } from '@/components/ministry-cells/BranchLeaderSelect';
@@ -143,7 +145,7 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
 
   const addChild = async (
     level: 'district' | 'zone',
-    parentClientKey: string,
+    parentClientKey: string | null,
     defaultName: string,
   ) => {
     if (!draft) return;
@@ -267,7 +269,7 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
             {draft.ladder.levels.map((level) => (
               <div key={level.key} className="flex flex-wrap items-end gap-3">
                 <div className="min-w-[140px] space-y-1">
-                  <Label>{level.key}</Label>
+                  <Label>{level.label}</Label>
                   <Input
                     value={level.label}
                     disabled={busy}
@@ -287,7 +289,7 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
                 <label className="flex items-center gap-2 pb-2 text-sm">
                   <input
                     type="checkbox"
-                    disabled={level.key === 'province' || busy}
+                    disabled={busy}
                     checked={level.enabled}
                     onChange={(e) => {
                       const enabled = e.target.checked;
@@ -307,12 +309,13 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
               </div>
             ))}
             <p className="text-sm text-muted-foreground">
-              Only cells are mandatory at runtime. Disable optional levels your church does not use.
+              Leave all levels off to keep the legacy cell layout. Enable only the levels your
+              church uses before publishing the org tree.
             </p>
           </div>
         )}
 
-        {stepMeta.id === 'provinces' && (
+        {stepMeta.id === 'provinces' && isLevelEnabled(draft, 'province') && (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" variant="outline" disabled={busy} onClick={addProvince}>
@@ -345,30 +348,61 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
         )}
 
         {stepMeta.id === 'districts' && isLevelEnabled(draft, 'district') && (
-          <LevelStep
-            draft={draft}
-            level="district"
-            parentLevel="province"
-            busy={busy}
-            onAdd={addChild}
-            onPatch={patchNode}
-            onBlur={commitNodeField}
-            onRemove={removeNode}
-          />
+          <>
+            {orgWizardCanAddRootNode(draft, 'district') ? (
+              <RootOrgLevelBlock
+                draft={draft}
+                level="district"
+                busy={busy}
+                onAdd={(name) => addChild('district', null, name)}
+                onPatch={patchNode}
+                onBlur={commitNodeField}
+                onRemove={removeNode}
+                label={levelLabel(draft, 'district')}
+              />
+            ) : null}
+            <LevelStep
+              draft={draft}
+              level="district"
+              parentLevel="province"
+              parents={orgWizardChildParents(draft, 'district')}
+              busy={busy}
+              onAdd={addChild}
+              onPatch={patchNode}
+              onBlur={commitNodeField}
+              onRemove={removeNode}
+            />
+          </>
         )}
 
         {stepMeta.id === 'zones' && isLevelEnabled(draft, 'zone') && (
-          <LevelStep
-            draft={draft}
-            level="zone"
-            parentLevel={isLevelEnabled(draft, 'district') ? 'district' : 'province'}
-            busy={busy}
-            onAdd={(level, parentKey, name) => addChild(level, parentKey, name)}
-            onPatch={patchNode}
-            onBlur={commitNodeField}
-            onRemove={removeNode}
-            showPostcode
-          />
+          <>
+            {orgWizardCanAddRootNode(draft, 'zone') ? (
+              <RootOrgLevelBlock
+                draft={draft}
+                level="zone"
+                busy={busy}
+                onAdd={(name) => addChild('zone', null, name)}
+                onPatch={patchNode}
+                onBlur={commitNodeField}
+                onRemove={removeNode}
+                label={levelLabel(draft, 'zone')}
+                showPostcode
+              />
+            ) : null}
+            <LevelStep
+              draft={draft}
+              level="zone"
+              parentLevel={isLevelEnabled(draft, 'district') ? 'district' : 'province'}
+              parents={orgWizardChildParents(draft, 'zone')}
+              busy={busy}
+              onAdd={(level, parentKey, name) => addChild(level, parentKey, name)}
+              onPatch={patchNode}
+              onBlur={commitNodeField}
+              onRemove={removeNode}
+              showPostcode
+            />
+          </>
         )}
 
         {stepMeta.id === 'leaders' && (
@@ -481,11 +515,12 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
           <div className="space-y-3 text-sm">
             <p>
               <strong>Ladder:</strong>{' '}
-              {draft.ladder.levels
-                .filter((l) => l.enabled)
-                .map((l) => l.label)
-                .join(' → ')}{' '}
-              → Cells
+              {orgLadderHasEnabledLevel(draft.ladder)
+                ? `${draft.ladder.levels
+                    .filter((l) => l.enabled)
+                    .map((l) => l.label)
+                    .join(' → ')} → Cells`
+                : 'Legacy cells only (no org levels enabled)'}
             </p>
             <p>
               <strong>Org units:</strong> {draft.nodes.length} ({nodesOfLevel(draft.nodes, 'province').length}{' '}
@@ -510,7 +545,16 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
             Back
           </Button>
           {stepMeta.id === 'review' ? (
-            <Button type="button" disabled={busy} onClick={publish}>
+            <Button
+              type="button"
+              disabled={busy || !orgLadderHasEnabledLevel(draft.ladder)}
+              title={
+                orgLadderHasEnabledLevel(draft.ladder)
+                  ? undefined
+                  : 'Enable at least one org level to publish'
+              }
+              onClick={publish}
+            >
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               Publish org structure
             </Button>
@@ -562,10 +606,88 @@ function ProvinceRow({
   );
 }
 
+function RootOrgLevelBlock({
+  draft,
+  level,
+  label,
+  busy,
+  onAdd,
+  onPatch,
+  onBlur,
+  onRemove,
+  showPostcode,
+}: {
+  draft: CellOrgSetupWizardDraft;
+  level: 'district' | 'zone';
+  label: string;
+  busy: boolean;
+  onAdd: (defaultName: string) => void;
+  onPatch: (clientKey: string, patch: Partial<CellOrgSetupWizardNode>) => void;
+  onBlur: () => void;
+  onRemove: (clientKey: string) => void;
+  showPostcode?: boolean;
+}) {
+  const rootNodes = nodesOfLevel(draft.nodes, level).filter((n) => !n.parentClientKey);
+  return (
+    <div className="mb-4 space-y-2 rounded-md border border-border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium">Top-level {label}</p>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() =>
+            onAdd(`${label} ${rootNodes.length + 1}`)
+          }
+        >
+          <Plus className="mr-1 h-4 w-4" />
+          Add {label}
+        </Button>
+      </div>
+      {rootNodes.map((node) => (
+        <div key={node.clientKey} className="flex flex-wrap items-end gap-2 pl-2">
+          <div className="min-w-[160px] flex-1 space-y-1">
+            <Label>Name</Label>
+            <Input
+              value={node.name}
+              disabled={busy}
+              onChange={(e) => onPatch(node.clientKey, { name: e.target.value })}
+              onBlur={onBlur}
+            />
+          </div>
+          {showPostcode ? (
+            <div className="min-w-[120px] space-y-1">
+              <Label>Reference postcode</Label>
+              <Input
+                value={node.referencePostcode ?? ''}
+                disabled={busy}
+                placeholder="Optional"
+                onChange={(e) => onPatch(node.clientKey, { referencePostcode: e.target.value })}
+                onBlur={onBlur}
+              />
+            </div>
+          ) : null}
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => onRemove(node.clientKey)}
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function LevelStep({
   draft,
   level,
   parentLevel,
+  parents,
   busy,
   onAdd,
   onPatch,
@@ -576,6 +698,7 @@ function LevelStep({
   draft: CellOrgSetupWizardDraft;
   level: 'district' | 'zone';
   parentLevel: 'province' | 'district';
+  parents: CellOrgSetupWizardNode[];
   busy: boolean;
   onAdd: (level: 'district' | 'zone', parentClientKey: string, defaultName: string) => void;
   onPatch: (clientKey: string, patch: Partial<CellOrgSetupWizardNode>) => void;
@@ -583,8 +706,7 @@ function LevelStep({
   onRemove: (clientKey: string) => void;
   showPostcode?: boolean;
 }) {
-  const parents =
-    level === 'zone' ? zoneParentCandidates(draft) : nodesOfLevel(draft.nodes, parentLevel);
+  if (!parents.length) return null;
 
   return (
     <div className="space-y-4">

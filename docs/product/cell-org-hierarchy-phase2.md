@@ -8,8 +8,9 @@
 Stored in `Church.settings.ministryCellsOrgLadder`:
 
 - Levels: `province`, `district`, `zone` (fixed keys; labels and `enabled` configurable).
-- Province cannot be disabled.
-- If district disabled, zones parent directly under province.
+- All three levels default to **off**; churches stay on **legacy cells** until at least one level is enabled and the setup wizard is published.
+- Any enabled level may be turned off again only when no org units exist at that level.
+- If district disabled, zones parent directly under province (or at top level when province is also off).
 - Admin/Pastor edit ladder before or after migration (not provincial deputies).
 
 ## Tree

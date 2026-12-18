@@ -18,11 +18,17 @@ export const PatchCellOrgLadderSchema = CellOrgLadderSchema;
 
 export const DEFAULT_CELL_ORG_LADDER: z.infer<typeof CellOrgLadderSchema> = {
   levels: [
-    { key: 'province', label: 'Province', enabled: true },
+    { key: 'province', label: 'Province', enabled: false },
     { key: 'district', label: 'District', enabled: false },
     { key: 'zone', label: 'Zone', enabled: false },
   ],
 };
+
+export function orgLadderHasEnabledLevel(
+  ladder: z.infer<typeof CellOrgLadderSchema>,
+): boolean {
+  return ladder.levels.some((l) => l.enabled);
+}
 
 export const MINISTRY_CELLS_ORG_HIERARCHY_SETTINGS_KEY = 'ministryCellsOrgHierarchy';
 export const MINISTRY_CELLS_ORG_LADDER_SETTINGS_KEY = 'ministryCellsOrgLadder';

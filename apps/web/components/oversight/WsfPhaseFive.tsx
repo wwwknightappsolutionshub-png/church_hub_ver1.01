@@ -198,10 +198,10 @@ export function WsfReplyModal() {
         type="button"
         title="WSF messages"
         aria-label="WSF messages"
-        className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white shadow-sm hover:bg-orange-600"
+        className="dashboard-msg-launcher relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white shadow-sm hover:bg-orange-600 sm:h-9 sm:w-9"
         onClick={() => setOpen(true)}
       >
-        <MessageCircle className="h-5 w-5" strokeWidth={2} />
+        <MessageCircle className="h-4 w-4 sm:h-[1.125rem] sm:w-[1.125rem]" strokeWidth={2} />
         <UnreadCount count={unread.data?.count ?? 0} />
       </button>
       {open
