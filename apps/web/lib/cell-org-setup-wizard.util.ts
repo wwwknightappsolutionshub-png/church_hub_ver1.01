@@ -28,7 +28,7 @@ export function isLevelEnabled(
 export function activeWizardStepIndices(draft: CellOrgSetupWizardDraft): number[] {
   const indices: number[] = [];
   ORG_SETUP_WIZARD_STEPS.forEach((step, index) => {
-    if (!step.level) {
+    if (!('level' in step)) {
       indices.push(index);
       return;
     }
