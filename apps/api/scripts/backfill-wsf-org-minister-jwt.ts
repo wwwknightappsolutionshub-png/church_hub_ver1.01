@@ -38,14 +38,13 @@ async function main() {
   try {
     const userIds = new Set<string>();
     const provinces = await prisma.cellProvince.findMany({
-      where: { leaderUserId: { not: null } },
       select: { churchId: true, leaderUserId: true },
     });
     for (const p of provinces) {
       if (p.leaderUserId) userIds.add(`${p.churchId}:${p.leaderUserId}`);
     }
     const orgLeads = await prisma.cellOrgUnit.findMany({
-      where: { leaderUserId: { not: null } },
+      where: { NOT: { leaderUserId: null } },
       select: { churchId: true, leaderUserId: true },
     });
     for (const u of orgLeads) {

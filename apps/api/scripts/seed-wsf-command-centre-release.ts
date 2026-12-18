@@ -50,6 +50,10 @@ async function main() {
       where: { roles: { some: { role: { name: 'PLATFORM_ADMIN' } } } },
       select: { id: true },
     });
+    if (!platformAdmin) {
+      console.log('No PLATFORM_ADMIN; skip RELEASE seed');
+      return;
+    }
 
     const title = 'WSF Command Centre';
     const body = [
@@ -98,8 +102,7 @@ async function main() {
         version: VERSION,
         title,
         body,
-        createdById: platformAdmin?.id ?? null,
-        publishedAt: new Date(),
+        createdByUserId: platformAdmin.id,
       },
     });
 
