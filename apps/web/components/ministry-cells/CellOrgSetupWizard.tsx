@@ -24,6 +24,7 @@ import {
   zoneParentCandidates,
 } from '@/lib/cell-org-setup-wizard.util';
 import { BranchLeaderSelect } from '@/components/ministry-cells/BranchLeaderSelect';
+import { CellOrgWizardReviewTree } from '@/components/ministry-cells/CellOrgWizardReviewTree';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -35,6 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { getWizardDraftStructureIssues } from '@/lib/cell-org-wizard-tree.util';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -43,6 +45,36 @@ type Props = {
 
 function levelLabel(draft: CellOrgSetupWizardDraft, key: 'province' | 'district' | 'zone') {
   return draft.ladder.levels.find((l) => l.key === key)?.label ?? key;
+}
+
+function ReviewSummaryStrip({
+  draft,
+  branchesCount,
+  assigned,
+}: {
+  draft: CellOrgSetupWizardDraft;
+  branchesCount: number;
+  assigned: number;
+}) {
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+      <span>
+        <strong className="text-foreground">Ladder:</strong>{' '}
+        {orgLadderHasEnabledLevel(draft.ladder)
+          ? `${draft.ladder.levels
+              .filter((l) => l.enabled)
+              .map((l) => l.label)
+              .join(' → ')} → Cells`
+          : 'Legacy cells only'}
+      </span>
+      <span>
+        <strong className="text-foreground">Org units:</strong> {draft.nodes.length}
+      </span>
+      <span>
+        <strong className="text-foreground">Cells mapped:</strong> {assigned} of {branchesCount}
+      </span>
+    </div>
+  );
 }
 
 export function CellOrgSetupWizard({ onPublished }: Props) {
@@ -74,11 +106,13 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
   const stepMeta = ORG_SETUP_WIZARD_STEPS[currentStep];
 
   const saveDraft = async (next: CellOrgSetupWizardDraft) => {
+    const rollback = draft;
     setDraft(next);
     setBusy(true);
     try {
       await api.put('/ministry-cells/org-hierarchy/setup-wizard', next);
     } catch (err) {
+      if (rollback) setDraft(rollback);
       toast.error(apiErrorMessage(err, 'Could not save progress'));
       throw err;
     } finally {
@@ -225,6 +259,11 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
     if (stepIndex > 0) setStepIndex(stepIndex - 1);
   };
 
+  const structureIssues = useMemo(
+    () => (draft ? getWizardDraftStructureIssues(draft) : []),
+    [draft],
+  );
+
   if (isLoading || !data || data.enabled || !draft) {
     return (
       <div className="flex justify-center py-16">
@@ -238,6 +277,8 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
   );
   const unmappedBranches =
     data.branches?.filter((b) => !assignedBranchIds.has(b.id)) ?? [];
+  const zonesEnabled = isLevelEnabled(draft, 'zone');
+  const publishBlocked = !orgLadderHasEnabledLevel(draft.ladder) || structureIssues.length > 0;
 
   return (
     <Card data-testid="cell-org-setup-wizard">
@@ -406,34 +447,12 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
         )}
 
         {stepMeta.id === 'leaders' && (
-          <div className="space-y-4">
-            {draft.nodes.map((node) => (
-              <div key={node.clientKey} className="rounded-md border border-border p-3 space-y-2">
-                <p className="text-sm font-medium capitalize">
-                  {node.levelKey} — {node.name}
-                </p>
-                {node.levelKey === 'province' ? (
-                  <ProvincialLeaderPick
-                    value={node.leaderUserId ?? ''}
-                    disabled={busy}
-                    onChange={(leaderUserId) => {
-                      patchNode(node.clientKey, { leaderUserId: leaderUserId || null });
-                    }}
-                    onBlur={commitNodeField}
-                  />
-                ) : (
-                  <BranchLeaderSelect
-                    label={`${node.levelKey} leader`}
-                    value={node.leaderUserId ?? ''}
-                    disabled={busy}
-                    onChange={(leaderUserId) => {
-                      patchNode(node.clientKey, { leaderUserId: leaderUserId || null });
-                    }}
-                  />
-                )}
-              </div>
-            ))}
-          </div>
+          <LeadersStep
+            draft={draft}
+            busy={busy}
+            patchNode={patchNode}
+            onLeaderCommitted={commitNodeField}
+          />
         )}
 
         {stepMeta.id === 'cells' && isLevelEnabled(draft, 'zone') && (
@@ -512,28 +531,51 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
         )}
 
         {stepMeta.id === 'review' && (
-          <div className="space-y-3 text-sm">
-            <p>
-              <strong>Ladder:</strong>{' '}
-              {orgLadderHasEnabledLevel(draft.ladder)
-                ? `${draft.ladder.levels
-                    .filter((l) => l.enabled)
-                    .map((l) => l.label)
-                    .join(' → ')} → Cells`
-                : 'Legacy cells only (no org levels enabled)'}
-            </p>
-            <p>
-              <strong>Org units:</strong> {draft.nodes.length} ({nodesOfLevel(draft.nodes, 'province').length}{' '}
-              provinces, {nodesOfLevel(draft.nodes, 'district').length} districts,{' '}
-              {nodesOfLevel(draft.nodes, 'zone').length} zones)
-            </p>
-            <p>
-              <strong>Cells mapped:</strong> {assignedBranchIds.size} of {data.branches.length}
-            </p>
-            {unmappedBranches.length > 0 && (
-              <p className="text-muted-foreground">
-                Unmapped cells ({unmappedBranches.length}) will stay on provinces only until you
-                assign zones.
+          <div className="space-y-4">
+            <ReviewSummaryStrip
+              draft={draft}
+              branchesCount={data.branches.length}
+              assigned={assignedBranchIds.size}
+            />
+            {structureIssues.length > 0 ? (
+              <div
+                className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                role="alert"
+                data-testid="wizard-structure-issues"
+              >
+                <p className="font-medium">Fix before publishing</p>
+                <ul className="mt-1 list-inside list-disc space-y-0.5">
+                  {structureIssues.map((msg) => (
+                    <li key={msg}>{msg}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {zonesEnabled && unmappedBranches.length > 0 ? (
+              <p className="text-sm text-amber-800 dark:text-amber-200">
+                {unmappedBranches.length} cell{unmappedBranches.length === 1 ? '' : 's'} not mapped
+                to a zone — you can publish anyway; unmapped cells stay on the legacy layout until
+                assigned.
+              </p>
+            ) : null}
+            {orgLadderHasEnabledLevel(draft.ladder) ? (
+              <CellOrgWizardReviewTree
+                draft={draft}
+                branches={data.branches}
+                levelLabels={{
+                  province: levelLabel(draft, 'province'),
+                  district: levelLabel(draft, 'district'),
+                  zone: levelLabel(draft, 'zone'),
+                }}
+                busy={busy}
+                onSaveNodes={async (nodes) => {
+                  await updateDraft((prev) => ({ ...prev, nodes }));
+                }}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Enable at least one org level on the ladder step to preview a hierarchy tree before
+                publishing.
               </p>
             )}
           </div>
@@ -547,11 +589,13 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
           {stepMeta.id === 'review' ? (
             <Button
               type="button"
-              disabled={busy || !orgLadderHasEnabledLevel(draft.ladder)}
+              disabled={busy || publishBlocked}
               title={
-                orgLadderHasEnabledLevel(draft.ladder)
-                  ? undefined
-                  : 'Enable at least one org level to publish'
+                publishBlocked && structureIssues[0]
+                  ? structureIssues[0]
+                  : publishBlocked
+                    ? 'Enable at least one org level to publish'
+                    : undefined
               }
               onClick={publish}
             >
@@ -567,6 +611,310 @@ export function CellOrgSetupWizard({ onPublished }: Props) {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+function LeadersStep({
+  draft,
+  busy,
+  patchNode,
+  onLeaderCommitted,
+}: {
+  draft: CellOrgSetupWizardDraft;
+  busy: boolean;
+  patchNode: (clientKey: string, patch: Partial<CellOrgSetupWizardNode>) => void;
+  onLeaderCommitted: () => Promise<void>;
+}) {
+  const provinceLabel = levelLabel(draft, 'province');
+  const districtLabel = levelLabel(draft, 'district');
+  const zoneLabel = levelLabel(draft, 'zone');
+
+  const provinces = nodesOfLevel(draft.nodes, 'province');
+  const rootDistricts = nodesOfLevel(draft.nodes, 'district').filter((n) => !n.parentClientKey);
+  const rootZones = nodesOfLevel(draft.nodes, 'zone').filter((n) => !n.parentClientKey);
+
+  const setLeader = (clientKey: string, leaderUserId: string) => {
+    patchNode(clientKey, { leaderUserId: leaderUserId || null });
+    void onLeaderCommitted();
+  };
+
+  if (!draft.nodes.length) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Add org units in the earlier steps, then return here to assign leaders.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <p className="text-sm text-muted-foreground">
+        Assign one primary leader per unit. Search by name or email (at least two characters).
+        Province leaders use the provincial pool; districts and zones use the cell minister
+        directory.
+      </p>
+
+      {provinces.length > 0 ? (
+        <div className="space-y-4">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {provinceLabel}
+          </h3>
+          {provinces.map((province) => {
+            const districts = childNodes(draft.nodes, province.clientKey).filter(
+              (n) => n.levelKey === 'district',
+            );
+            return (
+              <section
+                key={province.clientKey}
+                className="overflow-hidden rounded-lg border border-border bg-card shadow-sm"
+              >
+                <header className="border-b border-border/80 bg-muted/35 px-4 py-3">
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    {provinceLabel}
+                  </p>
+                  <p className="font-heading text-base font-semibold text-foreground">{province.name}</p>
+                </header>
+                <div className="space-y-4 p-4">
+                  <LeaderUnitField
+                    levelLabel={provinceLabel}
+                    unitName={province.name}
+                    variant="province"
+                    leaderUserId={province.leaderUserId ?? ''}
+                    busy={busy}
+                    onLeaderChange={(id) => setLeader(province.clientKey, id)}
+                    onBlur={onLeaderCommitted}
+                  />
+                  {districts.length > 0 ? (
+                    <div className="space-y-3 border-l-2 border-primary/25 pl-4">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        {districtLabel}
+                      </p>
+                      {districts.map((district) => {
+                        const zones = childNodes(draft.nodes, district.clientKey).filter(
+                          (n) => n.levelKey === 'zone',
+                        );
+                        return (
+                          <div
+                            key={district.clientKey}
+                            className="space-y-3 rounded-md border border-dashed border-border/80 bg-muted/15 p-3"
+                          >
+                            <p className="text-sm font-semibold text-foreground">{district.name}</p>
+                            <LeaderUnitField
+                              levelLabel={districtLabel}
+                              unitName={district.name}
+                              leaderUserId={district.leaderUserId ?? ''}
+                              busy={busy}
+                              onLeaderChange={(id) => setLeader(district.clientKey, id)}
+                            />
+                            {zones.length > 0 ? (
+                              <div className="space-y-2 border-l-2 border-border pl-3">
+                                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                  {zoneLabel}
+                                </p>
+                                {zones.map((zone) => (
+                                  <div
+                                    key={zone.clientKey}
+                                    className="rounded-md border border-border/60 bg-background px-3 py-2"
+                                  >
+                                    <p className="mb-2 text-sm font-medium text-foreground">{zone.name}</p>
+                                    <LeaderUnitField
+                                      levelLabel={zoneLabel}
+                                      unitName={zone.name}
+                                      leaderUserId={zone.leaderUserId ?? ''}
+                                      busy={busy}
+                                      compact
+                                      onLeaderChange={(id) => setLeader(zone.clientKey, id)}
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                  {isLevelEnabled(draft, 'zone') && districts.length === 0
+                    ? childNodes(draft.nodes, province.clientKey)
+                        .filter((n) => n.levelKey === 'zone')
+                        .map((zone) => (
+                          <div
+                            key={zone.clientKey}
+                            className="ml-4 space-y-2 rounded-md border border-dashed border-border/80 p-3"
+                          >
+                            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                              {zoneLabel}
+                            </p>
+                            <p className="text-sm font-semibold">{zone.name}</p>
+                            <LeaderUnitField
+                              levelLabel={zoneLabel}
+                              unitName={zone.name}
+                              leaderUserId={zone.leaderUserId ?? ''}
+                              busy={busy}
+                              onLeaderChange={(id) => setLeader(zone.clientKey, id)}
+                            />
+                          </div>
+                        ))
+                    : null}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {rootDistricts.length > 0 ? (
+        <OrgLeaderGroupSection
+          title={`Top-level ${districtLabel}`}
+          description={`${districtLabel} units not under a ${provinceLabel.toLowerCase()}.`}
+        >
+          {rootDistricts.map((district) => (
+            <OrgLeaderNestedUnit
+              key={district.clientKey}
+              draft={draft}
+              node={district}
+              districtLabel={districtLabel}
+              zoneLabel={zoneLabel}
+              busy={busy}
+              setLeader={setLeader}
+            />
+          ))}
+        </OrgLeaderGroupSection>
+      ) : null}
+
+      {rootZones.length > 0 ? (
+        <OrgLeaderGroupSection
+          title={`Top-level ${zoneLabel}`}
+          description={`${zoneLabel} units with no parent district or ${provinceLabel.toLowerCase()}.`}
+        >
+          {rootZones.map((zone) => (
+            <div key={zone.clientKey} className="rounded-md border border-border bg-background p-3">
+              <p className="mb-2 text-sm font-semibold">{zone.name}</p>
+              <LeaderUnitField
+                levelLabel={zoneLabel}
+                unitName={zone.name}
+                leaderUserId={zone.leaderUserId ?? ''}
+                busy={busy}
+                onLeaderChange={(id) => setLeader(zone.clientKey, id)}
+              />
+            </div>
+          ))}
+        </OrgLeaderGroupSection>
+      ) : null}
+    </div>
+  );
+}
+
+function OrgLeaderGroupSection({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="space-y-3">
+      <div>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
+        {description ? <p className="mt-0.5 text-sm text-muted-foreground">{description}</p> : null}
+      </div>
+      <div className="space-y-3">{children}</div>
+    </section>
+  );
+}
+
+function OrgLeaderNestedUnit({
+  draft,
+  node,
+  districtLabel,
+  zoneLabel,
+  busy,
+  setLeader,
+}: {
+  draft: CellOrgSetupWizardDraft;
+  node: CellOrgSetupWizardNode;
+  districtLabel: string;
+  zoneLabel: string;
+  busy: boolean;
+  setLeader: (clientKey: string, leaderUserId: string) => void;
+}) {
+  const zones = childNodes(draft.nodes, node.clientKey).filter((n) => n.levelKey === 'zone');
+  return (
+    <div className="space-y-3 rounded-lg border border-border bg-muted/10 p-3">
+      <p className="text-sm font-semibold">{node.name}</p>
+      <LeaderUnitField
+        levelLabel={districtLabel}
+        unitName={node.name}
+        leaderUserId={node.leaderUserId ?? ''}
+        busy={busy}
+        onLeaderChange={(id) => setLeader(node.clientKey, id)}
+      />
+      {zones.length > 0 ? (
+        <div className="space-y-2 border-l-2 border-border pl-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {zoneLabel}
+          </p>
+          {zones.map((zone) => (
+            <div key={zone.clientKey} className="rounded-md border border-border/60 bg-background px-3 py-2">
+              <p className="mb-2 text-sm font-medium">{zone.name}</p>
+              <LeaderUnitField
+                levelLabel={zoneLabel}
+                unitName={zone.name}
+                leaderUserId={zone.leaderUserId ?? ''}
+                busy={busy}
+                compact
+                onLeaderChange={(id) => setLeader(zone.clientKey, id)}
+              />
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function LeaderUnitField({
+  levelLabel,
+  unitName,
+  leaderUserId,
+  busy,
+  variant = 'branch',
+  compact,
+  onLeaderChange,
+  onBlur,
+}: {
+  levelLabel: string;
+  unitName: string;
+  leaderUserId: string;
+  busy: boolean;
+  variant?: 'province' | 'branch';
+  compact?: boolean;
+  onLeaderChange: (leaderUserId: string) => void;
+  onBlur?: () => Promise<void>;
+}) {
+  const fieldId = `leader-${unitName.replace(/\s+/g, '-').slice(0, 24)}`;
+  if (variant === 'province') {
+    return (
+      <ProvincialLeaderPick
+        value={leaderUserId}
+        disabled={busy}
+        onChange={onLeaderChange}
+        onBlur={onBlur ?? (() => Promise.resolve())}
+      />
+    );
+  }
+  return (
+    <div className={cn(compact && 'max-w-xl')}>
+      <BranchLeaderSelect
+        id={fieldId}
+        label={`${levelLabel} leader`}
+        value={leaderUserId}
+        disabled={busy}
+        onChange={onLeaderChange}
+      />
+    </div>
   );
 }
 
