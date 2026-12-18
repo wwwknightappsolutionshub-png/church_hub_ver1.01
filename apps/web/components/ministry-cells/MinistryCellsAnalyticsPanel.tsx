@@ -69,10 +69,29 @@ export interface AttendanceTrendPoint {
   presentCount: number;
 }
 
+export type OrgMonthlyAttendanceRow = {
+  orgUnitId: string;
+  orgUnitName: string;
+  levelKey: 'zone' | 'district';
+  month: string;
+  meetingCount: number;
+  totalPresent: number;
+  avgPresent: number;
+  branchesReporting: number;
+  branchCount: number;
+};
+
+export type AnalyticsViewMode = 'branch' | 'zone-monthly' | 'district-monthly';
+
 export interface MinistryCellsAnalyticsDto {
   totals: Record<string, number>;
   branchMetrics: BranchMetric[];
   attendanceTrend?: AttendanceTrendPoint[];
+  orgMonthlyAttendance?: {
+    groupBy: 'zone' | 'district';
+    granularity: 'month';
+    rows: OrgMonthlyAttendanceRow[];
+  };
 }
 
 const PIE_COLORS = ['#1e3a5f', '#0f766e', '#b45309', '#64748b', '#7c3aed', '#be123c'];
@@ -140,8 +159,19 @@ function TrendBadge({
   );
 }
 
+type OrgMonthlySortKey =
+  | 'month'
+  | 'orgUnitName'
+  | 'totalPresent'
+  | 'avgPresent'
+  | 'meetingCount'
+  | 'branchesReporting';
+
 export function MinistryCellsAnalyticsPanel({
   branches,
+  orgHierarchyEnabled,
+  analyticsView,
+  onAnalyticsViewChange,
   analyticsFrom,
   analyticsTo,
   filterBranchId,
@@ -154,6 +184,9 @@ export function MinistryCellsAnalyticsPanel({
   loading,
 }: {
   branches: BranchRow[];
+  orgHierarchyEnabled: boolean;
+  analyticsView: AnalyticsViewMode;
+  onAnalyticsViewChange: (v: AnalyticsViewMode) => void;
   analyticsFrom: string;
   analyticsTo: string;
   filterBranchId: string;
@@ -173,6 +206,8 @@ export function MinistryCellsAnalyticsPanel({
   const [actionsOpen, setActionsOpen] = useState(false);
   const [exportFormatsOpen, setExportFormatsOpen] = useState(false);
   const [portalReady, setPortalReady] = useState(false);
+  const [orgSortKey, setOrgSortKey] = useState<OrgMonthlySortKey>('month');
+  const [orgSortAsc, setOrgSortAsc] = useState(false);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
   const thClass =
     'whitespace-nowrap px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground';
@@ -387,11 +422,36 @@ export function MinistryCellsAnalyticsPanel({
       ? 'Members by branch'
       : 'Activity mix';
 
+  const orgMonthlyRows = useMemo(() => {
+    const rows = analytics?.orgMonthlyAttendance?.rows ?? [];
+    const sorted = [...rows];
+    sorted.sort((a, b) => {
+      const av = a[orgSortKey];
+      const bv = b[orgSortKey];
+      if (typeof av === 'number' && typeof bv === 'number') {
+        return orgSortAsc ? av - bv : bv - av;
+      }
+      const cmp = String(av).localeCompare(String(bv));
+      return orgSortAsc ? cmp : -cmp;
+    });
+    return sorted;
+  }, [analytics?.orgMonthlyAttendance?.rows, orgSortAsc, orgSortKey]);
+
+  const toggleOrgSort = (key: OrgMonthlySortKey) => {
+    if (orgSortKey === key) setOrgSortAsc((v) => !v);
+    else {
+      setOrgSortKey(key);
+      setOrgSortAsc(key === 'orgUnitName');
+    }
+  };
+
+  const showOrgMonthly = analyticsView !== 'branch';
+
   return (
     <div className="min-w-0 space-y-4">
       <div className="min-w-0 rounded-xl border border-border/70 bg-card px-3 py-3 sm:px-4">
         <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-          <div className="grid w-full min-w-0 grid-cols-1 gap-2 sm:w-[70%] sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid w-full min-w-0 grid-cols-1 gap-2 sm:w-[70%] sm:grid-cols-2 xl:grid-cols-5">
             <DateField
               id="analytics-from"
               aria-label="From date"
@@ -410,8 +470,28 @@ export function MinistryCellsAnalyticsPanel({
             />
             <div className="min-w-0">
               <FormSelect
+                id="analytics-view"
+                aria-label="Analytics view"
+                className="flex h-9 w-full min-w-0 appearance-none rounded-md border border-border bg-background px-3 pr-9 text-sm"
+                value={analyticsView}
+                onChange={(e) =>
+                  onAnalyticsViewChange(e.target.value as AnalyticsViewMode)
+                }
+              >
+                <option value="branch">By cell branch</option>
+                {orgHierarchyEnabled ? (
+                  <option value="zone-monthly">Monthly by zone</option>
+                ) : null}
+                {orgHierarchyEnabled ? (
+                  <option value="district-monthly">Monthly by district</option>
+                ) : null}
+              </FormSelect>
+            </div>
+            <div className="min-w-0">
+              <FormSelect
                 id="filter-branch"
                 aria-label="Branch"
+                disabled={showOrgMonthly}
                 className="flex h-9 w-full min-w-0 appearance-none rounded-md border border-border bg-background bg-[length:1rem] bg-[position:right_0.75rem_center] bg-no-repeat px-3 pr-9 text-sm"
                 style={{
                   backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")`,
@@ -433,6 +513,7 @@ export function MinistryCellsAnalyticsPanel({
                 aria-label="Location"
                 className="h-9 w-full min-w-0"
                 value={filterLocation}
+                disabled={showOrgMonthly}
                 onChange={(e) => onFilterLocation(e.target.value)}
                 placeholder="Filter by area"
               />
@@ -684,6 +765,100 @@ export function MinistryCellsAnalyticsPanel({
         </div>
       ) : analytics ? (
         <>
+          {showOrgMonthly ? (
+            <Card className="shadow-sm">
+              <CardHeader className="px-4 py-3 pb-2">
+                <CardTitle className="text-sm font-semibold">
+                  Monthly attendance ·{' '}
+                  {analyticsView === 'zone-monthly' ? 'by zone' : 'by district'}
+                </CardTitle>
+                <p className="text-[11px] text-muted-foreground">
+                  Totals from submitted branch attendance in this date range. Click a column header
+                  to sort.
+                </p>
+              </CardHeader>
+              <CardContent className="p-0 pb-3">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[640px] text-sm">
+                    <thead>
+                      <tr className="border-b border-border bg-muted/40">
+                        {(
+                          [
+                            ['month', 'Month'],
+                            ['orgUnitName', analyticsView === 'zone-monthly' ? 'Zone' : 'District'],
+                            ['meetingCount', 'Meetings'],
+                            ['totalPresent', 'Total present'],
+                            ['avgPresent', 'Avg present'],
+                            ['branchesReporting', 'Branches reporting'],
+                          ] as const
+                        ).map(([key, label]) => (
+                          <th
+                            key={key}
+                            className={cn(
+                              thClass,
+                              key === 'orgUnitName' || key === 'month' ? 'text-left' : 'text-center',
+                            )}
+                          >
+                            <button
+                              type="button"
+                              className={cn(
+                                'inline-flex w-full items-center gap-0.5 font-semibold hover:text-foreground/90',
+                                key === 'orgUnitName' || key === 'month'
+                                  ? 'justify-start'
+                                  : 'justify-center',
+                              )}
+                              onClick={() => toggleOrgSort(key)}
+                            >
+                              {label}
+                              {orgSortKey === key ? (
+                                orgSortAsc ? (
+                                  <span aria-hidden>↑</span>
+                                ) : (
+                                  <span aria-hidden>↓</span>
+                                )
+                              ) : null}
+                            </button>
+                          </th>
+                        ))}
+                        <th className={cn(thClass, 'text-center')}>Branches in unit</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {orgMonthlyRows.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={7}
+                            className="px-3 py-8 text-center text-muted-foreground"
+                          >
+                            No monthly attendance for this range. Ensure org hierarchy is linked on
+                            branches and attendance is recorded.
+                          </td>
+                        </tr>
+                      ) : (
+                        orgMonthlyRows.map((row) => (
+                          <tr
+                            key={`${row.orgUnitId}-${row.month}`}
+                            className="border-b border-border/60 last:border-0"
+                          >
+                            <td className="px-3 py-2 tabular-nums">{row.month}</td>
+                            <td className="px-3 py-2 font-medium">{row.orgUnitName}</td>
+                            <td className="px-3 py-2 text-center tabular-nums">{row.meetingCount}</td>
+                            <td className="px-3 py-2 text-center tabular-nums">{row.totalPresent}</td>
+                            <td className="px-3 py-2 text-center tabular-nums">{row.avgPresent}</td>
+                            <td className="px-3 py-2 text-center tabular-nums">
+                              {row.branchesReporting}
+                            </td>
+                            <td className="px-3 py-2 text-center tabular-nums">{row.branchCount}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          ) : (
+            <>
           {/* KPI strip — grid so expanded sidebar never clips the last metrics */}
           <div className="grid min-w-0 grid-cols-2 gap-px overflow-hidden rounded-xl border border-border/70 bg-slate-200 sm:grid-cols-3 xl:grid-cols-6">
             {Object.entries(analytics.totals).map(([key, val]) => (
@@ -903,6 +1078,8 @@ export function MinistryCellsAnalyticsPanel({
               </CardContent>
             </Card>
           </div>
+            </>
+          )}
         </>
       ) : (
         <p className="py-12 text-center text-sm text-muted-foreground">

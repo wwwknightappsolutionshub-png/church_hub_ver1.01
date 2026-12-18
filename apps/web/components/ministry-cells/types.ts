@@ -12,6 +12,7 @@ export interface BranchRow {
   location: string | null;
   postcode: string | null;
   provinceId: string | null;
+  zoneOrgUnitId?: string | null;
   province: BranchProvinceSummary | null;
   createdAt: string;
   memberCount: number;
@@ -25,6 +26,8 @@ export interface MinistryCellsContext {
   role:
     | 'admin'
     | 'pastor'
+    | 'wsfAdmin'
+    | 'wsfLeadPastor'
     | 'provincialLeader'
     | 'districtLeader'
     | 'zonalLeader'
@@ -52,6 +55,7 @@ export interface MinistryCellsContext {
   canComposeReportPackages?: boolean;
   canViewOrgStructure?: boolean;
   canConfigureOrgLadder?: boolean;
+  canRunOrgSetupWizard?: boolean;
 }
 
 export type CellDeputyRow = {
@@ -65,6 +69,8 @@ export interface BranchDetail {
   name: string;
   location: string | null;
   postcode: string | null;
+  zoneOrgUnitId?: string | null;
+  zoneOrgUnit?: { id: string; name: string } | null;
   provinceId: string | null;
   province: BranchProvinceSummary | null;
   createdAt?: string;

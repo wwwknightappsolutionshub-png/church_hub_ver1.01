@@ -15,11 +15,24 @@ export function hubScopeRole(ctx: MinistryCellsResolved): MinistryCellsRole {
   return ctx.role;
 }
 
+export function isMinistryCellsHubManager(ctx: MinistryCellsResolved): boolean {
+  return (
+    ctx.role === 'admin' ||
+    ctx.role === 'pastor' ||
+    ctx.role === 'wsfAdmin' ||
+    ctx.role === 'wsfLeadPastor'
+  );
+}
+
+/** Org ladder wizard + structure drag (excludes WSF lead pastor). */
+export function isMinistryCellsOrgConfigurator(ctx: MinistryCellsResolved): boolean {
+  return ctx.role === 'admin' || ctx.role === 'pastor' || ctx.role === 'wsfAdmin';
+}
+
 export function isMinistryCellsHubLeader(ctx: MinistryCellsResolved): boolean {
   const role = hubScopeRole(ctx);
   return (
-    role === 'admin' ||
-    role === 'pastor' ||
+    isMinistryCellsHubManager(ctx) ||
     role === 'provincialLeader' ||
     role === 'districtLeader' ||
     role === 'zonalLeader'

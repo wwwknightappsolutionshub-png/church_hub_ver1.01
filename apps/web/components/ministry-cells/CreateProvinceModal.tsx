@@ -84,7 +84,7 @@ export function CreateProvinceModal({
       lastName: regLast.trim(),
       email: regEmail.trim().toLowerCase(),
       phone: parseOptionalFlexiblePhone(regPhone),
-      roles: ['PROVINCIAL_LEADER'],
+      roles: ['WSF_PROVINCIAL_MINISTER'],
     });
     if (!parsed.success) {
       toast.error(parsed.error.errors[0]?.message || 'Check minister details');
@@ -206,7 +206,7 @@ export function CreateProvinceModal({
               onChange={(e) => setLeaderUserId(e.target.value)}
               required
             >
-              <option value="">Select PROVINCIAL_LEADER user…</option>
+              <option value="">Select Provincial Minister…</option>
               {candidates.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} ({c.email})

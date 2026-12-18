@@ -11,6 +11,10 @@ describe('Ministry cells suggest security', () => {
     const prisma = {
       cellProvince: { findMany: jest.fn().mockResolvedValue([]) },
       cellBranch: { findMany },
+      church: {
+        findUnique: jest.fn().mockResolvedValue({ settings: { ministryCellsOrgHierarchy: false } }),
+      },
+      cellOrgUnit: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const access = {
       assertModuleEnabled: jest.fn(),
@@ -78,6 +82,10 @@ describe('Ministry cells suggest security', () => {
         ]),
         findFirst: jest.fn().mockResolvedValue(null),
       },
+      church: {
+        findUnique: jest.fn().mockResolvedValue({ settings: { ministryCellsOrgHierarchy: false } }),
+      },
+      cellOrgUnit: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const access = {
       assertModuleEnabled: jest.fn(),

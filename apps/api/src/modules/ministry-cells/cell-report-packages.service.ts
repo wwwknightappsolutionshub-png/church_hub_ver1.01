@@ -21,7 +21,7 @@ import { PrismaService } from '../../prisma/prisma.module';
 import type { AuthUser } from '../auth/current-user.decorator';
 import { MinistryCellsAccessService } from './ministry-cells-access.service';
 import { SecurityAuditService } from '../../common/security/security-audit.service';
-import { hubScopeRole, isMinistryCellsHubLeader } from './cell-hub-scope.util';
+import { hubScopeRole, isMinistryCellsHubLeader, isMinistryCellsHubManager } from './cell-hub-scope.util';
 import {
   filterOrgUnitsForViewer,
   provinceIdByOrgUnitId,
@@ -88,7 +88,7 @@ export class CellReportPackagesService {
 
   private async assertCanSubmit(user: AuthUser, churchId: string, orgUnitId: string): Promise<SubmitCtx> {
     const ctx = await this.access.assertCanAccess(user, churchId);
-    if (ctx.role === 'admin' || ctx.role === 'pastor') {
+    if (isMinistryCellsHubManager(ctx)) {
       const unit = await this.orgUnit(churchId, orgUnitId);
       const actingAsLeader = unit.leaderUserId === user.userId;
       return {
@@ -221,7 +221,7 @@ export class CellReportPackagesService {
     if (ctx.isDeputy || ctx.isOrgAssistant) {
       throw new ForbiddenException('Deputies and org assistants cannot return report packages');
     }
-    if (ctx.role === 'admin' || ctx.role === 'pastor') return;
+    if (isMinistryCellsHubManager(ctx)) return;
     const unit = await this.orgUnit(churchId, pkg.orgUnitId);
     const scopeRole = hubScopeRole(ctx);
     if (unit.parentId && ctx.leaderOrgUnitId === unit.parentId) {
@@ -288,7 +288,7 @@ export class CellReportPackagesService {
     if (ctx.isDeputy || ctx.isOrgAssistant) {
       throw new ForbiddenException('Deputies and org assistants cannot send report digests');
     }
-    if (ctx.role === 'admin' || ctx.role === 'pastor') return;
+    if (isMinistryCellsHubManager(ctx)) return;
     try {
       await this.assertCanReturn(user, churchId, pkg);
       return;

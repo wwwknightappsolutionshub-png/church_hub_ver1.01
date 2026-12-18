@@ -20,9 +20,21 @@ export const CellBranchSuggestionDtoSchema = z.object({
 });
 export type CellBranchSuggestionDto = z.infer<typeof CellBranchSuggestionDtoSchema>;
 
+export const CellOrgZoneSuggestionDtoSchema = z.object({
+  orgUnitId: z.string().uuid(),
+  orgUnitName: z.string(),
+  levelKey: z.enum(['district', 'zone']),
+  referencePostcode: z.string().nullable(),
+  reason: z.enum(['exact_reference_postcode', 'nearest_reference_geography']),
+  distanceKm: z.number().nullable().optional(),
+});
+export type CellOrgZoneSuggestionDto = z.infer<typeof CellOrgZoneSuggestionDtoSchema>;
+
 export const CellBranchSuggestionsResponseSchema = z.object({
   memberPostcode: z.string(),
   suggestions: z.array(CellBranchSuggestionDtoSchema),
+  zoneSuggestions: z.array(CellOrgZoneSuggestionDtoSchema).optional(),
+  suggestedZoneOrgUnitId: z.string().uuid().nullable().optional(),
 });
 export type CellBranchSuggestionsResponse = z.infer<typeof CellBranchSuggestionsResponseSchema>;
 

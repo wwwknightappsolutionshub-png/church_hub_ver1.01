@@ -3,32 +3,40 @@
 import { useMemo } from 'react';
 import { usePathname } from 'next/navigation';
 import {
-  CELL_MINISTER_SWITCHER_VALUE,
-  useActiveServiceUnit,
-  volunteerSwitchableUnitIds,
-} from '@/lib/active-service-unit';
+  MINISTRY_CELLS_HAT_CELL_MINISTER,
+  MINISTRY_CELLS_HAT_HUB,
+  MINISTRY_CELLS_HAT_WSF_COMMAND,
+} from '@church-hub/shared-types';
+import { useActiveServiceUnit, volunteerSwitchableUnitIds } from '@/lib/active-service-unit';
 import { serviceUnitIdFromPath } from '@/lib/oversight-nav';
 import { FormSelect } from '@/components/ui/form-select';
 import { cn } from '@/lib/utils';
 
 const CHURCH_VALUE = '__church__';
 
+function ministryHatIdFromPath(pathname: string): string | null {
+  if (pathname.startsWith('/dashboard/wsf')) return MINISTRY_CELLS_HAT_WSF_COMMAND;
+  if (pathname.startsWith('/dashboard/ministry-cells')) return MINISTRY_CELLS_HAT_HUB;
+  if (pathname.startsWith('/dashboard/cell-minister')) return MINISTRY_CELLS_HAT_CELL_MINISTER;
+  return null;
+}
+
 export function ServiceUnitSwitcher({
   isChurchStaff,
-  isCellBranchWorkspaceUser = false,
   unitAdminUnitIds,
   unitDeputyUnitIds,
   workforceLeaderUnitIds,
   establishmentLeaderUnitIds,
   otherServiceUnitIds,
+  ministryCellsHatIds = [],
 }: {
   isChurchStaff: boolean;
-  isCellBranchWorkspaceUser?: boolean;
   unitAdminUnitIds: string[];
   unitDeputyUnitIds: string[];
   workforceLeaderUnitIds: string[];
   establishmentLeaderUnitIds: string[];
   otherServiceUnitIds: string[];
+  ministryCellsHatIds?: string[];
 }) {
   const pathname = usePathname();
   const {
@@ -47,7 +55,7 @@ export function ServiceUnitSwitcher({
         workforceLeaderUnitIds,
         establishmentLeaderUnitIds,
         otherServiceUnitIds,
-        isCellBranchWorkspaceUser,
+        ministryCellsHatIds,
       }),
     [
       unitAdminUnitIds,
@@ -55,7 +63,7 @@ export function ServiceUnitSwitcher({
       workforceLeaderUnitIds,
       establishmentLeaderUnitIds,
       otherServiceUnitIds,
-      isCellBranchWorkspaceUser,
+      ministryCellsHatIds,
     ],
   );
 
@@ -69,6 +77,7 @@ export function ServiceUnitSwitcher({
   if (!showForStaff && !showForVolunteer) return null;
 
   const pathUnitId = serviceUnitIdFromPath(pathname);
+  const pathHatId = ministryHatIdFromPath(pathname);
 
   let value = '';
   if (isChurchStaff) {
@@ -81,13 +90,10 @@ export function ServiceUnitSwitcher({
     } else {
       value = CHURCH_VALUE;
     }
-  } else if (
-    (pathname.startsWith('/dashboard/cell-minister') || pathname.startsWith('/dashboard/wsf')) &&
-    volunteerUnits.some((u) => u.id === CELL_MINISTER_SWITCHER_VALUE)
-  ) {
-    value = CELL_MINISTER_SWITCHER_VALUE;
   } else if (activeUnitId && volunteerUnits.some((u) => u.id === activeUnitId)) {
     value = activeUnitId;
+  } else if (pathHatId && volunteerUnits.some((u) => u.id === pathHatId)) {
+    value = pathHatId;
   } else if (pathUnitId && volunteerUnits.some((u) => u.id === pathUnitId)) {
     value = pathUnitId;
   } else {

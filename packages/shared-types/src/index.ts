@@ -41,5 +41,8 @@ export * from './map-revision';
 export * from './ministry-cells-suggest';
 export * from './cell-membership-leads';
 export * from './ministry-cells-org';
+export * from './ministry-cells-incidents';
+export * from './ministry-cells-hats';
 export * from './ministry-cells-org-rollups';
 export * from './ministry-cells-report-packages';
+export * from './wsf-roles';

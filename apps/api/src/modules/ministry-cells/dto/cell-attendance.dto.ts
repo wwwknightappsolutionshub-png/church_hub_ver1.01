@@ -48,7 +48,7 @@ export const RecordCellAttendanceSchema = z
     testifiersCount: optionalWhole,
     firstTimersCount: optionalWhole,
     notes: z.string().trim().max(2000).optional(),
-    meetingId: z.string().trim().min(1).optional(),
+    meetingId: z.string().uuid('Invalid meeting id').optional(),
   })
   .strict();
 

@@ -174,6 +174,7 @@ export default function LoginPage() {
         canAccessFollowUp?: boolean;
         establishmentAccess?: { mode?: string | null } | null;
         isCellBranchWorkspaceUser?: boolean;
+        isWsfCommandCentreUser?: boolean;
         mustChangePassword?: boolean;
       }>('/auth/me');
       if (data.mustChangePassword) {

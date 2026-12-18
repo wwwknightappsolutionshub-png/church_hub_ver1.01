@@ -19,10 +19,17 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { BranchLeaderSelect } from '@/components/ministry-cells/BranchLeaderSelect';
+import { CellOrgDragDropBoard } from '@/components/ministry-cells/CellOrgDragDropBoard';
+import { CellOrgSetupWizard } from '@/components/ministry-cells/CellOrgSetupWizard';
+import type { BranchRow } from '@/components/ministry-cells/types';
 
 type Props = {
   canConfigure: boolean;
   canReparent?: boolean;
+  canDragDrop?: boolean;
+  canRunSetupWizard?: boolean;
+  branches?: BranchRow[];
+  onBranchesChanged?: () => Promise<void>;
 };
 
 function OrgUnitEditor({
@@ -42,6 +49,7 @@ function OrgUnitEditor({
   const [leaderId, setLeaderId] = useState(unit.leaderUserId ?? '');
   const [assistantId, setAssistantId] = useState(unit.assistantUserIds[0] ?? '');
   const [parentId, setParentId] = useState(unit.parentId ?? '');
+  const [referencePostcode, setReferencePostcode] = useState(unit.referencePostcode ?? '');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -49,6 +57,7 @@ function OrgUnitEditor({
     setLeaderId(unit.leaderUserId ?? '');
     setAssistantId(unit.assistantUserIds[0] ?? '');
     setParentId(unit.parentId ?? '');
+    setReferencePostcode(unit.referencePostcode ?? '');
   }, [unit]);
 
   const parentOptions = useMemo(() => {
@@ -68,6 +77,9 @@ function OrgUnitEditor({
       await api.patch(`/ministry-cells/org-hierarchy/units/${unit.id}`, {
         name: name.trim(),
         leaderUserId: leaderId || null,
+        ...(unit.levelKey !== 'province'
+          ? { referencePostcode: referencePostcode.trim() || null }
+          : {}),
         ...(assistantUserIds !== undefined ? { assistantUserIds } : {}),
       });
       toast.success('Org unit saved');
@@ -107,6 +119,17 @@ function OrgUnitEditor({
         <Label>Name</Label>
         <Input value={name} onChange={(e) => setName(e.target.value)} disabled={busy} />
       </div>
+      {unit.levelKey !== 'province' && (
+        <div className="space-y-1">
+          <Label>Reference postcode (UK)</Label>
+          <Input
+            value={referencePostcode}
+            onChange={(e) => setReferencePostcode(e.target.value)}
+            disabled={busy}
+            placeholder="e.g. N1 1AA"
+          />
+        </div>
+      )}
       <BranchLeaderSelect
         label="Leader"
         value={leaderId}
@@ -154,7 +177,69 @@ function OrgUnitEditor({
   );
 }
 
-export function CellOrgHierarchyPanel({ canConfigure, canReparent = canConfigure }: Props) {
+function AddChildOrgUnit({
+  parent,
+  childLabel,
+  onCreated,
+}: {
+  parent: CellOrgUnitDto;
+  childLabel: string;
+  onCreated: () => Promise<void>;
+}) {
+  const [name, setName] = useState('');
+  const [referencePostcode, setReferencePostcode] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    if (!name.trim()) return;
+    setBusy(true);
+    try {
+      await api.post('/ministry-cells/org-hierarchy/units', {
+        parentId: parent.id,
+        name: name.trim(),
+        ...(referencePostcode.trim() ? { referencePostcode: referencePostcode.trim() } : {}),
+      });
+      toast.success(`${childLabel} added`);
+      setName('');
+      setReferencePostcode('');
+      await onCreated();
+    } catch (err) {
+      toast.error(apiErrorMessage(err, `Could not add ${childLabel.toLowerCase()}`));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-2 flex flex-wrap items-end gap-2 border-t border-dashed border-border pt-3">
+      <div className="min-w-[140px] flex-1 space-y-1">
+        <Label>New {childLabel} name</Label>
+        <Input value={name} onChange={(e) => setName(e.target.value)} disabled={busy} />
+      </div>
+      <div className="min-w-[120px] space-y-1">
+        <Label>Reference postcode</Label>
+        <Input
+          value={referencePostcode}
+          onChange={(e) => setReferencePostcode(e.target.value)}
+          disabled={busy}
+          placeholder="Optional"
+        />
+      </div>
+      <Button type="button" size="sm" disabled={busy || !name.trim()} onClick={submit}>
+        + Add child
+      </Button>
+    </div>
+  );
+}
+
+export function CellOrgHierarchyPanel({
+  canConfigure,
+  canReparent = canConfigure,
+  canDragDrop = false,
+  canRunSetupWizard = false,
+  branches = [],
+  onBranchesChanged,
+}: Props) {
   const { data, isLoading, refetch } = useApiQuery<CellOrgTreeDto>(
     ['ministry-cells', 'org-hierarchy'],
     '/ministry-cells/org-hierarchy',
@@ -170,6 +255,20 @@ export function CellOrgHierarchyPanel({ canConfigure, canReparent = canConfigure
 
   const ladder = draftLevels.length ? draftLevels : (data?.ladder.levels ?? []);
   const units = data?.units ?? [];
+  const enabledKeys = new Set(ladder.filter((l) => l.enabled).map((l) => l.key));
+
+  const childLabelFor = (unit: CellOrgUnitDto): string | null => {
+    if (unit.levelKey === 'zone') return null;
+    if (unit.levelKey === 'province') {
+      if (enabledKeys.has('district')) return ladder.find((l) => l.key === 'district')?.label ?? 'District';
+      if (enabledKeys.has('zone')) return ladder.find((l) => l.key === 'zone')?.label ?? 'Zone';
+      return null;
+    }
+    if (unit.levelKey === 'district' && enabledKeys.has('zone')) {
+      return ladder.find((l) => l.key === 'zone')?.label ?? 'Zone';
+    }
+    return null;
+  };
 
   const saveLadder = async () => {
     if (!data) return;
@@ -235,6 +334,17 @@ export function CellOrgHierarchyPanel({ canConfigure, canReparent = canConfigure
       <div className="flex justify-center py-16">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
       </div>
+    );
+  }
+
+  if (canRunSetupWizard && !data.enabled) {
+    return (
+      <CellOrgSetupWizard
+        onPublished={async () => {
+          await refetch();
+          await onBranchesChanged?.();
+        }}
+      />
     );
   }
 
@@ -315,6 +425,17 @@ export function CellOrgHierarchyPanel({ canConfigure, canReparent = canConfigure
         </Card>
       )}
 
+      {data.enabled && units.length > 0 && canDragDrop && (
+        <CellOrgDragDropBoard
+          tree={data}
+          branches={branches}
+          onStructureChanged={async () => {
+            await refetch();
+            await onBranchesChanged?.();
+          }}
+        />
+      )}
+
       {data.enabled && units.length > 0 && (
         <Card>
           <CardHeader>
@@ -322,18 +443,31 @@ export function CellOrgHierarchyPanel({ canConfigure, canReparent = canConfigure
             <CardDescription>Edit leaders, assistants, and re-parent zones or districts.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 lg:grid-cols-2">
-            {units.map((u) => (
-              <OrgUnitEditor
-                key={u.id}
-                unit={u}
-                units={units}
-                canConfigure={canConfigure}
-                canReparent={canReparent}
-                onSaved={async () => {
-                  await refetch();
-                }}
-              />
-            ))}
+            {units.map((u) => {
+              const childLabel = canConfigure ? childLabelFor(u) : null;
+              return (
+                <div key={u.id}>
+                  <OrgUnitEditor
+                    unit={u}
+                    units={units}
+                    canConfigure={canConfigure}
+                    canReparent={canReparent}
+                    onSaved={async () => {
+                      await refetch();
+                    }}
+                  />
+                  {childLabel ? (
+                    <AddChildOrgUnit
+                      parent={u}
+                      childLabel={childLabel}
+                      onCreated={async () => {
+                        await refetch();
+                      }}
+                    />
+                  ) : null}
+                </div>
+              );
+            })}
           </CardContent>
         </Card>
       )}

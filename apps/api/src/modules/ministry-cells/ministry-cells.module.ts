@@ -19,6 +19,7 @@ import { FollowUpModule } from '../follow-up/follow-up.module';
 import { CellMembershipLeadsService } from './cell-membership-leads.service';
 import { CellOrgHierarchyService } from './cell-org-hierarchy.service';
 import { CellOrgMigrationService } from './cell-org-migration.service';
+import { CellOrgSetupWizardService } from './cell-org-setup-wizard.service';
 import { CellOrgRollupsService } from './cell-org-rollups.service';
 import { CellReportPackagesService } from './cell-report-packages.service';
 import { CellReportPackageSlaService } from './cell-report-package-sla.service';
@@ -48,6 +49,7 @@ import { CellReportPackageSlaScheduler } from './cell-report-package-sla.schedul
     CellMembershipLeadsService,
     CellOrgHierarchyService,
     CellOrgMigrationService,
+    CellOrgSetupWizardService,
     CellOrgRollupsService,
     CellReportPackagesService,
     CellReportPackageSlaService,

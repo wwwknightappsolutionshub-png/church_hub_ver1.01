@@ -2,6 +2,10 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import {
   DELEGABLE_DASHBOARD_MODULES,
   parseTenantModulesFromSettings,
+  hasWsfOrgMinisterRole,
+  isWsfOperationsRole,
+  LEGACY_PROVINCIAL_LEADER_ROLE,
+  shouldDefaultToWsfCommandCentre,
 } from '@church-hub/shared-types';
 import { ModuleRef } from '@nestjs/core';
 import { MemberRoleType } from '@prisma/client';
@@ -485,13 +489,25 @@ export class ModuleAccessService {
    */
   async canAccessMinistryCells(ctx: UserMemberContext): Promise<boolean> {
     if (this.isChurchStaff(ctx)) return true;
-    if (ctx.userRoles.includes('PROVINCIAL_LEADER')) {
+    if (isWsfOperationsRole(ctx.userRoles)) return true;
+    if (hasWsfOrgMinisterRole(ctx.userRoles)) return true;
+    if (ctx.userRoles.includes(LEGACY_PROVINCIAL_LEADER_ROLE)) {
       const province = await this.prisma.cellProvince.findFirst({
         where: { churchId: ctx.churchId, leaderUserId: ctx.userId },
         select: { id: true },
       });
       if (province) return true;
     }
+    const provinceSeat = await this.prisma.cellProvince.findFirst({
+      where: { churchId: ctx.churchId, leaderUserId: ctx.userId },
+      select: { id: true },
+    });
+    if (provinceSeat) return true;
+    const orgLead = await this.prisma.cellOrgUnit.findFirst({
+      where: { churchId: ctx.churchId, leaderUserId: ctx.userId },
+      select: { id: true },
+    });
+    if (orgLead) return true;
     const provinceDeputy = await this.prisma.cellLeadershipDeputy.findFirst({
       where: { churchId: ctx.churchId, userId: ctx.userId, scope: 'PROVINCE' },
       select: { id: true },
@@ -610,6 +626,13 @@ export class ModuleAccessService {
     return !!province;
   }
 
+  isWsfCommandCentreUser(ctx: UserMemberContext): boolean {
+    return shouldDefaultToWsfCommandCentre({
+      userRoles: ctx.userRoles,
+      isChurchStaff: this.isChurchStaff(ctx),
+    });
+  }
+
   private async userRoleNames(userId: string): Promise<string[]> {
     const user = await this.prisma.user.findFirst({
       where: { id: userId, isActive: true },
@@ -680,6 +703,7 @@ export class ModuleAccessService {
       canAccessMinistryCells: false,
       isCellBranchWorkspaceUser: false,
       isProvincialPastor: false,
+      isWsfCommandCentreUser: false,
       unitMembershipIds: [] as string[],
       unitAdminUnitIds: [] as string[],
       unitDeputyUnitIds: [] as string[],
@@ -727,6 +751,7 @@ export class ModuleAccessService {
         canAccessMinistryCells: false,
         isCellBranchWorkspaceUser: false,
       isProvincialPastor: false,
+        isWsfCommandCentreUser: false,
         unitMembershipIds: [] as string[],
         unitAdminUnitIds: [] as string[],
         unitDeputyUnitIds: [] as string[],
@@ -764,6 +789,7 @@ export class ModuleAccessService {
         canAccessMinistryCells: false,
         isCellBranchWorkspaceUser: false,
       isProvincialPastor: false,
+        isWsfCommandCentreUser: false,
         unitMembershipIds: [] as string[],
         unitAdminUnitIds: [] as string[],
         unitDeputyUnitIds: [] as string[],
@@ -822,6 +848,7 @@ export class ModuleAccessService {
       canAccessMinistryCells: await this.canAccessMinistryCells(ctx),
       isCellBranchWorkspaceUser,
       isProvincialPastor: await this.isProvincialPastor(ctx),
+      isWsfCommandCentreUser: this.isWsfCommandCentreUser(ctx),
       unitMembershipIds: ctx.unitMembershipIds,
       unitAdminUnitIds: ctx.unitAdminUnitIds,
       unitDeputyUnitIds: ctx.unitDeputyUnitIds,

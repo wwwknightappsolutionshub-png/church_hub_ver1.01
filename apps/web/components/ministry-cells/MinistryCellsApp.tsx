@@ -22,7 +22,11 @@ import {
   FileText,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { UpdateCellBranchSchema } from '@church-hub/shared-types';
+import {
+  UpdateCellBranchSchema,
+  type CellBranchSuggestionsResponse,
+  type CellOrgTreeDto,
+} from '@church-hub/shared-types';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
@@ -94,6 +98,7 @@ export function MinistryCellsApp() {
   const [editLocation, setEditLocation] = useState('');
   const [editPostcode, setEditPostcode] = useState('');
   const [editLeaderId, setEditLeaderId] = useState('');
+  const [editZoneOrgUnitId, setEditZoneOrgUnitId] = useState('');
   const [branchSaving, setBranchSaving] = useState(false);
   const [reportFormId, setReportFormId] = useState('');
   const [messageBody, setMessageBody] = useState('');
@@ -129,6 +134,26 @@ export function MinistryCellsApp() {
   const { data: branches = [], isLoading: branchesLoading, error: branchesError } = useApiQuery<
     BranchRow[]
   >(['ministry-cells', 'branches'], '/ministry-cells/branches', { enabled: !!ctx && ctx.role !== 'none' });
+
+  const orgHierarchyEnabled = ctx?.orgHierarchyEnabled === true;
+  const { data: orgTree } = useApiQuery<CellOrgTreeDto>(
+    ['ministry-cells', 'org-hierarchy'],
+    '/ministry-cells/org-hierarchy',
+    { enabled: !!ctx && ctx.role !== 'none' && orgHierarchyEnabled },
+  );
+  const zoneOrgOptions = useMemo(
+    () => (orgTree?.units ?? []).filter((u) => u.levelKey === 'zone'),
+    [orgTree?.units],
+  );
+  const suggestPostcode = editBranchOpen ? editPostcode.trim() : '';
+  const { data: branchSuggest, isLoading: zoneSuggestLoading } = useApiQuery<CellBranchSuggestionsResponse>(
+    ['ministry-cells', 'suggest-branches', suggestPostcode],
+    `/ministry-cells/suggest-branches?postcode=${encodeURIComponent(suggestPostcode)}`,
+    {
+      enabled: editBranchOpen && orgHierarchyEnabled && suggestPostcode.length >= 5,
+      staleTime: 30_000,
+    },
+  );
 
   const branchId = selectedBranchId ?? '';
 
@@ -181,15 +206,26 @@ export function MinistryCellsApp() {
   const [analyticsTo, setAnalyticsTo] = useState(() => new Date().toISOString().slice(0, 10));
   const [filterBranchId, setFilterBranchId] = useState('');
   const [filterLocation, setFilterLocation] = useState('');
+  const [analyticsView, setAnalyticsView] = useState<
+    'branch' | 'zone-monthly' | 'district-monthly'
+  >('branch');
 
   const analyticsQuery = useMemo(() => {
     const q = new URLSearchParams();
-    if (filterBranchId) q.set('branchId', filterBranchId);
-    if (filterLocation) q.set('location', filterLocation);
+    if (analyticsView === 'branch' && filterBranchId) q.set('branchId', filterBranchId);
+    if (analyticsView === 'branch' && filterLocation) q.set('location', filterLocation);
+    if (analyticsView === 'zone-monthly') {
+      q.set('groupBy', 'zone');
+      q.set('granularity', 'month');
+    }
+    if (analyticsView === 'district-monthly') {
+      q.set('groupBy', 'district');
+      q.set('granularity', 'month');
+    }
     q.set('from', analyticsFrom);
     q.set('to', analyticsTo);
     return `/ministry-cells/analytics?${q.toString()}`;
-  }, [analyticsFrom, analyticsTo, filterBranchId, filterLocation]);
+  }, [analyticsFrom, analyticsTo, filterBranchId, filterLocation, analyticsView]);
 
   const { data: analytics, isLoading: analyticsLoading } = useApiQuery<{
     totals: Record<string, number>;
@@ -211,6 +247,21 @@ export function MinistryCellsApp() {
       weekStart: string;
       presentCount: number;
     }[];
+    orgMonthlyAttendance?: {
+      groupBy: 'zone' | 'district';
+      granularity: 'month';
+      rows: {
+        orgUnitId: string;
+        orgUnitName: string;
+        levelKey: 'zone' | 'district';
+        month: string;
+        meetingCount: number;
+        totalPresent: number;
+        avgPresent: number;
+        branchesReporting: number;
+        branchCount: number;
+      }[];
+    };
   }>(['ministry-cells', 'analytics', analyticsQuery], analyticsQuery, {
     enabled: tab === 'analytics' && !!ctx?.canViewAnalytics,
   });
@@ -244,6 +295,7 @@ export function MinistryCellsApp() {
     setEditLocation(branchDetail.location ?? '');
     setEditPostcode(branchDetail.postcode ?? '');
     setEditLeaderId(branchDetail.leader?.id ?? '');
+    setEditZoneOrgUnitId(branchDetail.zoneOrgUnitId ?? '');
   }, [branchDetail, editBranchOpen]);
 
   const saveBranchEdit = async (e: React.FormEvent) => {
@@ -254,6 +306,9 @@ export function MinistryCellsApp() {
       location: editLocation.trim() || null,
       postcode: editPostcode.trim(),
       leaderUserId: editLeaderId || null,
+      ...(orgHierarchyEnabled
+        ? { zoneOrgUnitId: editZoneOrgUnitId.trim() || null }
+        : {}),
     });
     if (!parsed.success) {
       toast.error(parsed.error.errors[0]?.message || 'Check the cell details');
@@ -324,6 +379,12 @@ export function MinistryCellsApp() {
           editLocation,
           editPostcode,
           editLeaderId,
+          editZoneOrgUnitId,
+          zoneOrgOptions,
+          zoneSuggestions: branchSuggest?.zoneSuggestions ?? [],
+          zoneSuggestLoading,
+          onEditZoneOrgUnitId: setEditZoneOrgUnitId,
+          orgHierarchyEnabled,
           branchSaving,
           reportFormId,
           messageBody,
@@ -426,6 +487,7 @@ export function MinistryCellsApp() {
     ctx.role === 'admin' ||
     ctx.role === 'pastor' ||
     (hubProvincial && !ctx.isDeputy && !ctx.isOrgAssistant);
+  const canDragDropOrg = !!ctx.canConfigureOrgLadder;
   const mapTab = { id: 'map' as const, label: 'Cell map', icon: MapPin };
   const tabs = isCellWorkspace
     ? [
@@ -767,12 +829,29 @@ export function MinistryCellsApp() {
       ) : null}
 
       {tab === 'org' && canViewOrg ? (
-        <CellOrgHierarchyPanel canConfigure={canConfigureOrg} canReparent={canReparentOrg} />
+        <CellOrgHierarchyPanel
+          canConfigure={canConfigureOrg}
+          canReparent={canReparentOrg}
+          canDragDrop={canDragDropOrg}
+          canRunSetupWizard={!!ctx.canRunOrgSetupWizard}
+          branches={branches}
+          onBranchesChanged={async () => {
+            await Promise.all([
+              queryClient.invalidateQueries({ queryKey: ['ministry-cells', 'branches'] }),
+              queryClient.invalidateQueries({ queryKey: ['ministry-cells', 'org-hierarchy'] }),
+              queryClient.invalidateQueries({ queryKey: ['ministry-cells', 'context'] }),
+              queryClient.invalidateQueries({ queryKey: ['ministry-cells', 'org-setup-wizard'] }),
+            ]);
+          }}
+        />
       ) : null}
 
       {tab === 'analytics' && ctx.canViewAnalytics && (
         <MinistryCellsAnalyticsPanel
           branches={branches}
+          orgHierarchyEnabled={!!ctx.orgHierarchyEnabled}
+          analyticsView={analyticsView}
+          onAnalyticsViewChange={setAnalyticsView}
           analyticsFrom={analyticsFrom}
           analyticsTo={analyticsTo}
           filterBranchId={filterBranchId}

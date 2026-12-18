@@ -9,7 +9,10 @@ import {
   sanitizeUkPostcode,
   UK_POSTCODE_REGEX,
   type CellBranchSuggestionsResponse,
+  parseMinistryCellsOrgFromSettings,
+  levelKeyFromPrisma,
 } from '@church-hub/shared-types';
+import { rankOrgZoneSuggestions, type OrgUnitAnchorRow } from './cell-org-suggest.util';
 import { PrismaService } from '../../prisma/prisma.module';
 import { GeoService } from '../geo/geo.service';
 import { RedisCacheService } from '../../common/cache/redis-cache.service';
@@ -154,7 +157,45 @@ export class MinistryCellsSuggestService {
       coordsByPostcodeKey,
     });
 
-    return { memberPostcode, suggestions };
+    const church = await this.prisma.church.findUnique({
+      where: { id: churchId },
+      select: { settings: true },
+    });
+    const org = parseMinistryCellsOrgFromSettings(church?.settings);
+    let zoneSuggestions: CellBranchSuggestionsResponse['zoneSuggestions'];
+    let suggestedZoneOrgUnitId: string | null | undefined;
+    if (org.enabled) {
+      const orgRows = await this.prisma.cellOrgUnit.findMany({
+        where: { churchId, levelKey: { in: ['DISTRICT', 'ZONE'] } },
+        select: { id: true, name: true, levelKey: true, referencePostcode: true },
+      });
+      const units: OrgUnitAnchorRow[] = orgRows
+        .map((r) => ({
+          id: r.id,
+          name: r.name,
+          levelKey: levelKeyFromPrisma(r.levelKey),
+          referencePostcode: r.referencePostcode,
+        }))
+        .filter((u): u is OrgUnitAnchorRow => u.levelKey === 'district' || u.levelKey === 'zone');
+      for (const u of units) {
+        if (u.referencePostcode) keys.add(normalizeUkPostcodeKey(u.referencePostcode));
+      }
+      for (const key of [...keys].filter((k) => !coordsByPostcodeKey.has(k))) {
+        if (externalLookups >= MAX_SUGGEST_GEOCODE_MISSES_PER_REQUEST) break;
+        const { coord, usedExternal } = await this.lookupCoordCached(churchId, key);
+        if (coord) coordsByPostcodeKey.set(key, coord);
+        if (usedExternal) externalLookups++;
+      }
+      zoneSuggestions = rankOrgZoneSuggestions({
+        memberPostcode,
+        units,
+        coordsByPostcodeKey,
+      });
+      const topZone = zoneSuggestions.find((z) => z.levelKey === 'zone');
+      suggestedZoneOrgUnitId = topZone?.orgUnitId ?? zoneSuggestions[0]?.orgUnitId ?? null;
+    }
+
+    return { memberPostcode, suggestions, zoneSuggestions, suggestedZoneOrgUnitId };
   }
 
   private async consumeGeocodeBudget(churchId: string): Promise<boolean> {

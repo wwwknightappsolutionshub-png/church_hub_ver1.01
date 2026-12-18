@@ -10,7 +10,9 @@ import {
   MINISTRY_CELLS_ORG_LADDER_SETTINGS_KEY,
   PatchCellOrgLadderSchema,
   PatchCellOrgUnitSchema,
+  CreateCellOrgUnitSchema,
   ReparentCellOrgUnitSchema,
+  sanitizeUkPostcode,
   levelKeyFromPrisma,
   levelKeyToPrisma,
   parseMinistryCellsOrgFromSettings,
@@ -27,13 +29,18 @@ import {
   filterOrgUnitsForViewer,
   provinceIdByOrgUnitId,
 } from './cell-org-viewer.util';
-import { hubScopeRole } from './cell-hub-scope.util';
+import { hubScopeRole, isMinistryCellsHubManager } from './cell-hub-scope.util';
+import { GeoService } from '../geo/geo.service';
+import { syncWsfOrgMinisterRolesForUser, wsfOrgRoleForLevel } from './cell-org-minister-role.util';
+import { revokeRefreshTokensForUser } from './cell-minister-role.util';
+
 @Injectable()
 export class CellOrgHierarchyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: MinistryCellsAccessService,
     private readonly securityAudit: SecurityAuditService,
+    private readonly geo: GeoService,
   ) {}
 
   private async churchSettings(churchId: string) {
@@ -97,6 +104,7 @@ export class CellOrgHierarchyService {
       parentId: r.parentId,
       leaderUserId: r.leaderUserId,
       cellProvinceId: r.cellProvinceId,
+      referencePostcode: r.referencePostcode,
       assistantUserIds: r.assistants.map((a) => a.userId),
       childIds: r.children.map((c) => c.id),
       branchIds: r.zoneBranches.map((b) => b.id),
@@ -107,7 +115,7 @@ export class CellOrgHierarchyService {
     const ctx = await this.access.assertCanAccess(user, churchId);
     const settings = await this.churchSettings(churchId);
     const { enabled, ladder } = parseMinistryCellsOrgFromSettings(settings);
-    const canSeeMigration = ctx.role === 'admin' || ctx.role === 'pastor';
+    const canSeeMigration = isMinistryCellsHubManager(ctx);
     const pending = canSeeMigration
       ? await this.prisma.cellOrgMigration.findFirst({
           where: { churchId, status: 'PENDING' },
@@ -196,7 +204,7 @@ export class CellOrgHierarchyService {
     }
     const ctx = await this.access.resolveRole(user, churchId);
     const scopeRole = hubScopeRole(ctx);
-    if (scopeRole === 'admin' || scopeRole === 'pastor') return;
+    if (isMinistryCellsHubManager(ctx)) return;
     if (
       (scopeRole === 'zonalLeader' || scopeRole === 'districtLeader') &&
       ctx.leaderOrgUnitId === unitId
@@ -214,19 +222,78 @@ export class CellOrgHierarchyService {
     throw new ForbiddenException('Not allowed to change this org unit');
   }
 
+  private async assertHubStructureManager(user: AuthUser, churchId: string) {
+    if (!user.churchId || user.churchId !== churchId) {
+      throw new ForbiddenException('Workspace mismatch');
+    }
+    const ctx = await this.access.resolveRole(user, churchId);
+    if (!isMinistryCellsHubManager(ctx)) {
+      throw new ForbiddenException('Structure drag-and-drop requires church or WSF leadership');
+    }
+  }
+
   private async assertCanReparent(user: AuthUser, churchId: string, unitId: string) {
     if (!user.churchId || user.churchId !== churchId) {
       throw new ForbiddenException('Workspace mismatch');
     }
     const ctx = await this.access.resolveRole(user, churchId);
     const scopeRole = hubScopeRole(ctx);
-    if (scopeRole === 'admin' || scopeRole === 'pastor') return;
+    if (isMinistryCellsHubManager(ctx)) return;
     if (scopeRole === 'provincialLeader' && ctx.leaderProvinceId && !ctx.isDeputy && !ctx.isOrgAssistant) {
       const unit = await this.getUnit(churchId, unitId);
       const provId = await this.provinceIdForUnit(churchId, unit);
       if (provId === ctx.leaderProvinceId) return;
     }
     throw new ForbiddenException('Re-parent requires church admin, pastor, or provincial leader');
+  }
+
+  private async normalizeReferencePostcode(
+    level: CellOrgLevelKey,
+    raw: string | null | '' | undefined,
+  ): Promise<string | null | undefined> {
+    if (raw === undefined) return undefined;
+    if (level === 'province') {
+      throw new BadRequestException('Reference postcode applies to district and zone units only');
+    }
+    if (raw === null || raw === '') return null;
+    await this.geo.lookupPostcode(String(raw));
+    return sanitizeUkPostcode(String(raw));
+  }
+
+  private childLevelForParent(
+    parentLevel: CellOrgLevelKey,
+    enabled: Set<CellOrgLevelKey>,
+  ): CellOrgLevelKey {
+    if (parentLevel === 'province') {
+      if (enabled.has('district')) return 'district';
+      if (enabled.has('zone')) return 'zone';
+      throw new BadRequestException('No child org level enabled under province');
+    }
+    if (parentLevel === 'district') {
+      if (enabled.has('zone')) return 'zone';
+      throw new BadRequestException('Zone level is disabled in the org ladder');
+    }
+    throw new BadRequestException('Cannot add children under a zone');
+  }
+
+  private async assertSiblingNameAvailable(
+    churchId: string,
+    parentId: string | null,
+    name: string,
+    excludeUnitId?: string,
+  ) {
+    const clash = await this.prisma.cellOrgUnit.findFirst({
+      where: {
+        churchId,
+        parentId,
+        ...(excludeUnitId ? { id: { not: excludeUnitId } } : {}),
+        name: { equals: name, mode: 'insensitive' },
+      },
+      select: { id: true },
+    });
+    if (clash) {
+      throw new BadRequestException('Org unit name must be unique among siblings');
+    }
   }
 
   private async assertExclusiveOrgLeader(
@@ -288,12 +355,26 @@ export class CellOrgHierarchyService {
       );
     }
 
+    const level = levelKeyFromPrisma(unit.levelKey);
+
     const data: {
       name?: string;
       leaderUserId?: string | null;
+      referencePostcode?: string | null;
     } = {};
-    if (parsed.name !== undefined) data.name = parsed.name;
+    if (parsed.name !== undefined) {
+      await this.assertSiblingNameAvailable(churchId, unit.parentId, parsed.name.trim(), unitId);
+      data.name = parsed.name.trim();
+    }
     if (parsed.leaderUserId !== undefined) data.leaderUserId = parsed.leaderUserId;
+    if (parsed.referencePostcode !== undefined) {
+      data.referencePostcode = await this.normalizeReferencePostcode(
+        level,
+        parsed.referencePostcode === '' ? null : parsed.referencePostcode,
+      );
+    }
+
+    const prevLeaderUserId = unit.leaderUserId;
 
     if (Object.keys(data).length) {
       await this.prisma.cellOrgUnit.updateMany({
@@ -308,8 +389,22 @@ export class CellOrgHierarchyService {
       }
     }
 
+    if (parsed.leaderUserId !== undefined) {
+      const roleName = wsfOrgRoleForLevel(level);
+      if (prevLeaderUserId && prevLeaderUserId !== parsed.leaderUserId) {
+        await syncWsfOrgMinisterRolesForUser(this.prisma, churchId, prevLeaderUserId);
+      }
+      if (parsed.leaderUserId && roleName) {
+        await syncWsfOrgMinisterRolesForUser(this.prisma, churchId, parsed.leaderUserId);
+        await revokeRefreshTokensForUser(this.prisma, parsed.leaderUserId);
+      }
+      if (parsed.leaderUserId === null && prevLeaderUserId) {
+        await syncWsfOrgMinisterRolesForUser(this.prisma, churchId, prevLeaderUserId);
+        await revokeRefreshTokensForUser(this.prisma, prevLeaderUserId);
+      }
+    }
+
     if (parsed.assistantUserIds !== undefined) {
-      const level = levelKeyFromPrisma(unit.levelKey);
       if (level === 'zone') {
         throw new BadRequestException('Zone leaders cannot have assistants in this phase');
       }
@@ -340,6 +435,42 @@ export class CellOrgHierarchyService {
       targetId: unitId,
     });
 
+    return this.getTree(user, churchId);
+  }
+
+  async createChildUnit(user: AuthUser, churchId: string, raw: unknown) {
+    const settings = await this.churchSettings(churchId);
+    const { enabled, ladder } = parseMinistryCellsOrgFromSettings(settings);
+    if (!enabled) throw new BadRequestException('Org hierarchy is not enabled');
+    await this.assertOrgAdmin(user, churchId);
+    const parsed = CreateCellOrgUnitSchema.parse(raw);
+    const parent = await this.getUnit(churchId, parsed.parentId);
+    const parentLevel = levelKeyFromPrisma(parent.levelKey);
+    const enabledKeys = this.enabledLevelKeys(ladder);
+    const childLevel = this.childLevelForParent(parentLevel, enabledKeys);
+    await this.assertSiblingNameAvailable(churchId, parsed.parentId, parsed.name);
+    const referencePostcode = parsed.referencePostcode
+      ? ((await this.normalizeReferencePostcode(childLevel, parsed.referencePostcode)) ?? null)
+      : null;
+    const provinceId = await this.provinceIdForUnit(churchId, parent);
+  const created = await this.prisma.cellOrgUnit.create({
+      data: {
+        churchId,
+        parentId: parsed.parentId,
+        name: parsed.name,
+        levelKey: levelKeyToPrisma(childLevel),
+        referencePostcode,
+        cellProvinceId: provinceId,
+      },
+    });
+    await this.securityAudit.append({
+      churchId,
+      actorId: user.userId,
+      action: 'CELL_ORG_UNIT_CREATED',
+      targetType: 'CellOrgUnit',
+      targetId: created.id,
+      metadata: { parentId: parsed.parentId, levelKey: childLevel },
+    });
     return this.getTree(user, churchId);
   }
 
@@ -385,6 +516,45 @@ export class CellOrgHierarchyService {
       metadata: { parentId },
     });
 
+    return this.getTree(user, churchId);
+  }
+
+  async assignBranchToZone(
+    user: AuthUser,
+    churchId: string,
+    zoneUnitId: string,
+    branchId: string,
+  ) {
+    const settings = await this.churchSettings(churchId);
+    const { enabled } = parseMinistryCellsOrgFromSettings(settings);
+    if (!enabled) throw new BadRequestException('Org hierarchy is not enabled');
+    await this.assertHubStructureManager(user, churchId);
+    const zone = await this.getUnit(churchId, zoneUnitId);
+    if (levelKeyFromPrisma(zone.levelKey) !== 'zone') {
+      throw new BadRequestException('Target must be a zone org unit');
+    }
+    const branch = await this.prisma.cellBranch.findFirst({
+      where: { id: branchId, churchId },
+      select: { id: true, provinceId: true },
+    });
+    if (!branch) throw new NotFoundException('Cell branch not found');
+    const zoneProvinceId = await this.provinceIdForUnit(churchId, zone);
+    if (branch.provinceId && zoneProvinceId && branch.provinceId !== zoneProvinceId) {
+      throw new BadRequestException('Cell province must match the zone province');
+    }
+    const wrote = await this.prisma.cellBranch.updateMany({
+      where: { id: branchId, churchId },
+      data: { zoneOrgUnitId: zoneUnitId },
+    });
+    if (wrote.count !== 1) throw new NotFoundException('Cell branch not found');
+    await this.securityAudit.append({
+      churchId,
+      actorId: user.userId,
+      action: 'CELL_BRANCH_ZONE_ASSIGNED',
+      targetType: 'CellBranch',
+      targetId: branchId,
+      metadata: { zoneOrgUnitId: zoneUnitId },
+    });
     return this.getTree(user, churchId);
   }
 

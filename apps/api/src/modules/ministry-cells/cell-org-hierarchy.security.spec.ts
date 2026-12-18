@@ -19,6 +19,8 @@ describe('CellOrgHierarchyService security', () => {
         findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest.fn(),
         updateMany: jest.fn(),
+        create: jest.fn(),
+        count: jest.fn(),
       },
       cellOrgUnitAssistant: { deleteMany: jest.fn(), createMany: jest.fn() },
       cellProvince: { updateMany: jest.fn() },
@@ -41,10 +43,12 @@ describe('CellOrgHierarchyService security', () => {
       resolveRole: jest.fn(),
     };
     const securityAudit = { append: jest.fn() };
+    const geo = { lookupPostcode: jest.fn().mockResolvedValue({ postcode: 'N1 1AA' }) };
     const service = new CellOrgHierarchyService(
       prisma as never,
       access as never,
       securityAudit as never,
+      geo as never,
     );
     return { service, access, prisma };
   }
@@ -123,15 +127,17 @@ describe('CellOrgHierarchyService security', () => {
       isDeputy: false,
       isOrgAssistant: false,
     });
-    prisma.cellOrgUnit.findFirst.mockResolvedValue({
-      id: 'zone-a',
-      churchId: churchA,
-      levelKey: 'ZONE',
-      name: 'Zone A',
-      parentId: null,
-      leaderUserId: 'zl',
-      cellProvinceId: 'prov-1',
-    });
+    prisma.cellOrgUnit.findFirst
+      .mockResolvedValueOnce({
+        id: 'zone-a',
+        churchId: churchA,
+        levelKey: 'ZONE',
+        name: 'Zone A',
+        parentId: null,
+        leaderUserId: 'zl',
+        cellProvinceId: 'prov-1',
+      })
+      .mockResolvedValueOnce(null);
     prisma.cellOrgUnit.updateMany.mockResolvedValue({ count: 1 });
     prisma.cellOrgUnitAssistant.deleteMany.mockResolvedValue({ count: 0 });
     prisma.user.findFirst.mockResolvedValue({ id: 'zl' });

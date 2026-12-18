@@ -21,6 +21,8 @@ export type AuthMeRouting = {
   establishmentAccess?: { mode?: string | null } | null;
   /** Cell Minister / Assistant / Secretary — land on branch workspace. */
   isCellBranchWorkspaceUser?: boolean;
+  isWsfCommandCentreUser?: boolean;
+  canAccessMinistryCells?: boolean;
   workforceLeaderUnitIds?: string[];
 };
 
@@ -37,12 +39,16 @@ export async function applyAuthSessionFromApi(): Promise<string> {
   }
 
   return postLoginPath(bucket, {
+    userRoles: data.userRoles,
     unitAdminUnitIds: data.unitAdminUnitIds,
     unitDeputyUnitIds: data.unitDeputyUnitIds,
     establishmentLeaderUnitIds: data.establishmentLeaderUnitIds,
     canAccessFollowUp: data.canAccessFollowUp,
     establishmentMode: data.establishmentAccess?.mode,
     isCellBranchWorkspaceUser: data.isCellBranchWorkspaceUser,
+    isWsfCommandCentreUser: data.isWsfCommandCentreUser,
+    canAccessMinistryCells: data.canAccessMinistryCells,
+    isChurchStaff: data.isChurchStaff,
     workforceLeaderUnitIds: data.workforceLeaderUnitIds,
   });
 }
@@ -56,12 +62,16 @@ export function applyAuthSessionFromMe(me: AuthMeRouting): string {
     setLastChurchSlug(me.churchSlug);
   }
   return postLoginPath(bucket, {
+    userRoles: me.userRoles,
     unitAdminUnitIds: me.unitAdminUnitIds,
     unitDeputyUnitIds: me.unitDeputyUnitIds,
     establishmentLeaderUnitIds: me.establishmentLeaderUnitIds,
     canAccessFollowUp: me.canAccessFollowUp,
     establishmentMode: me.establishmentAccess?.mode,
     isCellBranchWorkspaceUser: me.isCellBranchWorkspaceUser,
+    isWsfCommandCentreUser: me.isWsfCommandCentreUser,
+    canAccessMinistryCells: me.canAccessMinistryCells,
+    isChurchStaff: me.isChurchStaff,
     workforceLeaderUnitIds: me.workforceLeaderUnitIds,
   });
 }

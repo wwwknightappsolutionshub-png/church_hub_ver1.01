@@ -62,14 +62,30 @@ describe('unit admin login routing', () => {
 
   it('lands cell minister / assistant / secretary on the WSF dashboard', () => {
     expect(
+      postLoginPath('member', { isWsfCommandCentreUser: true }),
+    ).toBe('/dashboard/wsf');
+    expect(
       postLoginPath('member', { isCellBranchWorkspaceUser: true }),
     ).toBe('/dashboard/cell-minister');
+    expect(
+      postLoginPath('member', {
+        isWsfCommandCentreUser: true,
+        isCellBranchWorkspaceUser: true,
+      }),
+    ).toBe('/dashboard/wsf');
     expect(
       memberHomePath({
         isCellBranchWorkspaceUser: true,
         unitAdminUnitIds: ['harvesters'],
       }),
     ).toBe('/dashboard/cell-minister');
+    expect(
+      memberHomePath({
+        userRoles: ['WSF_ZONAL_MINISTER', 'CELL_MINISTER'],
+        isCellBranchWorkspaceUser: true,
+        canAccessMinistryCells: true,
+      }),
+    ).toBe('/dashboard/ministry-cells');
   });
 
   it('lands an Elders Team leader on the workforce overview', () => {

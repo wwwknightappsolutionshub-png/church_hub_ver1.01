@@ -311,7 +311,23 @@ export const CELL_MINISTER_NAV: DashboardNavItem[] = [
   { href: '/dashboard/settings', label: 'Settings', icon: Settings },
 ];
 
-/** @deprecated Use CELL_MINISTER_NAV; `/dashboard/wsf` redirects to cell-minister. */
+/** Org ministers (provincial / district / zonal JWT) — Ministry/Cells hub without command centre. */
+export const MINISTRY_CELLS_ORG_NAV: DashboardNavItem[] = [
+  { href: '/dashboard/ministry-cells', label: 'Ministry/Cells', icon: Network, exact: true },
+  { href: '/dashboard/profile', label: 'Profile', icon: UserCircle },
+  { href: '/dashboard/settings', label: 'Settings', icon: Settings },
+];
+
+/** WSF Secretary / WSF Lead Pastor — command centre + full Ministry/Cells hub. */
+export const WSF_OPERATIONS_NAV: DashboardNavItem[] = [
+  { href: '/dashboard/wsf', label: 'Command Centre', icon: LayoutDashboard, exact: true },
+  { href: '/dashboard/ministry-cells', label: 'Ministry/Cells', icon: Network },
+  { href: '/dashboard/ministry-cells/ministers', label: 'Cell Ministers', icon: UserPlus },
+  { href: '/dashboard/profile', label: 'Profile', icon: UserCircle },
+  { href: '/dashboard/settings', label: 'Settings', icon: Settings },
+];
+
+/** @deprecated Use CELL_MINISTER_NAV or WSF_OPERATIONS_NAV. */
 export const WSF_LEADER_NAV: DashboardNavItem[] = CELL_MINISTER_NAV;
 
 export const ESTABLISHMENT_UNIT_LEADER_NAV: DashboardNavItem[] = [

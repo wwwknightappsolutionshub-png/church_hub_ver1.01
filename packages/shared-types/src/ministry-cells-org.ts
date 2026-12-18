@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ukPostcodeSchema } from './validation';
 
 export const CELL_ORG_LEVEL_KEYS = ['province', 'district', 'zone'] as const;
 export type CellOrgLevelKey = (typeof CELL_ORG_LEVEL_KEYS)[number];
@@ -33,6 +34,7 @@ export type CellOrgUnitDto = {
   parentId: string | null;
   leaderUserId: string | null;
   cellProvinceId: string | null;
+  referencePostcode: string | null;
   assistantUserIds: string[];
   childIds: string[];
   branchIds: string[];
@@ -53,13 +55,73 @@ export const PatchCellOrgUnitSchema = z.object({
   name: z.string().min(1).max(120).optional(),
   leaderUserId: z.string().uuid().nullable().optional(),
   assistantUserIds: z.array(z.string().uuid()).optional(),
+  referencePostcode: z.union([ukPostcodeSchema, z.literal(''), z.null()]).optional(),
 });
+
+export const CreateCellOrgUnitSchema = z.object({
+  parentId: z.string().uuid(),
+  name: z
+    .string()
+    .transform((v) => v.trim())
+    .pipe(z.string().min(1).max(120)),
+  referencePostcode: ukPostcodeSchema.optional(),
+});
+export type CreateCellOrgUnitInput = z.infer<typeof CreateCellOrgUnitSchema>;
 
 export type PatchCellOrgUnitInput = z.infer<typeof PatchCellOrgUnitSchema>;
 
 export const RejectCellOrgMigrationSchema = z.object({
   reason: z.string().max(500).optional(),
 });
+
+const wizardNodeName = z
+  .string()
+  .transform((v) => v.trim())
+  .pipe(z.string().min(1).max(120));
+
+export const CellOrgSetupWizardNodeSchema = z.object({
+  clientKey: z.string().min(1).max(64),
+  levelKey: z.enum(CELL_ORG_LEVEL_KEYS),
+  name: wizardNodeName,
+  parentClientKey: z.string().min(1).max(64).nullable(),
+  cellProvinceId: z.string().uuid().nullable().optional(),
+  leaderUserId: z.string().uuid().nullable().optional(),
+  assistantUserIds: z.array(z.string().uuid()).optional(),
+  referencePostcode: z.union([ukPostcodeSchema, z.literal(''), z.null()]).optional(),
+  branchIds: z.array(z.string().uuid()).optional(),
+});
+
+export const CellOrgSetupWizardDraftSchema = z.object({
+  version: z.literal(2),
+  ladder: CellOrgLadderSchema,
+  nodes: z.array(CellOrgSetupWizardNodeSchema),
+});
+
+export type CellOrgSetupWizardDraft = z.infer<typeof CellOrgSetupWizardDraftSchema>;
+export type CellOrgSetupWizardNode = z.infer<typeof CellOrgSetupWizardNodeSchema>;
+
+export type CellOrgSetupWizardProvinceSummary = {
+  id: string;
+  name: string;
+  leaderUserId: string | null;
+  branchCount: number;
+};
+
+export type CellOrgSetupWizardBranchSummary = {
+  id: string;
+  name: string;
+  provinceId: string | null;
+  postcode: string | null;
+};
+
+export type CellOrgSetupWizardContextDto = {
+  enabled: boolean;
+  draftId: string | null;
+  draft: CellOrgSetupWizardDraft | null;
+  ladder: z.infer<typeof CellOrgLadderSchema>;
+  provinces: CellOrgSetupWizardProvinceSummary[];
+  branches: CellOrgSetupWizardBranchSummary[];
+};
 
 export function parseMinistryCellsOrgFromSettings(settings: unknown): {
   enabled: boolean;

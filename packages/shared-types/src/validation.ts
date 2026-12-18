@@ -435,6 +435,11 @@ export const CHURCH_ASSIGNABLE_ROLE_VALUES = [
   'ASSISTANT_PASTOR',
   'LEADER',
   'PROVINCIAL_LEADER',
+  'WSF_LEAD_PASTOR',
+  'WSF_ADMIN',
+  'WSF_PROVINCIAL_MINISTER',
+  'WSF_DISTRICT_MINISTER',
+  'WSF_ZONAL_MINISTER',
   'MEMBER',
   'DRIVER',
 ] as const;
@@ -653,6 +658,15 @@ export const UpdateCellBranchSchema = z.object({
       if (v === undefined) return undefined;
       if (v === null) return null;
       const s = sanitizeText(v, 64);
+      return s || null;
+    })
+    .optional(),
+  zoneOrgUnitId: z
+    .union([z.string().uuid(), z.literal(''), z.null(), z.undefined()])
+    .transform((v) => {
+      if (v === undefined) return undefined;
+      if (v === null) return null;
+      const s = typeof v === 'string' ? v.trim() : '';
       return s || null;
     })
     .optional(),

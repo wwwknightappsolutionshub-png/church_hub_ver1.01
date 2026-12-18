@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DateField } from '@/components/ui/date-field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 
 export type AttendanceRecord = {
@@ -24,6 +25,7 @@ export type AttendanceRecord = {
   girlsCount: number;
   testifiersCount: number;
   firstTimersCount: number;
+  notes?: string | null;
   createdAt: string;
 };
 
@@ -34,6 +36,7 @@ type WeeklyForm = {
   childrenCount: string;
   testifiersCount: string;
   firstTimersCount: string;
+  notes: string;
 };
 
 function nearestSaturdayIso(): string {
@@ -51,6 +54,7 @@ const emptyForm = (): WeeklyForm => ({
   childrenCount: '',
   testifiersCount: '',
   firstTimersCount: '',
+  notes: '',
 });
 
 const FIELDS: {
@@ -191,6 +195,7 @@ export function BranchWeeklyAttendancePanel({
       childrenCount: String(childrenTotal(row)),
       testifiersCount: String(row.testifiersCount ?? 0),
       firstTimersCount: String(row.firstTimersCount ?? 0),
+      notes: row.notes?.trim() ?? '',
     });
   };
 
@@ -219,6 +224,7 @@ export function BranchWeeklyAttendancePanel({
       testifiersCount: parseWholeOrEmpty(form.testifiersCount) ?? 0,
       firstTimersCount: parseWholeOrEmpty(form.firstTimersCount) ?? 0,
       presentCount: counts.present,
+      notes: form.notes.trim() || undefined,
     };
   };
 
@@ -385,6 +391,21 @@ export function BranchWeeklyAttendancePanel({
             </div>
           </div>
 
+          <div>
+            <Label htmlFor="attendance-notes" className="text-xs text-slate-600">
+              Comments for WSF Secretary
+            </Label>
+            <Textarea
+              id="attendance-notes"
+              className="mt-1 min-h-[4.5rem] resize-y text-sm"
+              placeholder="Optional — context for this attendance report (notifies WSF Admin only)"
+              maxLength={2000}
+              disabled={!canManage}
+              value={form.notes}
+              onChange={(e) => setForm((prev) => ({ ...prev, notes: e.target.value }))}
+            />
+          </div>
+
           {canManage ? (
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
               <div className="text-sm text-muted-foreground">
@@ -446,6 +467,7 @@ export function BranchWeeklyAttendancePanel({
                     <th className="px-3 py-2.5 text-center">T</th>
                     <th className="px-3 py-2.5 text-center">FT</th>
                     <th className="px-3 py-2.5 text-center">Total</th>
+                    <th className="min-w-[8rem] px-3 py-2.5">Comment</th>
                     <th className="px-4 py-2.5" />
                   </tr>
                 </thead>
@@ -473,6 +495,9 @@ export function BranchWeeklyAttendancePanel({
                         </td>
                         <td className="px-3 py-2.5 text-center font-semibold tabular-nums">
                           {row.presentCount}
+                        </td>
+                        <td className="max-w-[12rem] truncate px-3 py-2.5 text-xs text-muted-foreground">
+                          {row.notes?.trim() ? row.notes.trim() : '—'}
                         </td>
                         <td className="px-4 py-2.5 text-right">
                           {canManage ? (

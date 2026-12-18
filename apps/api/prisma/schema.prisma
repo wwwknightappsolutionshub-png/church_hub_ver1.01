@@ -6224,6 +6224,11 @@ enum CellFormKind {
   CUSTOM
 }
 
+enum CellIncidentKind {
+  EVENT
+  WELFARE
+}
+
 enum CellIncidentSeverity {
   LOW
   MEDIUM
@@ -6294,6 +6299,8 @@ model CellOrgUnit {
   parentId       String?
   leaderUserId   String?
   cellProvinceId String?         @unique
+  /// UK anchor postcode for district/zone distance suggest (postcodes.io).
+  referencePostcode String?
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
@@ -6633,6 +6640,7 @@ model CellIncident {
   id                 String               @id @default(uuid())
   churchId           String
   branchId           String
+  kind               CellIncidentKind     @default(EVENT)
   title              String
   description        String
   severity           CellIncidentSeverity @default(MEDIUM)

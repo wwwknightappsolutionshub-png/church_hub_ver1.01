@@ -95,6 +95,77 @@ async function main() {
     },
   });
 
+  const wsfHubPermissions = [
+    { resource: 'ministry-cells', action: 'read' },
+    { resource: 'ministry-cells', action: 'write' },
+    { resource: 'ministry-cells', action: 'province-report' },
+  ];
+
+  await prisma.role.upsert({
+    where: { name: 'WSF_ADMIN' },
+    update: { description: 'WSF Secretary — ops, config, and hub command centre' },
+    create: {
+      name: 'WSF_ADMIN',
+      description: 'WSF Secretary — ops, config, and hub command centre',
+      permissions: { create: wsfHubPermissions },
+    },
+  });
+
+  await prisma.role.upsert({
+    where: { name: 'WSF_LEAD_PASTOR' },
+    update: { description: 'WSF Lead Pastor — full WSF system CRUD' },
+    create: {
+      name: 'WSF_LEAD_PASTOR',
+      description: 'WSF Lead Pastor — full WSF system CRUD',
+      permissions: { create: wsfHubPermissions },
+    },
+  });
+
+  await prisma.role.upsert({
+    where: { name: 'WSF_PROVINCIAL_MINISTER' },
+    update: {},
+    create: {
+      name: 'WSF_PROVINCIAL_MINISTER',
+      description: 'Provincial org minister — JWT scoped to org subtree',
+      permissions: {
+        create: [
+          { resource: 'ministry-cells', action: 'read' },
+          { resource: 'ministry-cells', action: 'province-report' },
+        ],
+      },
+    },
+  });
+
+  await prisma.role.upsert({
+    where: { name: 'WSF_DISTRICT_MINISTER' },
+    update: {},
+    create: {
+      name: 'WSF_DISTRICT_MINISTER',
+      description: 'District org minister — JWT scoped to org subtree',
+      permissions: {
+        create: [
+          { resource: 'ministry-cells', action: 'read' },
+          { resource: 'ministry-cells', action: 'province-report' },
+        ],
+      },
+    },
+  });
+
+  await prisma.role.upsert({
+    where: { name: 'WSF_ZONAL_MINISTER' },
+    update: {},
+    create: {
+      name: 'WSF_ZONAL_MINISTER',
+      description: 'Zonal org minister — JWT scoped to org subtree',
+      permissions: {
+        create: [
+          { resource: 'ministry-cells', action: 'read' },
+          { resource: 'ministry-cells', action: 'province-report' },
+        ],
+      },
+    },
+  });
+
   await prisma.role.upsert({
     where: { name: 'YOUTH_ADMIN' },
     update: {},

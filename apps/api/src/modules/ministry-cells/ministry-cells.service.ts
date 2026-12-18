@@ -41,11 +41,14 @@ import {
   cellBranchWhereForContext,
   hubScopeRole,
   isMinistryCellsHubLeader,
+  isMinistryCellsHubManager,
+  isMinistryCellsOrgConfigurator,
 } from './cell-hub-scope.util';
 import {
   ensureRollupCellFormKinds,
   ROLLUP_CELL_FORM_DEFINITIONS,
 } from './cell-rollup-form-seed.util';
+import { buildOrgMonthlyAttendanceRows } from './cell-org-attendance-analytics.util';
 import {
   isCellDeputyRole,
   type CellDeputyRole,
@@ -75,9 +78,12 @@ import {
   revokeRefreshTokensForUser,
   syncCellMinisterRoleForUser,
 } from './cell-minister-role.util';
+import { syncWsfOrgMinisterRolesForUser } from './cell-org-minister-role.util';
+import { PROVINCIAL_LEADER_ASSIGNABLE_ROLE_NAMES } from '@church-hub/shared-types';
 
 const branchInclude = {
   leader: { select: { id: true, firstName: true, lastName: true, email: true } },
+  zoneOrgUnit: { select: { id: true, name: true, levelKey: true } },
   province: {
     select: {
       id: true,
@@ -157,9 +163,11 @@ export class MinistryCellsService {
         canComposeReportPackages: false,
         canViewOrgStructure: false,
         canConfigureOrgLadder: false,
+        canRunOrgSetupWizard: false,
       };
     }
-    const canManage = ctx.role === 'admin' || ctx.role === 'pastor';
+    const canManage = isMinistryCellsHubManager(ctx);
+    const canConfigureOrg = isMinistryCellsOrgConfigurator(ctx);
     const isHubLeader = isMinistryCellsHubLeader(ctx);
     const scopeRole = hubScopeRole(ctx);
     const canViewOrgStructure =
@@ -215,7 +223,8 @@ export class MinistryCellsService {
           ctx.isOrgAssistant),
       canRemoveDeputies: canManage,
       canViewOrgStructure,
-      canConfigureOrgLadder: canManage,
+      canConfigureOrgLadder: canConfigureOrg,
+      canRunOrgSetupWizard: canConfigureOrg && !ctx.orgHierarchyEnabled,
     };
   }
 
@@ -305,20 +314,47 @@ export class MinistryCellsService {
     user: AuthUser,
     churchId: string,
     branchId: string,
-    body: { title: string; description: string; severity: CellIncidentSeverity },
+    body: {
+      kind: 'EVENT' | 'WELFARE';
+      title: string;
+      description: string;
+      severity?: CellIncidentSeverity;
+    },
   ) {
     await this.access.assertBranchAccess(user, churchId, branchId);
-    return this.prisma.cellIncident.create({
+    const severity: CellIncidentSeverity =
+      body.kind === 'WELFARE' ? (body.severity ?? 'MEDIUM') : 'MEDIUM';
+    if (body.kind === 'WELFARE' && !body.severity) {
+      throw new BadRequestException('Priority is required for welfare requests');
+    }
+    const created = await this.prisma.cellIncident.create({
       data: {
         churchId,
         branchId,
+        kind: body.kind,
         title: body.title,
         description: body.description,
-        severity: body.severity,
+        severity,
         reportedByUserId: user.userId,
       },
-      select: { id: true, title: true, severity: true, status: true, createdAt: true },
+      select: {
+        id: true,
+        kind: true,
+        title: true,
+        severity: true,
+        status: true,
+        createdAt: true,
+      },
     });
+    await this.securityAudit.append({
+      churchId,
+      actorId: user.userId,
+      action: 'CELL_INCIDENT_REPORTED',
+      targetType: 'CellBranch',
+      targetId: branchId,
+      metadata: { incidentId: created.id, kind: body.kind, severity },
+    });
+    return created;
   }
 
   async uploadCellTeaching(user: AuthUser, churchId: string, file: Express.Multer.File) {
@@ -457,6 +493,7 @@ export class MinistryCellsService {
       location: b.location,
       postcode: b.postcode,
       provinceId: b.provinceId,
+      zoneOrgUnitId: b.zoneOrgUnitId ?? null,
       province: b.province
         ? {
             id: b.province.id,
@@ -627,6 +664,7 @@ export class MinistryCellsService {
       location?: string | null;
       postcode?: string;
       leaderUserId?: string | null;
+      zoneOrgUnitId?: string | null;
     },
   ) {
     await this.access.assertLeadership(user, churchId);
@@ -652,6 +690,18 @@ export class MinistryCellsService {
       const postcode = requireCellPostcode(body.postcode);
       data.postcode = postcode;
       data.provinceId = await this.resolveProvinceIdForPostcode(churchId, postcode);
+    }
+    if (body.zoneOrgUnitId !== undefined) {
+      if (body.zoneOrgUnitId) {
+        const zone = await this.prisma.cellOrgUnit.findFirst({
+          where: { id: body.zoneOrgUnitId, churchId, levelKey: 'ZONE' },
+          select: { id: true },
+        });
+        if (!zone) throw new BadRequestException('Zone org unit not found');
+        data.zoneOrgUnitId = body.zoneOrgUnitId;
+      } else {
+        data.zoneOrgUnitId = null;
+      }
     }
     const wrote = await this.prisma.cellBranch.updateMany({
       where: { id: branchId, churchId },
@@ -745,6 +795,10 @@ export class MinistryCellsService {
       name: branch.name,
       location: branch.location,
       postcode: branch.postcode,
+      zoneOrgUnitId: branch.zoneOrgUnitId,
+      zoneOrgUnit: branch.zoneOrgUnit
+        ? { id: branch.zoneOrgUnit.id, name: branch.zoneOrgUnit.name }
+        : null,
       provinceId: branch.provinceId,
       province: branch.province
         ? {
@@ -897,7 +951,7 @@ export class MinistryCellsService {
     body: DeputyRemovalRequestInput,
   ) {
     const ctx = await this.access.resolveRole(user, churchId);
-    if (ctx.role === 'admin' || ctx.role === 'pastor') {
+    if (isMinistryCellsHubManager(ctx)) {
       throw new BadRequestException(
         'Church staff can remove deputies directly; use Remove instead of requesting.',
       );
@@ -1471,11 +1525,19 @@ export class MinistryCellsService {
     if (form.kind === 'INCIDENT') {
       const title = String(body.payload.title ?? 'Incident report');
       const description = String(body.payload.description ?? '');
-      const severity = (body.payload.severity as CellIncidentSeverity) ?? 'MEDIUM';
+      const kind =
+        body.payload.kind === 'WELFARE'
+          ? ('WELFARE' as const)
+          : ('EVENT' as const);
+      const severity =
+        kind === 'WELFARE'
+          ? ((body.payload.severity as CellIncidentSeverity) ?? 'MEDIUM')
+          : 'MEDIUM';
       await this.prisma.cellIncident.create({
         data: {
           churchId,
           branchId,
+          kind,
           title,
           description: description || title,
           severity,
@@ -1578,7 +1640,10 @@ export class MinistryCellsService {
       meetingId?: string;
     },
   ) {
-    await this.access.assertBranchAccess(user, churchId, branchId);
+    const ctx = await this.access.assertBranchAccess(user, churchId, branchId);
+    if (body.notes?.trim()) {
+      await this.access.assertCanWriteAttendanceNotes(user, churchId, branchId);
+    }
 
     const maleCount = this.nonNegInt(body.maleCount, 'maleCount');
     const femaleCount = this.nonNegInt(body.femaleCount, 'femaleCount');
@@ -1609,11 +1674,23 @@ export class MinistryCellsService {
 
     await this.assertAttendanceMeetingDateAvailable(churchId, branchId, meetingDate);
 
+    let meetingId: string | null = null;
+    if (body.meetingId?.trim()) {
+      const meeting = await this.prisma.cellMeeting.findFirst({
+        where: { id: body.meetingId.trim(), churchId, branchId },
+        select: { id: true },
+      });
+      if (!meeting) {
+        throw new BadRequestException('Meeting does not belong to this branch');
+      }
+      meetingId = meeting.id;
+    }
+
     return this.prisma.cellAttendance.create({
       data: {
         churchId,
         branchId,
-        meetingId: body.meetingId || null,
+        meetingId,
         weekStart,
         meetingDate,
         presentCount,
@@ -1630,7 +1707,8 @@ export class MinistryCellsService {
       },
     }).then(async (row) => {
       await this.notifyLeadershipOfAttendance(churchId, branchId, row, 'created');
-      return row;
+      await this.notifyWsfAdminOfAttendanceComment(churchId, branchId, row, 'created', '');
+      return this.redactAttendanceNotesForViewer(ctx, branchId, row);
     });
   }
 
@@ -1653,11 +1731,18 @@ export class MinistryCellsService {
       notes?: string;
     },
   ) {
-    await this.access.assertBranchAccess(user, churchId, branchId);
+    const ctx = await this.access.assertBranchAccess(user, churchId, branchId);
     const existing = await this.prisma.cellAttendance.findFirst({
       where: { id: attendanceId, churchId, branchId },
     });
     if (!existing) throw new NotFoundException('Attendance record not found');
+
+    const priorNotes = (existing.notes ?? '').trim();
+    const notesChanging =
+      body.notes !== undefined && (body.notes?.trim() || '') !== priorNotes;
+    if (notesChanging) {
+      await this.access.assertCanWriteAttendanceNotes(user, churchId, branchId);
+    }
 
     const maleCount =
       body.maleCount != null ? this.nonNegInt(body.maleCount, 'maleCount') : existing.maleCount;
@@ -1730,7 +1815,14 @@ export class MinistryCellsService {
     });
 
     await this.notifyLeadershipOfAttendance(churchId, branchId, row, 'updated');
-    return row;
+    await this.notifyWsfAdminOfAttendanceComment(
+      churchId,
+      branchId,
+      row,
+      'updated',
+      priorNotes,
+    );
+    return this.redactAttendanceNotesForViewer(ctx, branchId, row);
   }
 
   async listRollCallSessions(
@@ -2117,6 +2209,73 @@ export class MinistryCellsService {
     });
   }
 
+  /** Attendance comment on a report — WSF Secretary recipients only. */
+  private async notifyWsfAdminOfAttendanceComment(
+    churchId: string,
+    branchId: string,
+    row: {
+      id: string;
+      weekStart: Date;
+      meetingDate: Date | null;
+      presentCount: number;
+      notes: string | null;
+    },
+    action: 'created' | 'updated',
+    previousNotesTrim = '',
+  ) {
+    const comment = row.notes?.trim();
+    if (!comment) return;
+    if (action === 'updated' && comment === previousNotesTrim) return;
+    const commentForNotify = comment.length > 500 ? `${comment.slice(0, 497)}…` : comment;
+
+    const branch = await this.prisma.cellBranch.findFirst({
+      where: { id: branchId, churchId },
+      select: { name: true },
+    });
+    const branchName = branch?.name ?? 'Branch/Cell';
+    const meetingDate = row.meetingDate ?? row.weekStart;
+    const dateLabel = meetingDate.toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+    const title = `[Cell comment] ${branchName} — ${dateLabel}`;
+    const body = [
+      `Branch/Cell: ${branchName}`,
+      `Date: ${dateLabel}`,
+      `Present: ${row.presentCount}`,
+      ``,
+      `Comment:`,
+      commentForNotify,
+    ].join('\n');
+
+    const wsfAdmins = await this.prisma.user.findMany({
+      where: {
+        churchId,
+        isActive: true,
+        roles: { some: { role: { name: 'WSF_ADMIN' } } },
+      },
+      select: { id: true },
+    });
+    for (const target of wsfAdmins) {
+      await this.commQueue.enqueue(churchId, {
+        kind: 'DEPARTMENT_WEEKLY_REPORT',
+        title,
+        body,
+        channels: ['IN_APP'],
+        targetUserId: target.id,
+        metadata: {
+          tags: ['Attendance Report', 'Comment', 'WSF'],
+          branchId,
+          branchName,
+          attendanceId: row.id,
+          action,
+          reportType: 'Attendance comment',
+        },
+      });
+    }
+  }
+
   private async notifyLeadershipOfAttendance(
     churchId: string,
     branchId: string,
@@ -2453,12 +2612,22 @@ export class MinistryCellsService {
   }
 
   async listAttendance(user: AuthUser, churchId: string, branchId: string) {
-    await this.access.assertBranchAccess(user, churchId, branchId);
-    return this.prisma.cellAttendance.findMany({
+    const ctx = await this.access.assertBranchAccess(user, churchId, branchId);
+    const rows = await this.prisma.cellAttendance.findMany({
       where: { churchId, branchId },
       orderBy: { weekStart: 'desc' },
       take: 26,
     });
+    return rows.map((row) => this.redactAttendanceNotesForViewer(ctx, branchId, row));
+  }
+
+  private redactAttendanceNotesForViewer<T extends { notes: string | null }>(
+    ctx: import('./ministry-cells-access.service').MinistryCellsResolved,
+    branchId: string,
+    row: T,
+  ): T {
+    if (this.access.canViewAttendanceNotes(ctx, branchId)) return row;
+    return { ...row, notes: null };
   }
 
   /** Last 4 weeks of demographic totals + growth for a single branch. */
@@ -2716,7 +2885,7 @@ export class MinistryCellsService {
       (r) => r.role.name === 'ADMIN' || r.role.name === 'PASTOR',
     );
     const fromIsLeader = ctx.role === 'cellLeader' && branch.leaderUserId === user.userId;
-    const fromIsLeadership = ctx.role === 'admin' || ctx.role === 'pastor';
+    const fromIsLeadership = isMinistryCellsHubManager(ctx);
     const toIsLeader = branch.leaderUserId === body.toUserId;
 
     const allowed =
@@ -2819,6 +2988,8 @@ export class MinistryCellsService {
       location?: string;
       from?: string;
       to?: string;
+      groupBy?: 'branch' | 'zone' | 'district';
+      granularity?: 'week' | 'month';
     },
   ) {
     const ctx = await this.access.assertCanAccess(user, churchId);
@@ -2828,6 +2999,19 @@ export class MinistryCellsService {
 
     const from = filters.from ? new Date(filters.from) : new Date(Date.now() - 90 * 86400000);
     const to = filters.to ? new Date(filters.to) : new Date();
+    if (filters.from && Number.isNaN(from.getTime())) {
+      throw new BadRequestException('Invalid from date');
+    }
+    if (filters.to && Number.isNaN(to.getTime())) {
+      throw new BadRequestException('Invalid to date');
+    }
+    if (from.getTime() > to.getTime()) {
+      throw new BadRequestException('from must be on or before to');
+    }
+    const maxRangeMs = 366 * 2 * 86400000;
+    if (to.getTime() - from.getTime() > maxRangeMs) {
+      throw new BadRequestException('Date range cannot exceed two years');
+    }
 
     const branchWhere: Prisma.CellBranchWhereInput = { ...this.branchWhere(churchId, ctx) };
     if (filters.branchId) branchWhere.id = filters.branchId;
@@ -2894,6 +3078,46 @@ export class MinistryCellsService {
       };
     });
 
+    const groupBy = filters.groupBy ?? 'branch';
+    const granularity = filters.granularity ?? 'week';
+    let orgMonthlyAttendance:
+      | {
+          groupBy: 'zone' | 'district';
+          granularity: 'month';
+          rows: ReturnType<typeof buildOrgMonthlyAttendanceRows>;
+        }
+      | undefined;
+
+    if (
+      ctx.orgHierarchyEnabled &&
+      granularity === 'month' &&
+      (groupBy === 'zone' || groupBy === 'district')
+    ) {
+      const orgUnits = await this.prisma.cellOrgUnit.findMany({
+        where: { churchId, levelKey: { in: ['PROVINCE', 'DISTRICT', 'ZONE'] } },
+        select: { id: true, name: true, levelKey: true, parentId: true },
+      });
+      const branchZoneById = new Map<string, string | null>(
+        branches.map((b) => [b.id, b.zoneOrgUnitId]),
+      );
+      orgMonthlyAttendance = {
+        groupBy,
+        granularity: 'month',
+        rows: buildOrgMonthlyAttendanceRows({
+          groupBy,
+          orgUnits,
+          branchZoneById,
+          branchIdsInScope: new Set(branchIds),
+          attendance: attendance.map((a) => ({
+            branchId: a.branchId,
+            presentCount: a.presentCount,
+            meetingDate: a.meetingDate,
+            weekStart: a.weekStart,
+          })),
+        }),
+      };
+    }
+
     return {
       from,
       to,
@@ -2911,6 +3135,7 @@ export class MinistryCellsService {
         presentCount: a.presentCount,
       })),
       branchMetrics,
+      orgMonthlyAttendance,
     };
   }
 
@@ -3540,13 +3765,15 @@ export class MinistryCellsService {
         id: leaderUserId,
         churchId,
         isActive: true,
-        roles: { some: { role: { name: 'PROVINCIAL_LEADER' } } },
+        roles: {
+          some: { role: { name: { in: [...PROVINCIAL_LEADER_ASSIGNABLE_ROLE_NAMES] } } },
+        },
       },
       select: { id: true },
     });
     if (!user) {
       throw new BadRequestException(
-        'Province leader must be an active user with the PROVINCIAL_LEADER role',
+        'Province leader must be an active user with Provincial Minister or legacy Provincial Leader role',
       );
     }
     const taken = await this.prisma.cellProvince.findFirst({
@@ -3670,6 +3897,8 @@ export class MinistryCellsService {
       },
     });
     await this.recomputeBranchProvinces(churchId);
+    await syncWsfOrgMinisterRolesForUser(this.prisma, churchId, body.leaderUserId);
+    await revokeRefreshTokensForUser(this.prisma, body.leaderUserId);
     return this.serializeProvince(created);
   }
 
@@ -3747,6 +3976,15 @@ export class MinistryCellsService {
 
     await this.recomputeBranchProvinces(churchId);
 
+    if (body.leaderUserId && body.leaderUserId !== existing.leaderUserId) {
+      if (existing.leaderUserId) {
+        await syncWsfOrgMinisterRolesForUser(this.prisma, churchId, existing.leaderUserId);
+        await revokeRefreshTokensForUser(this.prisma, existing.leaderUserId);
+      }
+      await syncWsfOrgMinisterRolesForUser(this.prisma, churchId, body.leaderUserId);
+      await revokeRefreshTokensForUser(this.prisma, body.leaderUserId);
+    }
+
     const updated = await this.prisma.cellProvince.findFirstOrThrow({
       where: { id: provinceId },
       include: {
@@ -3766,7 +4004,12 @@ export class MinistryCellsService {
       where: { id: provinceId, churchId },
     });
     if (!existing) throw new NotFoundException('Province not found');
+    const formerLeaderId = existing.leaderUserId;
     await this.prisma.cellProvince.deleteMany({ where: { id: provinceId, churchId } });
+    if (formerLeaderId) {
+      await syncWsfOrgMinisterRolesForUser(this.prisma, churchId, formerLeaderId);
+      await revokeRefreshTokensForUser(this.prisma, formerLeaderId);
+    }
     return { ok: true };
   }
 
@@ -3788,7 +4031,9 @@ export class MinistryCellsService {
       where: {
         churchId,
         isActive: true,
-        roles: { some: { role: { name: 'PROVINCIAL_LEADER' } } },
+        roles: {
+          some: { role: { name: { in: [...PROVINCIAL_LEADER_ASSIGNABLE_ROLE_NAMES] } } },
+        },
       },
       select: { id: true, firstName: true, lastName: true, email: true, phone: true },
       orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],

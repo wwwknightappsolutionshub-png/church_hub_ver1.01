@@ -67,6 +67,26 @@ export const ROLE_DISPLAY: Record<
     label: 'Provincial WSF Leader',
     description: 'Oversees WSF / cell provinces and branch leaders.',
   },
+  WSF_ADMIN: {
+    label: 'WSF Secretary / Admin',
+    description: 'WSF command centre, org ops, and full Ministry/Cells hub.',
+  },
+  WSF_LEAD_PASTOR: {
+    label: 'WSF Lead Pastor',
+    description: 'Full WSF system CRUD; other modules when granted by church admin.',
+  },
+  WSF_PROVINCIAL_MINISTER: {
+    label: 'Provincial Minister',
+    description: 'JWT org minister — pair with org-unit leadership on the tree.',
+  },
+  WSF_DISTRICT_MINISTER: {
+    label: 'District Minister',
+    description: 'JWT org minister — pair with district org-unit leadership.',
+  },
+  WSF_ZONAL_MINISTER: {
+    label: 'Zonal Minister',
+    description: 'JWT org minister — pair with zone org-unit leadership.',
+  },
   MEMBER: {
     label: 'Church member',
     description: 'Login for a congregant. Cell ministers are assigned in Ministry/Cells, not here.',
@@ -141,11 +161,28 @@ export const ACCESS_TYPES: Array<{
   },
   {
     id: 'provincial_wsf',
-    label: 'Provincial WSF Leader',
-    role: 'PROVINCIAL_LEADER',
+    label: 'Provincial Minister',
+    role: 'WSF_PROVINCIAL_MINISTER',
     needsUnit: false,
     description:
-      'Oversees Winning Soul Fellowship (WSF) at the provincial level — provinces, branches, and cell leadership structure.',
+      'Org minister JWT for provincial leadership — assign province or org-tree seat in Ministry/Cells.',
+    icon: MapPinned,
+  },
+  {
+    id: 'wsf_admin',
+    label: 'WSF Secretary / Admin',
+    role: 'WSF_ADMIN',
+    needsUnit: false,
+    description:
+      'WSF command centre and full Ministry/Cells hub — ops, config, and cell structure.',
+    icon: MapPinned,
+  },
+  {
+    id: 'wsf_lead_pastor',
+    label: 'WSF Lead Pastor',
+    role: 'WSF_LEAD_PASTOR',
+    needsUnit: false,
+    description: 'Full WSF system CRUD; additional modules when church admin grants access.',
     icon: MapPinned,
   },
   {
@@ -190,7 +227,9 @@ export function accessTypeFromRoles(roles: string[]): AccessTypeId {
   if (roles.includes('ADMIN')) return 'admin';
   if (roles.includes('PASTOR')) return 'pastor';
   if (roles.includes('ASSISTANT_PASTOR')) return 'assistant_pastor';
-  if (roles.includes('PROVINCIAL_LEADER')) return 'provincial_wsf';
+  if (roles.includes('WSF_PROVINCIAL_MINISTER') || roles.includes('PROVINCIAL_LEADER')) {
+    return 'provincial_wsf';
+  }
   if (roles.includes('DRIVER')) return 'bus_coordinator';
   if (roles.includes('LEADER')) return 'unit_leader';
   if (roles.includes('CELL_MINISTER')) return 'church_member';

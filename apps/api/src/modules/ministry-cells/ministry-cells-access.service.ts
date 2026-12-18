@@ -9,13 +9,15 @@ import {
   provinceIdForOrgUnit,
   zoneOrgUnitIdsForOrgLeader,
 } from './cell-org-scope.util';
-import { hubScopeRole } from './cell-hub-scope.util';
+import { hubScopeRole, isMinistryCellsHubManager } from './cell-hub-scope.util';
 import type { AuthUser } from '../auth/current-user.decorator';
 import { isCellDeputyRole, type CellDeputyRole } from './cell-leadership-deputies';
 
 export type MinistryCellsRole =
   | 'admin'
   | 'pastor'
+  | 'wsfAdmin'
+  | 'wsfLeadPastor'
   | 'provincialLeader'
   | 'districtLeader'
   | 'zonalLeader'
@@ -105,10 +107,16 @@ export class MinistryCellsAccessService {
     if (ctx.isDeputy || ctx.isOrgAssistant) {
       throw new ForbiddenException('Cell Membership Leads is not available for deputies or org assistants');
     }
-    if (ctx.role === 'admin' || ctx.role === 'pastor') {
+    if (isMinistryCellsHubManager(ctx)) {
       const org = await this.orgSettings(churchId);
+      const hubRole =
+        ctx.role === 'pastor'
+          ? 'pastor'
+          : ctx.role === 'admin'
+            ? 'admin'
+            : 'admin';
       return {
-        role: ctx.role,
+        role: hubRole,
         leaderProvinceId: null,
         scopedZoneOrgUnitIds: [],
         orgHierarchyEnabled: org.enabled,
@@ -273,6 +281,12 @@ export class MinistryCellsAccessService {
     if (roles.includes('PASTOR')) {
       return { ...base, role: 'pastor' };
     }
+    if (roles.includes('WSF_LEAD_PASTOR')) {
+      return { ...base, role: 'wsfLeadPastor' };
+    }
+    if (roles.includes('WSF_ADMIN')) {
+      return { ...base, role: 'wsfAdmin' };
+    }
 
     const branch = await this.prisma.cellBranch.findFirst({
       where: { churchId, leaderUserId: user.userId },
@@ -375,6 +389,8 @@ export class MinistryCellsAccessService {
     if (
       ctx.role !== 'admin' &&
       ctx.role !== 'pastor' &&
+      ctx.role !== 'wsfAdmin' &&
+      ctx.role !== 'wsfLeadPastor' &&
       ctx.role !== 'provincialLeader' &&
       ctx.role !== 'districtLeader' &&
       ctx.role !== 'zonalLeader' &&
@@ -389,7 +405,7 @@ export class MinistryCellsAccessService {
 
   async assertBranchAccess(user: AuthUser, churchId: string, branchId: string) {
     const ctx = await this.assertCanAccess(user, churchId);
-    if (ctx.role === 'admin' || ctx.role === 'pastor') return ctx;
+    if (isMinistryCellsHubManager(ctx)) return ctx;
     if (ctx.deputyBranchIds.includes(branchId)) return ctx;
     if (ctx.leaderBranchId === branchId) return ctx;
     const scopeRole = hubScopeRole(ctx);
@@ -424,10 +440,12 @@ export class MinistryCellsAccessService {
     throw new ForbiddenException('You can only access your assigned cell branch');
   }
 
-  /** Roll call, poke, and similar actions for a single cell — not province-wide oversight. */
-  async assertBranchMinisterWrite(user: AuthUser, churchId: string, branchId: string) {
-    const ctx = await this.assertCanAccess(user, churchId);
-    if (ctx.role === 'admin' || ctx.role === 'pastor') return ctx;
+  private async assertBranchMinisterOrDeputy(
+    ctx: MinistryCellsResolved,
+    user: AuthUser,
+    churchId: string,
+    branchId: string,
+  ) {
     if (ctx.deputyBranchIds.includes(branchId)) return ctx;
     const branch = await this.prisma.cellBranch.findFirst({
       where: { id: branchId, churchId },
@@ -440,9 +458,16 @@ export class MinistryCellsAccessService {
     );
   }
 
+  /** Roll call, poke, and similar actions for a single cell — not province-wide oversight. */
+  async assertBranchMinisterWrite(user: AuthUser, churchId: string, branchId: string) {
+    const ctx = await this.assertCanAccess(user, churchId);
+    if (isMinistryCellsHubManager(ctx)) return ctx;
+    return this.assertBranchMinisterOrDeputy(ctx, user, churchId, branchId);
+  }
+
   async assertLeadership(user: AuthUser, churchId: string) {
     const ctx = await this.assertCanAccess(user, churchId);
-    if (ctx.role !== 'admin' && ctx.role !== 'pastor') {
+    if (!isMinistryCellsHubManager(ctx)) {
       throw new ForbiddenException('Church admin or pastor access required');
     }
     return ctx;
@@ -450,7 +475,7 @@ export class MinistryCellsAccessService {
 
   async assertProvinceLeadership(user: AuthUser, churchId: string, provinceId: string) {
     const ctx = await this.assertCanAccess(user, churchId);
-    if (ctx.role === 'admin' || ctx.role === 'pastor') return ctx;
+    if (isMinistryCellsHubManager(ctx)) return ctx;
     if (ctx.deputyProvinceIds.includes(provinceId)) return ctx;
     if (ctx.role === 'provincialLeader' && ctx.leaderProvinceId === provinceId) {
       return ctx;
@@ -468,7 +493,7 @@ export class MinistryCellsAccessService {
     scope: { branchId?: string; provinceId?: string },
   ) {
     const ctx = await this.assertCanAccess(user, churchId);
-    if (ctx.role === 'admin' || ctx.role === 'pastor') return ctx;
+    if (isMinistryCellsHubManager(ctx)) return ctx;
     if (scope.branchId) {
       const branch = await this.prisma.cellBranch.findFirst({
         where: { id: scope.branchId, churchId },
@@ -499,11 +524,39 @@ export class MinistryCellsAccessService {
     throw new ForbiddenException('Branch or province is required');
   }
 
+  /** WSF Secretary comments: cell minister, deputy, or church/WSF hub staff — not zonal/district oversight reads. */
+  canViewAttendanceNotes(ctx: MinistryCellsResolved, branchId: string): boolean {
+    if (ctx.role === 'wsfAdmin' || isMinistryCellsHubManager(ctx)) return true;
+    if (ctx.leaderBranchId === branchId) return true;
+    if (ctx.deputyBranchIds.includes(branchId)) return true;
+    return false;
+  }
+
+  async assertCanWriteAttendanceNotes(user: AuthUser, churchId: string, branchId: string) {
+    const ctx = await this.assertCanAccess(user, churchId);
+    if (ctx.role === 'wsfAdmin' || ctx.role === 'wsfLeadPastor') {
+      throw new ForbiddenException(
+        'WSF operations roles cannot author attendance comments; ministers submit comments for the Secretary',
+      );
+    }
+    if (ctx.role === 'admin' || ctx.role === 'pastor') return ctx;
+    try {
+      return await this.assertBranchMinisterOrDeputy(ctx, user, churchId, branchId);
+    } catch (e) {
+      if (e instanceof ForbiddenException) {
+        throw new ForbiddenException(
+          'Only the cell minister, their Assistant/Secretary, or church admin/pastor can add attendance comments for the Secretary',
+        );
+      }
+      throw e;
+    }
+  }
+
   /** Branch deputy removal: church admin or pastor only (ministers request via support). */
   async assertCanRemoveBranchDeputies(user: AuthUser, churchId: string, branchId: string) {
     await this.assertModuleEnabled(churchId);
     const ctx = await this.resolveRole(user, churchId);
-    if (ctx.role === 'admin' || ctx.role === 'pastor') return ctx;
+    if (isMinistryCellsHubManager(ctx)) return ctx;
     void branchId;
     throw new ForbiddenException(
       'Only church admin or pastor can remove a cell Assistant or Secretary. Ask your pastor to remove this deputy.',

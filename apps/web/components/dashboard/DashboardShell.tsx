@@ -26,9 +26,9 @@ import {
 import { isChurchAdminRole, isPastorRole, memberHomePath } from '@/lib/session-role';
 import { isEstablishmentVolunteerManager } from '@/lib/establishment-leader';
 import { resolveOversightMenu } from '@/lib/oversight-nav';
+import { buildMinistryCellsHatOptions, isMinistryCellsHatId } from '@church-hub/shared-types';
 import {
   ActiveServiceUnitProvider,
-  CELL_MINISTER_SWITCHER_VALUE,
   useActiveServiceUnit,
   volunteerSwitchableUnitIds,
 } from '@/lib/active-service-unit';
@@ -193,11 +193,13 @@ function useResolvedOversight(
     isChurchStaff: boolean;
     isEstablishmentLeader: boolean;
     isCellBranchWorkspaceUser: boolean;
+    isWsfCommandCentreUser: boolean;
     workforceLeaderUnitIds: string[];
     otherServiceUnitIds: string[];
     unitAdminUnitIds: string[];
     unitDeputyUnitIds: string[];
     establishmentLeaderUnitIds: string[];
+    userRoles?: string[];
   },
 ) {
   const { staffSidebarMode, activeUnitId, unitsById, allActiveUnits } = useActiveServiceUnit();
@@ -246,6 +248,7 @@ function DesktopSidebar({
     workforceLeaderUnitIds,
     otherServiceUnitIds,
     isProvincialPastor,
+    isWsfCommandCentreUser,
     establishmentAccess,
     churchName,
     user,
@@ -290,11 +293,13 @@ function DesktopSidebar({
     isChurchStaff,
     isEstablishmentLeader,
     isCellBranchWorkspaceUser,
+    isWsfCommandCentreUser,
     workforceLeaderUnitIds,
     otherServiceUnitIds,
     unitAdminUnitIds,
     unitDeputyUnitIds,
     establishmentLeaderUnitIds,
+    userRoles,
   });
 
   const platformNav = useMemo(
@@ -367,6 +372,7 @@ function DesktopSidebar({
     isChurchStaff ||
     oversight.mode === 'workforce' ||
     oversight.mode === 'wsf' ||
+    oversight.mode === 'wsf-command' ||
     oversight.mode === 'cell-minister' ||
     oversight.mode === 'establishment' ||
     oversight.mode === 'unit-leader' ||
@@ -385,6 +391,7 @@ function DesktopSidebar({
     if (
       oversight.mode === 'workforce' ||
       oversight.mode === 'wsf' ||
+    oversight.mode === 'wsf-command' ||
       oversight.mode === 'cell-minister'
     ) {
       const items = oversight.leadership ?? [];
@@ -461,6 +468,7 @@ function DesktopSidebar({
             isUnitAdminOnly ||
             oversight.mode === 'workforce' ||
             oversight.mode === 'wsf' ||
+    oversight.mode === 'wsf-command' ||
             oversight.mode === 'cell-minister' ||
             oversight.mode === 'unit-leader',
           isPastor,
@@ -477,6 +485,7 @@ function DesktopSidebar({
       !isUnitAdminOnly &&
       oversight.mode !== 'workforce' &&
       oversight.mode !== 'wsf' &&
+      oversight.mode !== 'wsf-command' &&
       oversight.mode !== 'cell-minister' &&
       oversight.mode !== 'unit-leader'
     ) {
@@ -762,6 +771,9 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     isChurchStaff,
     isPlatformOperator,
     isCellBranchWorkspaceUser,
+    isWsfCommandCentreUser,
+    canAccessMinistryCells,
+    userRoles,
     canUseDashboardUnitSwitcher,
     unitAdminUnitIds,
     unitDeputyUnitIds,
@@ -769,6 +781,27 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     establishmentLeaderUnitIds,
     otherServiceUnitIds,
   } = useModuleAccess();
+  const ministryCellsHats = useMemo(
+    () =>
+      buildMinistryCellsHatOptions({
+        userRoles,
+        isWsfCommandCentreUser,
+        isCellBranchWorkspaceUser,
+        canAccessMinistryCells,
+        isChurchStaff,
+      }),
+    [
+      userRoles,
+      isWsfCommandCentreUser,
+      isCellBranchWorkspaceUser,
+      canAccessMinistryCells,
+      isChurchStaff,
+    ],
+  );
+  const ministryCellsHatIds = useMemo(
+    () => ministryCellsHats.map((hat) => hat.id),
+    [ministryCellsHats],
+  );
   const volunteerUnitIds = useMemo(
     () =>
       volunteerSwitchableUnitIds({
@@ -777,7 +810,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         workforceLeaderUnitIds,
         establishmentLeaderUnitIds,
         otherServiceUnitIds,
-        isCellBranchWorkspaceUser,
+        ministryCellsHatIds,
       }),
     [
       unitAdminUnitIds,
@@ -785,14 +818,16 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       workforceLeaderUnitIds,
       establishmentLeaderUnitIds,
       otherServiceUnitIds,
-      isCellBranchWorkspaceUser,
+      ministryCellsHatIds,
     ],
+  );
+  const scopedServiceUnitIds = useMemo(
+    () => volunteerUnitIds.filter((id) => !isMinistryCellsHatId(id)),
+    [volunteerUnitIds],
   );
   const unitChoicesQueryEnabled =
     !isPlatformOperator &&
-    (isChurchStaff ||
-      (canUseDashboardUnitSwitcher && volunteerUnitIds.length > 1) ||
-      (isCellBranchWorkspaceUser && volunteerUnitIds.length > 1));
+    (isChurchStaff || (canUseDashboardUnitSwitcher && scopedServiceUnitIds.length > 0));
   const unitChoices = useApiQuery<Array<{ id: string; name: string }>>(
     ['unit-switcher'],
     '/service-units/switcher',
@@ -803,7 +838,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     if (isChurchStaff) return new Set(switcherUnits.map((unit) => unit.id));
     const apiIds = new Set(switcherUnits.map((unit) => unit.id));
     const allowed = volunteerUnitIds.filter(
-      (id) => id === CELL_MINISTER_SWITCHER_VALUE || apiIds.has(id),
+      (id) => isMinistryCellsHatId(id) || apiIds.has(id),
     );
     return new Set(allowed);
   }, [switcherUnits, isChurchStaff, volunteerUnitIds]);
@@ -812,7 +847,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       isChurchStaff={isChurchStaff}
       units={switcherUnits}
       allowedUnitIds={allowedUnitIds}
-      includeCellMinisterWorkspace={isCellBranchWorkspaceUser}
+      ministryCellsHats={ministryCellsHats}
     >
       <DashboardShellFrame>{children}</DashboardShellFrame>
     </ActiveServiceUnitProvider>
@@ -845,6 +880,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
     workforceLeaderUnitIds,
     otherServiceUnitIds,
     isProvincialPastor,
+    isWsfCommandCentreUser,
     establishmentAccess,
     churchName,
     user,
@@ -889,12 +925,32 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
     isChurchStaff,
     isEstablishmentLeader,
     isCellBranchWorkspaceUser,
+    isWsfCommandCentreUser,
     workforceLeaderUnitIds,
     otherServiceUnitIds,
     unitAdminUnitIds,
     unitDeputyUnitIds,
     establishmentLeaderUnitIds,
+    userRoles,
   });
+
+  const ministryCellsHats = useMemo(
+    () =>
+      buildMinistryCellsHatOptions({
+        userRoles,
+        isWsfCommandCentreUser,
+        isCellBranchWorkspaceUser,
+        canAccessMinistryCells,
+        isChurchStaff,
+      }),
+    [
+      userRoles,
+      isWsfCommandCentreUser,
+      isCellBranchWorkspaceUser,
+      canAccessMinistryCells,
+      isChurchStaff,
+    ],
+  );
 
   const memberNav = useMemo(
     () =>
@@ -943,6 +999,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
     isChurchStaff ||
     oversight.mode === 'workforce' ||
     oversight.mode === 'wsf' ||
+    oversight.mode === 'wsf-command' ||
     oversight.mode === 'cell-minister' ||
     oversight.mode === 'establishment' ||
     oversight.mode === 'unit-leader' ||
@@ -953,6 +1010,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
     if (
       oversight.mode === 'workforce' ||
       oversight.mode === 'wsf' ||
+    oversight.mode === 'wsf-command' ||
       oversight.mode === 'cell-minister'
     ) {
       const items = oversight.leadership ?? [];
@@ -1029,6 +1087,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
             isUnitAdminOnly ||
             oversight.mode === 'workforce' ||
             oversight.mode === 'wsf' ||
+    oversight.mode === 'wsf-command' ||
             oversight.mode === 'cell-minister' ||
             oversight.mode === 'unit-leader',
           isPastor,
@@ -1045,6 +1104,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
       !isUnitAdminOnly &&
       oversight.mode !== 'workforce' &&
       oversight.mode !== 'wsf' &&
+      oversight.mode !== 'wsf-command' &&
       oversight.mode !== 'cell-minister' &&
       oversight.mode !== 'unit-leader'
     ) {
@@ -1190,12 +1250,12 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
               <div className="ml-auto flex max-w-[58%] shrink-0 items-center justify-end gap-0.5 sm:max-w-none sm:gap-1.5">
                 <ServiceUnitSwitcher
                   isChurchStaff={isChurchStaff}
-                  isCellBranchWorkspaceUser={isCellBranchWorkspaceUser}
                   unitAdminUnitIds={unitAdminUnitIds}
                   unitDeputyUnitIds={unitDeputyUnitIds}
                   workforceLeaderUnitIds={workforceLeaderUnitIds}
                   establishmentLeaderUnitIds={establishmentLeaderUnitIds}
                   otherServiceUnitIds={otherServiceUnitIds}
+                  ministryCellsHatIds={ministryCellsHats.map((hat) => hat.id)}
                 />
                 {!pathname.startsWith('/dashboard/wsf') &&
                 !pathname.startsWith('/dashboard/cell-minister') ? (

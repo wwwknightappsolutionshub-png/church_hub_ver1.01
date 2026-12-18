@@ -45,6 +45,8 @@ import { WsfConnectService } from './wsf-connect.service';
 import { CellMembershipLeadsService } from './cell-membership-leads.service';
 import { CellOrgHierarchyService } from './cell-org-hierarchy.service';
 import { CellOrgMigrationService } from './cell-org-migration.service';
+import { CellOrgSetupWizardService } from './cell-org-setup-wizard.service';
+import { CellOrgSetupWizardDraftSchema } from '@church-hub/shared-types';
 import { CellOrgRollupsService } from './cell-org-rollups.service';
 import { CellReportPackagesService } from './cell-report-packages.service';
 import {
@@ -100,6 +102,7 @@ export class MinistryCellsController {
     private readonly cellLeads: CellMembershipLeadsService,
     private readonly cellOrg: CellOrgHierarchyService,
     private readonly cellOrgMigration: CellOrgMigrationService,
+    private readonly cellOrgSetupWizard: CellOrgSetupWizardService,
     private readonly cellOrgRollups: CellOrgRollupsService,
     private readonly cellReportPackages: CellReportPackagesService,
   ) {}
@@ -234,6 +237,17 @@ export class MinistryCellsController {
     return this.cellOrg.patchLadder(user, churchId, parsed.data);
   }
 
+  @Post('org-hierarchy/units')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Add child org unit under a parent (district or zone)' })
+  createOrgUnit(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() body: unknown,
+  ) {
+    return this.cellOrg.createChildUnit(user, churchId, body);
+  }
+
   @Patch('org-hierarchy/units/:unitId')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @ApiOperation({ summary: 'Update org unit name, leader, assistants' })
@@ -260,6 +274,47 @@ export class MinistryCellsController {
     @Body() body: unknown,
   ) {
     return this.cellOrg.reparentUnit(user, churchId, unitId, body);
+  }
+
+  @Post('org-hierarchy/zones/:zoneUnitId/branches/:branchId')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Assign a cell branch to a zone (structure drag-and-drop)' })
+  assignBranchToZone(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('zoneUnitId', ParseUUIDPipe) zoneUnitId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+  ) {
+    return this.cellOrg.assignBranchToZone(user, churchId, zoneUnitId, branchId);
+  }
+
+  @Get('org-hierarchy/setup-wizard')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: 'First-time org setup wizard context + draft' })
+  getOrgSetupWizard(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.cellOrgSetupWizard.getContext(user, churchId);
+  }
+
+  @Put('org-hierarchy/setup-wizard')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Save org setup wizard draft (ladder + tree nodes)' })
+  saveOrgSetupWizard(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() body: unknown,
+  ) {
+    const parsed = CellOrgSetupWizardDraftSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid wizard draft');
+    }
+    return this.cellOrgSetupWizard.saveDraft(user, churchId, parsed.data);
+  }
+
+  @Post('org-hierarchy/setup-wizard/publish')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Publish org setup wizard and enable hierarchy' })
+  publishOrgSetupWizard(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    return this.cellOrgSetupWizard.publish(user, churchId);
   }
 
   @Post('org-hierarchy/migration/propose')
@@ -502,7 +557,16 @@ export class MinistryCellsController {
   }
 
   @Get('branches/unassigned')
-  @Roles('ADMIN', 'PASTOR', 'PROVINCIAL_LEADER')
+  @Roles(
+    'ADMIN',
+    'PASTOR',
+    'PROVINCIAL_LEADER',
+    'WSF_PROVINCIAL_MINISTER',
+    'WSF_DISTRICT_MINISTER',
+    'WSF_ZONAL_MINISTER',
+    'WSF_ADMIN',
+    'WSF_LEAD_PASTOR',
+  )
   listUnassignedBranches(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
     return this.service.listUnassignedBranches(user, churchId);
   }
@@ -520,7 +584,16 @@ export class MinistryCellsController {
   }
 
   @Get('ministers')
-  @Roles('ADMIN', 'PASTOR', 'PROVINCIAL_LEADER')
+  @Roles(
+    'ADMIN',
+    'PASTOR',
+    'PROVINCIAL_LEADER',
+    'WSF_PROVINCIAL_MINISTER',
+    'WSF_DISTRICT_MINISTER',
+    'WSF_ZONAL_MINISTER',
+    'WSF_ADMIN',
+    'WSF_LEAD_PASTOR',
+  )
   @ApiOperation({
     summary: 'Cell ministers roster (assigned leaders only — no member PII)',
   })
@@ -880,6 +953,7 @@ export class MinistryCellsController {
   }
 
   @Post('branches/:id/attendance')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   recordAttendance(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
@@ -899,6 +973,7 @@ export class MinistryCellsController {
   }
 
   @Patch('branches/:id/attendance/:attendanceId')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   updateAttendance(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
@@ -1152,7 +1227,17 @@ export class MinistryCellsController {
   }
 
   @Get('analytics')
-  @Roles('ADMIN', 'PASTOR', 'PROVINCIAL_LEADER')
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
+  @Roles(
+    'ADMIN',
+    'PASTOR',
+    'PROVINCIAL_LEADER',
+    'WSF_PROVINCIAL_MINISTER',
+    'WSF_DISTRICT_MINISTER',
+    'WSF_ZONAL_MINISTER',
+    'WSF_ADMIN',
+    'WSF_LEAD_PASTOR',
+  )
   analytics(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
@@ -1161,18 +1246,36 @@ export class MinistryCellsController {
     @Query('location') location?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('groupBy') groupBy?: string,
+    @Query('granularity') granularity?: string,
   ) {
+    const normalizedGroupBy =
+      groupBy === 'zone' || groupBy === 'district' || groupBy === 'branch' ? groupBy : undefined;
+    const normalizedGranularity =
+      granularity === 'month' || granularity === 'week' ? granularity : undefined;
     return this.service.getAnalytics(user, churchId, {
       branchId,
       leaderUserId,
       location,
       from,
       to,
+      groupBy: normalizedGroupBy,
+      granularity: normalizedGranularity,
     });
   }
 
   @Post('analytics/email-report')
-  @Roles('ADMIN', 'PASTOR', 'PROVINCIAL_LEADER')
+  @Throttle({ default: { limit: 6, ttl: 60_000 } })
+  @Roles(
+    'ADMIN',
+    'PASTOR',
+    'PROVINCIAL_LEADER',
+    'WSF_PROVINCIAL_MINISTER',
+    'WSF_DISTRICT_MINISTER',
+    'WSF_ZONAL_MINISTER',
+    'WSF_ADMIN',
+    'WSF_LEAD_PASTOR',
+  )
   @ApiOperation({
     summary:
       'Email a filtered Ministry/Cells analytics report to Admin/Pastor (and the requester)',
