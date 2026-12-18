@@ -23,6 +23,8 @@ export type AccessTypeId =
   | 'pastor'
   | 'assistant_pastor'
   | 'provincial_wsf'
+  | 'wsf_admin'
+  | 'wsf_lead_pastor'
   | 'church_member'
   | 'bus_coordinator'
   | 'leader';
@@ -227,6 +229,8 @@ export function accessTypeFromRoles(roles: string[]): AccessTypeId {
   if (roles.includes('ADMIN')) return 'admin';
   if (roles.includes('PASTOR')) return 'pastor';
   if (roles.includes('ASSISTANT_PASTOR')) return 'assistant_pastor';
+  if (roles.includes('WSF_LEAD_PASTOR')) return 'wsf_lead_pastor';
+  if (roles.includes('WSF_ADMIN')) return 'wsf_admin';
   if (roles.includes('WSF_PROVINCIAL_MINISTER') || roles.includes('PROVINCIAL_LEADER')) {
     return 'provincial_wsf';
   }
