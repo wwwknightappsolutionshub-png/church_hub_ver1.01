@@ -140,11 +140,15 @@ export function CellPersonPicker({
     return qs ? `?${qs}` : '';
   }, [debouncedSearch, source, value]);
 
+  const usesCongregantDirectory =
+    source.type === 'cell-minister' || source.type === 'provincial';
+
   const ministerSearchEnabled =
     enabled &&
-    source.type === 'cell-minister' &&
+    usesCongregantDirectory &&
     directoryOpen &&
-    (debouncedSearch.length >= 2 || Boolean(value));
+    (debouncedSearch.length >= 2 ||
+      (source.type === 'cell-minister' && Boolean(value)));
 
   const { data: ministerCandidates = [], isLoading: ministerLoading, isFetching } =
     useApiQuery<CellMinisterCandidate[]>(
@@ -153,17 +157,18 @@ export function CellPersonPicker({
         'cell-minister-candidates',
         debouncedSearch,
         source.type === 'cell-minister' ? source.excludeBranchId ?? '' : '',
+        source.type,
         value,
       ],
       `/ministry-cells/cell-minister-candidates${ministerQuery}`,
-      { enabled: ministerSearchEnabled && directoryOpen },
+      { enabled: ministerSearchEnabled },
     );
 
   useEffect(() => {
-    if (source.type !== 'cell-minister' || !value) return;
+    if (!usesCongregantDirectory || !value) return;
     const hit = ministerCandidates.find((c) => c.userId === value || c.id === value);
     if (hit) setSelectedLabel(formatMinister(hit));
-  }, [ministerCandidates, value, source.type]);
+  }, [ministerCandidates, value, usesCongregantDirectory]);
 
   const provincialQuery = useMemo(() => {
     if (source.type !== 'provincial') return '';
@@ -253,10 +258,18 @@ export function CellPersonPicker({
     }
   };
 
+  const modeTabClass = (active: boolean) =>
+    cn(
+      'flex-1 rounded-md px-2 py-2 text-xs font-semibold transition-colors sm:text-sm',
+      active
+        ? 'bg-primary text-primary-foreground shadow-sm'
+        : 'text-muted-foreground hover:bg-muted/80 hover:text-foreground',
+    );
+
   const modeButtons = (
     <div
       className={cn(
-        'inline-flex w-full rounded-lg border border-border bg-muted/40 p-0.5',
+        'inline-flex w-full rounded-lg border border-border bg-muted/30 p-0.5',
         !fullWidth && 'max-w-md',
       )}
       role="group"
@@ -265,10 +278,8 @@ export function CellPersonPicker({
       <button
         type="button"
         disabled={disabled}
-        className={cn(
-          'flex-1 rounded-md px-2 py-2 text-xs font-medium transition-colors sm:text-sm',
-          mode === 'directory' ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground',
-        )}
+        className={modeTabClass(mode === 'directory')}
+        aria-pressed={mode === 'directory'}
         onClick={() => setMode('directory')}
       >
         From Church Directory
@@ -276,15 +287,51 @@ export function CellPersonPicker({
       <button
         type="button"
         disabled={disabled}
-        className={cn(
-          'flex-1 rounded-md px-2 py-2 text-xs font-medium transition-colors sm:text-sm',
-          mode === 'add-new' ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground',
-        )}
+        className={modeTabClass(mode === 'add-new')}
+        aria-pressed={mode === 'add-new'}
         onClick={() => setMode('add-new')}
       >
         Add New
       </button>
     </div>
+  );
+
+  const congregantSearchList = (
+    <>
+      {debouncedSearch.length > 0 && debouncedSearch.length < 2 ? (
+        <li className="px-4 py-6 text-center text-sm text-muted-foreground">
+          Type at least 2 characters to search.
+        </li>
+      ) : null}
+      {(ministerLoading || isFetching) && debouncedSearch.length >= 2 ? (
+        <li className="flex justify-center gap-2 px-4 py-8 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Searching congregants…
+        </li>
+      ) : null}
+      {!ministerLoading &&
+        debouncedSearch.length >= 2 &&
+        ministerCandidates.length === 0 &&
+        !isFetching ? (
+          <li className="px-4 py-6 text-center text-sm text-muted-foreground">
+            No eligible people found. Try Add New or a different search.
+          </li>
+        ) : null}
+      {ministerCandidates.map((c) => (
+        <li key={c.id} role="option" aria-selected={c.userId === value || c.id === value}>
+          <button
+            type="button"
+            className={cn(
+              'w-full px-4 py-2.5 text-left text-sm hover:bg-muted',
+              (c.userId === value || c.id === value) && 'bg-muted/80 font-medium',
+            )}
+            onClick={() => void pickMinister(c)}
+          >
+            {formatMinister(c)}
+          </button>
+        </li>
+      ))}
+    </>
   );
 
   const directoryDialog =
@@ -325,7 +372,7 @@ export function CellPersonPicker({
                 autoFocus
                 className="pl-9"
                 placeholder={
-                  source.type === 'cell-minister'
+                  usesCongregantDirectory
                     ? 'Type at least 2 characters…'
                     : 'Search name, email, or phone…'
                 }
@@ -336,65 +383,38 @@ export function CellPersonPicker({
             </div>
           </div>
           <ul className="min-h-0 flex-1 overflow-y-auto py-1" role="listbox">
-            {source.type === 'cell-minister' ? (
+            {source.type === 'cell-minister' || source.type === 'provincial' ? (
               <>
-                {debouncedSearch.length > 0 && debouncedSearch.length < 2 ? (
-                  <li className="px-4 py-6 text-center text-sm text-muted-foreground">
-                    Type at least 2 characters to search.
-                  </li>
-                ) : null}
-                {(ministerLoading || isFetching) && debouncedSearch.length >= 2 ? (
-                  <li className="flex justify-center gap-2 px-4 py-8 text-sm text-muted-foreground">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Searching…
-                  </li>
-                ) : null}
-                {!ministerLoading &&
-                  debouncedSearch.length >= 2 &&
-                  ministerCandidates.length === 0 &&
-                  !isFetching ? (
-                    <li className="px-4 py-6 text-center text-sm text-muted-foreground">
-                      No eligible people found. Try Add New or a different search.
+                {debouncedSearch.length < 2 ? (
+                  <>
+                    <li className="px-4 py-4 text-center text-sm text-muted-foreground">
+                      Search the congregant directory by name, email, or phone (min. 2 characters).
                     </li>
-                  ) : null}
-                {ministerCandidates.map((c) => (
-                  <li key={c.id} role="option" aria-selected={c.id === value}>
-                    <button
-                      type="button"
-                      className={cn(
-                        'w-full px-4 py-2.5 text-left text-sm hover:bg-muted',
-                        c.id === value && 'bg-muted/80 font-medium',
-                      )}
-                      onClick={() => void pickMinister(c)}
-                    >
-                      {formatMinister(c)}
-                    </button>
-                  </li>
-                ))}
-              </>
-            ) : source.type === 'provincial' ? (
-              <>
-                {provincialResults.length === 0 ? (
-                  <li className="px-4 py-6 text-center text-sm text-muted-foreground">
-                    {provincialCandidates.length === 0
-                      ? 'No provincial ministers yet. Use Add New to invite one.'
-                      : 'No matches. Try Add New or a different search.'}
-                  </li>
-                ) : null}
-                {provincialResults.map((c) => (
-                  <li key={c.id} role="option" aria-selected={c.id === value}>
-                    <button
-                      type="button"
-                      className={cn(
-                        'w-full px-4 py-2.5 text-left text-sm hover:bg-muted',
-                        c.id === value && 'bg-muted/80 font-medium',
-                      )}
-                      onClick={() => pickProvincial(c)}
-                    >
-                      {formatProvincial(c)}
-                    </button>
-                  </li>
-                ))}
+                    {source.type === 'provincial' && provincialResults.length > 0 ? (
+                      <>
+                        <li className="px-4 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          Current provincial ministers
+                        </li>
+                        {provincialResults.map((c) => (
+                          <li key={c.id} role="option" aria-selected={c.id === value}>
+                            <button
+                              type="button"
+                              className={cn(
+                                'w-full px-4 py-2.5 text-left text-sm hover:bg-muted',
+                                c.id === value && 'bg-muted/80 font-medium',
+                              )}
+                              onClick={() => pickProvincial(c)}
+                            >
+                              {formatProvincial(c)}
+                            </button>
+                          </li>
+                        ))}
+                      </>
+                    ) : null}
+                  </>
+                ) : (
+                  congregantSearchList
+                )}
               </>
             ) : (
               <>

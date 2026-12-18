@@ -7,6 +7,7 @@ const MODULE_PAGE_CHROME_PREFIXES = [
   '/dashboard',
   '/dashboard/shortpush',
   '/dashboard/analytics',
+  '/dashboard/service-unit-reporting',
   '/dashboard/automation',
   '/dashboard/membership',
   '/dashboard/pastoral-care',

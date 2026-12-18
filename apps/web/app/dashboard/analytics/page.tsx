@@ -15,7 +15,6 @@ import {
   LazyAnalyticsEstablishmentOpsPanel,
   LazyAnalyticsGrowthCharts,
   LazyAnalyticsOpsCharts,
-  LazyWorkforceServiceUnitAccordion,
 } from '@/lib/membership-lazy';
 import {
   downloadAnalyticsCsv,
@@ -102,7 +101,6 @@ export default function MembershipAnalyticsPage() {
       router.replace('/dashboard/workforce/analytics');
     }
   }, [canViewMembershipAnalytics, hasWorkforceAccess, router]);
-  const canViewServiceUnitReporting = isPastorRole(userRoles) || isChurchAdminRole(userRoles);
   const canEditTargets = canManageMembers || isPastorRole(userRoles) || isChurchAdminRole(userRoles);
 
   const [draft, setDraft] = useState<AnalyticsUiFilters>(DEFAULT_ANALYTICS_FILTERS);
@@ -290,16 +288,23 @@ export default function MembershipAnalyticsPage() {
                   </h2>
                   <LazyAnalyticsGrowthCharts dash={dash} />
                 </div>
-                {canViewServiceUnitReporting ? (
-                  <div>
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                      Workforce
-                    </p>
-                    <h2 className="mb-3 font-heading text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-                      Service unit reporting
-                    </h2>
-                    <LazyWorkforceServiceUnitAccordion />
-                  </div>
+                {(isPastorRole(userRoles) || isChurchAdminRole(userRoles)) ? (
+                  <Card className="border-dashed">
+                    <CardContent className="flex flex-col gap-2 py-5 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-sm font-medium">Service unit reporting</p>
+                        <p className="text-xs text-muted-foreground">
+                          Sunday attendance, monthly reports, unit growth, and aggregate roll call.
+                        </p>
+                      </div>
+                      <Link
+                        href="/dashboard/service-unit-reporting"
+                        className="inline-flex h-9 items-center justify-center rounded-md border border-primary/30 bg-primary/10 px-4 text-sm font-medium text-primary hover:bg-primary/15"
+                      >
+                        Open reporting
+                      </Link>
+                    </CardContent>
+                  </Card>
                 ) : null}
               </div>
             </AnalyticsTabPanel>

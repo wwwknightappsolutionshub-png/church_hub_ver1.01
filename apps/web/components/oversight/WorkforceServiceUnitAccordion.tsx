@@ -8,13 +8,15 @@ import { WorkforceReportPanelErrorBoundary } from '@/components/oversight/Workfo
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { isChurchAdminRole, isPastorRole } from '@/lib/session-role';
 
-const PANELS = [
-  { id: 'su-attendance', title: 'Sunday attendance', section: 'attendance' as const, narrowView: 'rollup' as const },
-  { id: 'su-reports', title: 'Monthly meeting reports', section: 'meeting-reports' as const },
-  { id: 'su-growth', title: 'Unit growth', section: 'analytics' as const, narrowView: 'unit-growth' as const },
-  { id: 'su-church-growth', title: 'Church growth', section: 'analytics' as const, narrowView: 'church-growth' as const },
-  { id: 'su-detail', title: 'Detail', section: 'attendance' as const, narrowView: 'detail' as const },
-];
+import { SERVICE_UNIT_REPORTING_TABS } from '@/lib/service-unit-reporting-tabs';
+
+/** @deprecated Prefer `/dashboard/service-unit-reporting` tabbed page. */
+const PANELS = SERVICE_UNIT_REPORTING_TABS.map((tab) => ({
+  id: tab.id,
+  title: tab.label,
+  section: tab.section,
+  ...('narrowView' in tab ? { narrowView: tab.narrowView } : {}),
+}));
 
 export function WorkforceServiceUnitAccordion() {
   const { userRoles } = useModuleAccess();

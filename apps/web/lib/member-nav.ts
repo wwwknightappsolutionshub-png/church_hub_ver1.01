@@ -172,6 +172,12 @@ export const STAFF_LEADERSHIP_NAV: DashboardNavItem[] = [
     requiresChurchLeadership: true,
   },
   {
+    href: '/dashboard/service-unit-reporting',
+    label: 'Service Unit Reporting',
+    icon: ClipboardList,
+    requiresLeadershipReports: true,
+  },
+  {
     href: '/dashboard/church-reports',
     label: 'Church reports',
     icon: Inbox,

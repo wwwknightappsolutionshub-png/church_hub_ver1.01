@@ -652,7 +652,7 @@ function LeadersStep({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
         Assign one primary leader per unit. Choose From Church Directory to search membership, or
         Add New to look up, create, or invite someone—the same flow as elsewhere in Ministry/Cells.
@@ -678,7 +678,7 @@ function LeadersStep({
                   </p>
                   <p className="font-heading text-base font-semibold text-foreground">{province.name}</p>
                 </header>
-                <div className="space-y-4 p-4">
+                <div className="space-y-3 p-3 sm:p-4">
                   <LeaderUnitField
                     levelLabel={provinceLabel}
                     unitName={province.name}
@@ -686,80 +686,95 @@ function LeadersStep({
                     leaderUserId={province.leaderUserId ?? ''}
                     provinceId={province.cellProvinceId ?? undefined}
                     busy={busy}
+                    compact
                     onLeaderChange={(id) => setLeader(province.clientKey, id)}
                   />
                   {districts.length > 0 ? (
-                    <div className="space-y-3 border-l-2 border-primary/25 pl-4">
+                    <div className="space-y-2 border-l-2 border-primary/25 pl-3 sm:pl-4">
                       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                         {districtLabel}
                       </p>
-                      {districts.map((district) => {
-                        const zones = childNodes(draft.nodes, district.clientKey).filter(
-                          (n) => n.levelKey === 'zone',
-                        );
-                        return (
-                          <div
-                            key={district.clientKey}
-                            className="space-y-3 rounded-md border border-dashed border-border/80 bg-muted/15 p-3"
-                          >
-                            <p className="text-sm font-semibold text-foreground">{district.name}</p>
-                            <LeaderUnitField
-                              levelLabel={districtLabel}
-                              unitName={district.name}
-                              leaderUserId={district.leaderUserId ?? ''}
-                              busy={busy}
-                              onLeaderChange={(id) => setLeader(district.clientKey, id)}
-                            />
-                            {zones.length > 0 ? (
-                              <div className="space-y-2 border-l-2 border-border pl-3">
-                                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                  {zoneLabel}
-                                </p>
-                                {zones.map((zone) => (
-                                  <div
-                                    key={zone.clientKey}
-                                    className="rounded-md border border-border/60 bg-background px-3 py-2"
-                                  >
-                                    <p className="mb-2 text-sm font-medium text-foreground">{zone.name}</p>
-                                    <LeaderUnitField
-                                      levelLabel={zoneLabel}
-                                      unitName={zone.name}
-                                      leaderUserId={zone.leaderUserId ?? ''}
-                                      busy={busy}
-                                      compact
-                                      onLeaderChange={(id) => setLeader(zone.clientKey, id)}
-                                    />
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {districts.map((district) => {
+                          const zones = childNodes(draft.nodes, district.clientKey).filter(
+                            (n) => n.levelKey === 'zone',
+                          );
+                          return (
+                            <div
+                              key={district.clientKey}
+                              className="flex h-full flex-col gap-2 rounded-md border border-dashed border-border/80 bg-muted/15 p-2.5 sm:p-3"
+                            >
+                              <p className="text-sm font-semibold leading-tight text-foreground">
+                                {district.name}
+                              </p>
+                              <LeaderUnitField
+                                levelLabel={districtLabel}
+                                unitName={district.name}
+                                leaderUserId={district.leaderUserId ?? ''}
+                                busy={busy}
+                                compact
+                                onLeaderChange={(id) => setLeader(district.clientKey, id)}
+                              />
+                              {zones.length > 0 ? (
+                                <div className="mt-1 space-y-1.5 border-t border-border/60 pt-2">
+                                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                    {zoneLabel}
+                                  </p>
+                                  <div className="grid gap-2 sm:grid-cols-2">
+                                    {zones.map((zone) => (
+                                      <div
+                                        key={zone.clientKey}
+                                        className="rounded-md border border-border/60 bg-background px-2 py-1.5 sm:px-2.5"
+                                      >
+                                        <p className="mb-1.5 truncate text-xs font-medium text-foreground">
+                                          {zone.name}
+                                        </p>
+                                        <LeaderUnitField
+                                          levelLabel={zoneLabel}
+                                          unitName={zone.name}
+                                          leaderUserId={zone.leaderUserId ?? ''}
+                                          busy={busy}
+                                          compact
+                                          onLeaderChange={(id) => setLeader(zone.clientKey, id)}
+                                        />
+                                      </div>
+                                    ))}
                                   </div>
-                                ))}
-                              </div>
-                            ) : null}
-                          </div>
-                        );
-                      })}
+                                </div>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   ) : null}
-                  {isLevelEnabled(draft, 'zone') && districts.length === 0
-                    ? childNodes(draft.nodes, province.clientKey)
-                        .filter((n) => n.levelKey === 'zone')
-                        .map((zone) => (
-                          <div
-                            key={zone.clientKey}
-                            className="ml-4 space-y-2 rounded-md border border-dashed border-border/80 p-3"
-                          >
-                            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                              {zoneLabel}
-                            </p>
-                            <p className="text-sm font-semibold">{zone.name}</p>
-                            <LeaderUnitField
-                              levelLabel={zoneLabel}
-                              unitName={zone.name}
-                              leaderUserId={zone.leaderUserId ?? ''}
-                              busy={busy}
-                              onLeaderChange={(id) => setLeader(zone.clientKey, id)}
-                            />
-                          </div>
-                        ))
-                    : null}
+                  {isLevelEnabled(draft, 'zone') && districts.length === 0 ? (
+                    <div className="space-y-2 border-l-2 border-primary/25 pl-3 sm:pl-4">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        {zoneLabel}
+                      </p>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {childNodes(draft.nodes, province.clientKey)
+                          .filter((n) => n.levelKey === 'zone')
+                          .map((zone) => (
+                            <div
+                              key={zone.clientKey}
+                              className="rounded-md border border-dashed border-border/80 bg-muted/15 p-2.5 sm:p-3"
+                            >
+                              <p className="mb-2 text-sm font-semibold leading-tight">{zone.name}</p>
+                              <LeaderUnitField
+                                levelLabel={zoneLabel}
+                                unitName={zone.name}
+                                leaderUserId={zone.leaderUserId ?? ''}
+                                busy={busy}
+                                compact
+                                onLeaderChange={(id) => setLeader(zone.clientKey, id)}
+                              />
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               </section>
             );
@@ -824,7 +839,7 @@ function OrgLeaderGroupSection({
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
         {description ? <p className="mt-0.5 text-sm text-muted-foreground">{description}</p> : null}
       </div>
-      <div className="space-y-3">{children}</div>
+      <div className="grid gap-3 sm:grid-cols-2">{children}</div>
     </section>
   );
 }
@@ -846,33 +861,39 @@ function OrgLeaderNestedUnit({
 }) {
   const zones = childNodes(draft.nodes, node.clientKey).filter((n) => n.levelKey === 'zone');
   return (
-    <div className="space-y-3 rounded-lg border border-border bg-muted/10 p-3">
-      <p className="text-sm font-semibold">{node.name}</p>
+    <div className="flex h-full flex-col gap-2 rounded-lg border border-border bg-muted/10 p-2.5 sm:p-3">
+      <p className="text-sm font-semibold leading-tight">{node.name}</p>
       <LeaderUnitField
         levelLabel={districtLabel}
         unitName={node.name}
         leaderUserId={node.leaderUserId ?? ''}
         busy={busy}
+        compact
         onLeaderChange={(id) => setLeader(node.clientKey, id)}
       />
       {zones.length > 0 ? (
-        <div className="space-y-2 border-l-2 border-border pl-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <div className="mt-1 space-y-1.5 border-t border-border/60 pt-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
             {zoneLabel}
           </p>
-          {zones.map((zone) => (
-            <div key={zone.clientKey} className="rounded-md border border-border/60 bg-background px-3 py-2">
-              <p className="mb-2 text-sm font-medium">{zone.name}</p>
-              <LeaderUnitField
-                levelLabel={zoneLabel}
-                unitName={zone.name}
-                leaderUserId={zone.leaderUserId ?? ''}
-                busy={busy}
-                compact
-                onLeaderChange={(id) => setLeader(zone.clientKey, id)}
-              />
-            </div>
-          ))}
+          <div className="grid gap-2 sm:grid-cols-2">
+            {zones.map((zone) => (
+              <div
+                key={zone.clientKey}
+                className="rounded-md border border-border/60 bg-background px-2 py-1.5 sm:px-2.5"
+              >
+                <p className="mb-1.5 truncate text-xs font-medium">{zone.name}</p>
+                <LeaderUnitField
+                  levelLabel={zoneLabel}
+                  unitName={zone.name}
+                  leaderUserId={zone.leaderUserId ?? ''}
+                  busy={busy}
+                  compact
+                  onLeaderChange={(id) => setLeader(zone.clientKey, id)}
+                />
+              </div>
+            ))}
+          </div>
         </div>
       ) : null}
     </div>
@@ -901,7 +922,7 @@ function LeaderUnitField({
   const fieldId = `leader-${unitName.replace(/\s+/g, '-').slice(0, 24)}`;
 
   return (
-    <div className={cn(compact && 'max-w-xl')}>
+    <div className={cn(compact && 'min-w-0')}>
       <CellPersonPicker
         idPrefix={fieldId}
         label={variant === 'province' ? 'Provincial leader' : `${levelLabel} leader`}

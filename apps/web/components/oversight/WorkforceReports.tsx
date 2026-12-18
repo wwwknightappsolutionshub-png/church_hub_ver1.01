@@ -127,6 +127,13 @@ function attendanceTrendFromRows(rows: AttendanceRow[]) {
     .map(([date, totals]) => ({ date, label: formatSundayLabel(date), ...totals }));
 }
 
+function rangeForMonths(months: number) {
+  const to = new Date();
+  const from = new Date(to.getTime());
+  from.setMonth(from.getMonth() - months);
+  return { from: isoDate(from), to: isoDate(to) };
+}
+
 function FilterBar({
   from,
   to,
@@ -138,6 +145,9 @@ function FilterBar({
   onExport,
   showUnit,
   showActions = true,
+  unitFieldLabel = 'Unit',
+  showMonthPresets = false,
+  onApplyMonths,
 }: {
   from: string;
   to: string;
@@ -149,9 +159,33 @@ function FilterBar({
   onExport: () => void;
   showUnit: boolean;
   showActions?: boolean;
+  unitFieldLabel?: string;
+  showMonthPresets?: boolean;
+  onApplyMonths?: (months: number) => void;
 }) {
   return (
-    <div className="mb-3 grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap sm:gap-3 print:hidden">
+    <div className="mb-3 space-y-2 print:hidden">
+      {showMonthPresets && onApplyMonths ? (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Quick month range">
+          <span className="text-xs text-muted-foreground">Months:</span>
+          {[3, 6, 12].map((m) => (
+            <button
+              key={m}
+              type="button"
+              className="rounded-md border bg-background px-2.5 py-1 text-xs font-medium hover:bg-muted"
+              onClick={() => {
+                const next = rangeForMonths(m);
+                onFrom(next.from);
+                onTo(next.to);
+                onApplyMonths(m);
+              }}
+            >
+              {m} mo
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap sm:gap-3">
       <label className="text-xs sm:text-sm">
         <span className="mb-0.5 block text-muted-foreground">From</span>
         <input className="w-full rounded-md border bg-background px-2 py-1.5 text-sm" type="date" value={from} onChange={(e) => onFrom(e.target.value)} />
@@ -162,7 +196,7 @@ function FilterBar({
       </label>
       {showUnit ? (
         <label className="col-span-2 text-xs sm:col-span-1 sm:text-sm">
-          <span className="mb-0.5 block text-muted-foreground">Unit</span>
+          <span className="mb-0.5 block text-muted-foreground">{unitFieldLabel}</span>
           <select
             className="w-full min-w-0 rounded-md border bg-background px-2 py-1.5 text-sm sm:min-w-[10rem]"
             value={unitId}
@@ -187,6 +221,7 @@ function FilterBar({
           </button>
         </>
       ) : null}
+      </div>
     </div>
   );
 }
@@ -405,7 +440,7 @@ function Status({ loading, error, empty }: { loading: boolean; error: boolean; e
             className="w-full sm:w-auto"
             asChild
           >
-            <Link href="/dashboard/analytics">Back to analytics</Link>
+            <Link href="/dashboard/service-unit-reporting">Service unit reporting</Link>
           </Button>
           <Button
             type="button"
@@ -519,6 +554,9 @@ export function WorkforceReports({
           onTo={setTo}
           onUnit={setUnitId}
           showUnit
+          unitFieldLabel={narrowView === 'detail' ? 'Service unit' : 'Unit'}
+          showMonthPresets={narrowView === 'detail'}
+          onApplyMonths={() => undefined}
           onExport={() => downloadCsv('sunday-attendance.csv', ['Unit', 'Sunday', 'Present', 'Absent'], tableRows)}
         />
         <Status
@@ -530,7 +568,11 @@ export function WorkforceReports({
           <>
             <UnassignedLeaderNotice show={leaderUnassigned} />
             {narrowView === 'detail' ? (
-              <AnalyticsPanel title="By unit (range)" subtitle="Sunday roll call" accent="gold">
+              <AnalyticsPanel
+                title="Aggregate attendance"
+                subtitle="Filter by service unit and date range; use month shortcuts for a rolling window."
+                accent="gold"
+              >
                 <div className="h-48 w-full">
                   {rows.length === 0 ? (
                     <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No attendance in range.</p>

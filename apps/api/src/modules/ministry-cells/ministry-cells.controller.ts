@@ -1227,7 +1227,7 @@ export class MinistryCellsController {
   }
 
   @Get('cell-minister-candidates')
-  @Roles('ADMIN', 'PASTOR', 'WSF_ADMIN')
+  @Roles('ADMIN', 'PASTOR', 'WSF_ADMIN', 'WSF_LEAD_PASTOR')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOperation({
     summary:
