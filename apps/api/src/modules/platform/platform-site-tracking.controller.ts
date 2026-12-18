@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Patch } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public, RequirePlatformPermission, Roles } from '../auth/decorators';
 import { AuthUser, CurrentUser } from '../auth/current-user.decorator';
@@ -19,6 +20,7 @@ export class PublicSiteTrackingController {
   constructor(private readonly tracking: PlatformSiteTrackingService) {}
 
   @Public()
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Get()
   @ApiOperation({ summary: 'Public measurement IDs for the marketing site' })
   async getPublic() {

@@ -19,8 +19,8 @@ export const PatchCellOrgLadderSchema = CellOrgLadderSchema;
 export const DEFAULT_CELL_ORG_LADDER: z.infer<typeof CellOrgLadderSchema> = {
   levels: [
     { key: 'province', label: 'Province', enabled: true },
-    { key: 'district', label: 'District', enabled: true },
-    { key: 'zone', label: 'Zone', enabled: true },
+    { key: 'district', label: 'District', enabled: false },
+    { key: 'zone', label: 'Zone', enabled: false },
   ],
 };
 

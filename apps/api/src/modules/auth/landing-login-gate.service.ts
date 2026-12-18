@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { RedisCacheService } from '../../common/cache/redis-cache.service';
 import { PrismaService } from '../../prisma/prisma.module';
 import { AuthAccessLimitService } from './auth-access-limit.service';
+import { resolveChurchIdForSlug } from './auth-church-slug.util';
 
 const FAILS_BEFORE_LOCK = 3;
 const LOCK_12H_SEC = 12 * 60 * 60;
@@ -12,7 +13,11 @@ const LOCK_3D_SEC = 3 * 24 * 60 * 60;
 const GATE_TTL_SEC = 12 * 60 * 60;
 export const WELCOME_GATE_COOKIE = 'ch_welcome_gate';
 
-export type WelcomeGatePayload = { email: string; typ: 'welcome_gate' };
+export type WelcomeGatePayload = {
+  email: string;
+  typ: 'welcome_gate';
+  churchId?: string | null;
+};
 
 @Injectable()
 export class LandingLoginGateService {
@@ -30,15 +35,21 @@ export class LandingLoginGateService {
     email: string,
     clientIp: string | undefined,
     honeypot?: string,
+    churchSlug?: string,
   ): Promise<{ allowed: boolean; gateToken?: string }> {
     const ip = (clientIp ?? '').trim() || 'unknown';
     await this.accessLimit.assertGlobalIpAllowed(ip);
     const emailKey = email.trim().toLowerCase();
     await this.assertEmailLandingLock(emailKey);
 
+    const churchId = await resolveChurchIdForSlug(this.prisma, churchSlug);
     const user = await this.prisma.user.findFirst({
-      where: { email: { equals: emailKey, mode: 'insensitive' }, isActive: true },
-      select: { id: true },
+      where: {
+        email: { equals: emailKey, mode: 'insensitive' },
+        isActive: true,
+        ...(churchId ? { churchId } : {}),
+      },
+      select: { id: true, churchId: true },
     });
 
     if (honeypot?.trim()) {
@@ -53,7 +64,7 @@ export class LandingLoginGateService {
 
     if (user) {
       await this.clearProbeFailures(emailKey, ip);
-      const gateToken = await this.signGateToken(emailKey);
+      const gateToken = await this.signGateToken(emailKey, user.churchId ?? churchId ?? null);
       return { allowed: true, gateToken };
     }
 
@@ -61,22 +72,33 @@ export class LandingLoginGateService {
     return { allowed: false };
   }
 
-  async readGateFromToken(token: string | undefined): Promise<string | null> {
+  async readGateFromToken(
+    token: string | undefined,
+  ): Promise<{ email: string; churchSlug: string | null } | null> {
     if (!token?.trim()) return null;
     try {
       const payload = await this.jwt.verifyAsync<WelcomeGatePayload>(token, {
         secret: this.config.getOrThrow('JWT_ACCESS_SECRET'),
       });
       if (payload.typ !== 'welcome_gate' || !payload.email?.trim()) return null;
-      return payload.email.trim().toLowerCase();
+      const email = payload.email.trim().toLowerCase();
+      let churchSlug: string | null = null;
+      if (payload.churchId) {
+        const church = await this.prisma.church.findFirst({
+          where: { id: payload.churchId, isActive: true },
+          select: { slug: true },
+        });
+        churchSlug = church?.slug ?? null;
+      }
+      return { email, churchSlug };
     } catch {
       return null;
     }
   }
 
-  private async signGateToken(emailKey: string): Promise<string> {
+  private async signGateToken(emailKey: string, churchId: string | null): Promise<string> {
     return this.jwt.signAsync(
-      { email: emailKey, typ: 'welcome_gate' } satisfies WelcomeGatePayload,
+      { email: emailKey, typ: 'welcome_gate', churchId } satisfies WelcomeGatePayload,
       {
         secret: this.config.getOrThrow('JWT_ACCESS_SECRET'),
         expiresIn: GATE_TTL_SEC,

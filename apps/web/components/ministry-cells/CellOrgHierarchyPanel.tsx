@@ -107,6 +107,27 @@ function OrgUnitEditor({
     }
   };
 
+  const remove = async () => {
+    if (unit.levelKey === 'province' || !canConfigure) return;
+    if (
+      !confirm(
+        `Remove this ${unit.levelKey} and any sub-units? Cells stay; zone assignments under removed zones are cleared.`,
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.delete(`/ministry-cells/org-hierarchy/units/${unit.id}`);
+      toast.success('Org unit removed');
+      await onSaved();
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'Could not remove org unit'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-3 rounded-md border border-border p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -170,9 +191,16 @@ function OrgUnitEditor({
           </Button>
         </div>
       )}
-      <Button type="button" size="sm" disabled={busy} onClick={save}>
-        Save unit
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" disabled={busy} onClick={save}>
+          Save unit
+        </Button>
+        {canConfigure && unit.levelKey !== 'province' ? (
+          <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => void remove()}>
+            Remove unit
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

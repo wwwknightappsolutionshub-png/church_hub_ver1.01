@@ -172,6 +172,9 @@ function FollowUpPageContent() {
   const [stageFilter, setStageFilter] = useState('NEW_LEAD');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [filterDraftAssignee, setFilterDraftAssignee] = useState('');
+  const [filterDraftFrom, setFilterDraftFrom] = useState('');
+  const [filterDraftTo, setFilterDraftTo] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [archiveBusy, setArchiveBusy] = useState(false);
@@ -472,6 +475,9 @@ function FollowUpPageContent() {
                   title="Filters"
                   onClick={() => {
                     setExportOpen(false);
+                    setFilterDraftAssignee(assigneeFilter);
+                    setFilterDraftFrom(dateFrom);
+                    setFilterDraftTo(dateTo);
                     setFiltersOpen((o) => !o);
                   }}
                 >
@@ -490,12 +496,14 @@ function FollowUpPageContent() {
                       onClick={() => setFiltersOpen(false)}
                     />
                     <div
+                      className="fixed inset-0 z-[110] flex items-center justify-center p-4 pointer-events-none"
+                      role="presentation"
+                    >
+                    <div
                       role="dialog"
                       aria-label="Assignee and date filters"
                       className={cn(
-                        'z-[110] rounded-lg border border-border bg-card p-3 shadow-lg',
-                        'fixed inset-x-4 top-[max(4.5rem,env(safe-area-inset-top))] max-h-[min(70vh,calc(100dvh-6rem))] overflow-y-auto',
-                        'sm:inset-x-auto sm:right-4 sm:left-auto sm:w-[min(100vw-2rem,18rem)]',
+                        'pointer-events-auto w-full max-w-sm max-h-[min(85vh,calc(100dvh-2rem))] overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-lg',
                       )}
                     >
                     <div className="mb-2 flex items-center justify-between gap-2">
@@ -507,9 +515,9 @@ function FollowUpPageContent() {
                           type="button"
                           className="text-xs font-medium text-primary hover:underline"
                           onClick={() => {
-                            setAssigneeFilter('');
-                            setDateFrom('');
-                            setDateTo('');
+                            setFilterDraftAssignee('');
+                            setFilterDraftFrom('');
+                            setFilterDraftTo('');
                           }}
                         >
                           Clear
@@ -521,8 +529,8 @@ function FollowUpPageContent() {
                         <span className="text-xs font-medium text-foreground">Assignee</span>
                         <FormSelect
                           className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm text-foreground"
-                          value={assigneeFilter}
-                          onChange={(e) => setAssigneeFilter(e.target.value)}
+                          value={filterDraftAssignee}
+                          onChange={(e) => setFilterDraftAssignee(e.target.value)}
                           aria-label="Filter by assignee"
                         >
                           <option value="">All assignees</option>
@@ -539,8 +547,8 @@ function FollowUpPageContent() {
                           <Input
                             type="date"
                             className="h-9 min-w-0 flex-1"
-                            value={dateFrom}
-                            onChange={(e) => setDateFrom(e.target.value)}
+                            value={filterDraftFrom}
+                            onChange={(e) => setFilterDraftFrom(e.target.value)}
                             aria-label="Captured from date"
                             title="Captured from"
                           />
@@ -548,14 +556,28 @@ function FollowUpPageContent() {
                           <Input
                             type="date"
                             className="h-9 min-w-0 flex-1"
-                            value={dateTo}
-                            onChange={(e) => setDateTo(e.target.value)}
+                            value={filterDraftTo}
+                            onChange={(e) => setFilterDraftTo(e.target.value)}
                             aria-label="Captured to date"
                             title="Captured to"
                           />
                         </div>
                       </div>
                     </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="mt-3 w-full"
+                      onClick={() => {
+                        setAssigneeFilter(filterDraftAssignee);
+                        setDateFrom(filterDraftFrom);
+                        setDateTo(filterDraftTo);
+                        setFiltersOpen(false);
+                      }}
+                    >
+                      Submit
+                    </Button>
+                  </div>
                   </div>
                   </>
                 ) : null}

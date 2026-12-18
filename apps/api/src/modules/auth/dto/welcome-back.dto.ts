@@ -14,4 +14,13 @@ export class WelcomeBackProbeDto {
   @IsString()
   @MaxLength(200)
   companyWebsite?: string;
+
+  /** Tenant scope when the user came from a church landing page. */
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toLowerCase().slice(0, 64) : value,
+  )
+  @IsString()
+  @MaxLength(64)
+  churchSlug?: string;
 }

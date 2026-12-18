@@ -531,7 +531,7 @@ export function FollowUpDetailPanel({
                   disabled={advancing}
                   onClick={() => setShowAdvance(true)}
                 >
-                  Advance to next stage
+                  Move to {labels[nxt] ?? STAGE_LABELS[nxt] ?? nxt}
                   <ChevronRight className="ml-1 h-4 w-4" />
                 </Button>
               )}

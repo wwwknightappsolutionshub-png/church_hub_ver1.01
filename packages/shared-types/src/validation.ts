@@ -411,6 +411,7 @@ export type RegisterVerifyInput = z.infer<typeof RegisterVerifySchema>;
 export const LoginCredentialsSchema = z.object({
   email: emailSchema,
   password: z.string().min(1).max(128),
+  churchSlug: z.string().trim().min(1).max(64).optional(),
 });
 export type LoginCredentialsInput = z.infer<typeof LoginCredentialsSchema>;
 

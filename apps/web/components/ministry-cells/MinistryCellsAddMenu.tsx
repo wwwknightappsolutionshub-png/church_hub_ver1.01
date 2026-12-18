@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { FormSelect } from '@/components/ui/form-select';
 import { cn } from '@/lib/utils';
 
-type AddAction = 'cell-minister' | 'provincial-minister';
+type AddAction = 'cell-minister' | 'provincial-minister' | 'wsf-admin';
 
 export function MinistryCellsAddMenu({
   onPick,
@@ -24,7 +24,7 @@ export function MinistryCellsAddMenu({
       value=""
       onChange={(event) => {
         const next = event.target.value as AddAction | '';
-        if (next === 'cell-minister' || next === 'provincial-minister') {
+        if (next === 'cell-minister' || next === 'provincial-minister' || next === 'wsf-admin') {
           onPick(next);
         }
       }}
@@ -32,6 +32,7 @@ export function MinistryCellsAddMenu({
       <option value="">+ Add</option>
       <option value="cell-minister">Cell Minister</option>
       <option value="provincial-minister">Provincial Minister</option>
+      <option value="wsf-admin">WSF Secretary / Admin</option>
     </FormSelect>
   );
 }
@@ -40,10 +41,12 @@ export function MinistryCellsAddMenu({
 export function MinistryCellsManageActions({
   onAddCellMinister,
   onAddProvincialMinister,
+  onAddWsfAdmin,
   showMinisterActions = true,
 }: {
   onAddCellMinister: () => void;
   onAddProvincialMinister: () => void;
+  onAddWsfAdmin?: () => void;
   showMinisterActions?: boolean;
 }) {
   if (!showMinisterActions) return null;
@@ -53,11 +56,24 @@ export function MinistryCellsManageActions({
         <MinistryCellsAddMenu
           onPick={(action) => {
             if (action === 'cell-minister') onAddCellMinister();
+            else if (action === 'wsf-admin') onAddWsfAdmin?.();
             else onAddProvincialMinister();
           }}
         />
       </div>
       <div className="hidden flex-wrap items-center gap-2 md:flex">
+        {onAddWsfAdmin ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-9"
+            data-testid="new-wsf-admin-btn"
+            onClick={onAddWsfAdmin}
+          >
+            <Plus className="mr-1.5 h-4 w-4 shrink-0" />
+            New WSF Admin
+          </Button>
+        ) : null}
         <Button
           size="sm"
           variant="outline"

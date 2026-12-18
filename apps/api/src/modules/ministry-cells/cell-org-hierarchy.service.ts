@@ -558,6 +558,73 @@ export class CellOrgHierarchyService {
     return this.getTree(user, churchId);
   }
 
+  async deleteOrgUnit(user: AuthUser, churchId: string, unitId: string) {
+    const settings = await this.churchSettings(churchId);
+    const { enabled } = parseMinistryCellsOrgFromSettings(settings);
+    if (!enabled) throw new BadRequestException('Org hierarchy is not enabled');
+    await this.assertOrgAdmin(user, churchId);
+    const unit = await this.getUnit(churchId, unitId);
+    const level = levelKeyFromPrisma(unit.levelKey);
+    if (level === 'province') {
+      throw new BadRequestException('Delete provinces from province management');
+    }
+
+    const all = await this.prisma.cellOrgUnit.findMany({
+      where: { churchId },
+      select: { id: true, parentId: true, levelKey: true, leaderUserId: true },
+    });
+    const childrenByParent = new Map<string, string[]>();
+    for (const row of all) {
+      if (!row.parentId) continue;
+      const list = childrenByParent.get(row.parentId) ?? [];
+      list.push(row.id);
+      childrenByParent.set(row.parentId, list);
+    }
+    const subtreeIds: string[] = [];
+    const stack = [unitId];
+    while (stack.length) {
+      const id = stack.pop()!;
+      subtreeIds.push(id);
+      for (const childId of childrenByParent.get(id) ?? []) stack.push(childId);
+    }
+
+    const zoneIds = all
+      .filter((row) => subtreeIds.includes(row.id) && row.levelKey === 'ZONE')
+      .map((row) => row.id);
+    if (zoneIds.length) {
+      await this.prisma.cellBranch.updateMany({
+        where: { churchId, zoneOrgUnitId: { in: zoneIds } },
+        data: { zoneOrgUnitId: null },
+      });
+    }
+
+    const depthOf = (id: string): number => {
+      const row = all.find((r) => r.id === id);
+      if (!row?.parentId || !subtreeIds.includes(row.parentId)) return 0;
+      return depthOf(row.parentId) + 1;
+    };
+    const ordered = [...subtreeIds].sort((a, b) => depthOf(b) - depthOf(a));
+
+    for (const id of ordered) {
+      const row = all.find((r) => r.id === id);
+      if (row?.leaderUserId) {
+        await syncWsfOrgMinisterRolesForUser(this.prisma, churchId, row.leaderUserId);
+        await revokeRefreshTokensForUser(this.prisma, row.leaderUserId);
+      }
+      await this.prisma.cellOrgUnitAssistant.deleteMany({ where: { orgUnitId: id, churchId } });
+      await this.prisma.cellOrgUnit.deleteMany({ where: { id, churchId } });
+    }
+
+    await this.securityAudit.append({
+      churchId,
+      actorId: user.userId,
+      action: 'CELL_ORG_UNIT_DELETED',
+      targetType: 'CellOrgUnit',
+      targetId: unitId,
+    });
+    return this.getTree(user, churchId);
+  }
+
   async setHierarchyEnabled(churchId: string, enabled: boolean) {
     await this.mergeSettings(churchId, {
       [MINISTRY_CELLS_ORG_HIERARCHY_SETTINGS_KEY]: enabled,

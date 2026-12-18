@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, LogIn } from 'lucide-react';
 import { APP_PATHS } from '@/lib/app-paths';
+import { getLastChurchSlug } from '@/lib/church-slug';
 import { publicApi, storeWelcomeGateClient } from '@/lib/public-api';
 import { Button } from '@/components/ui/button';
 import {
@@ -42,16 +43,22 @@ export function WelcomeBackLoginModal({ open, onOpenChange }: Props) {
     setLoading(true);
     try {
       const honeypot = String(new FormData(form).get('companyWebsite') ?? '');
+      const churchSlug = getLastChurchSlug();
       const { data } = await publicApi.post<{ allowed: boolean }>(
         '/auth/welcome-back/probe',
-        { email: normalized, companyWebsite: honeypot },
+        {
+          email: normalized,
+          companyWebsite: honeypot,
+          ...(churchSlug ? { churchSlug } : {}),
+        },
         { withCredentials: true },
       );
       onOpenChange(false);
       setEmail('');
       if (data.allowed) {
-        storeWelcomeGateClient(normalized);
-        router.push(APP_PATHS.signIn);
+        storeWelcomeGateClient(normalized, churchSlug);
+        const qs = churchSlug ? `?${new URLSearchParams({ church: churchSlug })}` : '';
+        router.push(`${APP_PATHS.signIn}${qs}`);
         return;
       }
       router.push('/');

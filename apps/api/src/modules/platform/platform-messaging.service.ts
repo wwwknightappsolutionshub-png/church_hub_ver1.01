@@ -107,6 +107,18 @@ export class PlatformMessagingService {
       throw new ForbiddenException('Account is not active');
     }
 
+    const nextHourCount = await this.cache.increment(hourKey, 60 * 60);
+    if (nextHourCount > 8) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          message: 'Too many help requests this hour. Try again later.',
+          code: 'HELP_REQUEST_HOURLY_CAP',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
     const subject = `[Help Me!] ${topic}`;
     const body = `${helpNeeded}\n\n— Submitted via Help Me!`;
     const thread = await this.createSupportThread(
@@ -115,7 +127,6 @@ export class PlatformMessagingService {
     );
 
     await this.cache.set(cooldownKey, true, 5 * 60);
-    await this.cache.set(hourKey, hourCount + 1, 60 * 60);
 
     await this.securityAudit.append({
       churchId: actor.churchId,

@@ -226,7 +226,7 @@ export class MinistryCellsController {
   }
 
   @Patch('org-hierarchy/ladder')
-  @Roles('ADMIN', 'PASTOR')
+  @Roles('ADMIN', 'PASTOR', 'WSF_ADMIN', 'WSF_LEAD_PASTOR')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOperation({ summary: 'Update org ladder labels and enabled levels' })
   patchOrgLadder(@ChurchId() churchId: string, @CurrentUser() user: AuthUser, @Body() body: unknown) {
@@ -274,6 +274,18 @@ export class MinistryCellsController {
     @Body() body: unknown,
   ) {
     return this.cellOrg.reparentUnit(user, churchId, unitId, body);
+  }
+
+  @Delete('org-hierarchy/units/:unitId')
+  @Roles('ADMIN', 'PASTOR', 'WSF_ADMIN', 'WSF_LEAD_PASTOR')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Remove district/zone subtree (cells stay; zone mapping cleared)' })
+  deleteOrgUnit(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('unitId', ParseUUIDPipe) unitId: string,
+  ) {
+    return this.cellOrg.deleteOrgUnit(user, churchId, unitId);
   }
 
   @Post('org-hierarchy/zones/:zoneUnitId/branches/:branchId')
@@ -683,7 +695,7 @@ export class MinistryCellsController {
   }
 
   @Delete('provinces/:id')
-  @Roles('ADMIN', 'PASTOR')
+  @Roles('ADMIN', 'PASTOR', 'WSF_ADMIN', 'WSF_LEAD_PASTOR')
   deleteProvince(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,

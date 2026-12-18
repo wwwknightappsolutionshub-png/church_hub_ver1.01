@@ -12,6 +12,7 @@ import { ArrowRight, Loader2, Mail } from 'lucide-react';
 import { loginWithCredentials, verifyLogin2fa, isLogin2faChallenge, isLoginSuccess } from '@/lib/auth-login';
 import { requestMagicLink } from '@/lib/auth-links';
 import { api } from '@/lib/api';
+import { getLastChurchSlug } from '@/lib/church-slug';
 import { publicApi, readWelcomeGateClient } from '@/lib/public-api';
 import { checkApiReachable } from '@/lib/api-health';
 import { storeTrialRegisterPrefill } from '@/lib/marketing-trial';
@@ -84,6 +85,11 @@ export default function LoginPage() {
   const [twoFa, setTwoFa] = useState<TwoFaState | null>(null);
   const [otp, setOtp] = useState('');
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+  const [loginChurchSlug, setLoginChurchSlug] = useState<string | null>(null);
+  const [workspaceChoices, setWorkspaceChoices] = useState<
+    Array<{ slug: string; name: string }> | null
+  >(null);
+  const [pendingPassword, setPendingPassword] = useState<string | null>(null);
   const { register, handleSubmit, setValue, getValues } = useForm<{
     email: string;
     password: string;
@@ -109,17 +115,27 @@ export default function LoginPage() {
     if (emailFromRegistration) return;
     const cached = readWelcomeGateClient();
     if (cached) {
-      setValue('email', cached);
+      setValue('email', cached.email);
+      if (cached.churchSlug) setLoginChurchSlug(cached.churchSlug);
       return;
     }
     let cancelled = false;
-    void publicApi.get<{ email: string | null }>('/auth/welcome-back/prefill').then(({ data }) => {
-      if (!cancelled && data.email) setValue('email', data.email);
-    });
+    void publicApi
+      .get<{ email: string | null; churchSlug: string | null }>('/auth/welcome-back/prefill')
+      .then(({ data }) => {
+        if (cancelled) return;
+        if (data.email) setValue('email', data.email);
+        if (data.churchSlug) setLoginChurchSlug(data.churchSlug);
+      });
     return () => {
       cancelled = true;
     };
   }, [emailFromRegistration, setValue]);
+
+  useEffect(() => {
+    if (loginChurchSlug || !churchFromUrl) return;
+    setLoginChurchSlug(churchFromUrl.trim().toLowerCase());
+  }, [churchFromUrl, loginChurchSlug]);
 
   useEffect(() => {
     if (!signedOutIdle) return;
@@ -229,8 +245,24 @@ export default function LoginPage() {
       return;
     }
 
-    const result = await loginWithCredentials(parsed.data.email, parsed.data.password);
+    const churchSlug =
+      loginChurchSlug?.trim().toLowerCase() ||
+      churchFromUrl?.trim().toLowerCase() ||
+      getLastChurchSlug();
+    const result = await loginWithCredentials(
+      parsed.data.email,
+      parsed.data.password,
+      churchSlug,
+    );
     setLoading(false);
+    if (!result.ok && result.workspaceRequired && result.workspaces?.length) {
+      setWorkspaceChoices(result.workspaces);
+      setPendingPassword(parsed.data.password);
+      toast.message('Choose your church workspace');
+      return;
+    }
+    setWorkspaceChoices(null);
+    setPendingPassword(null);
     if (isLogin2faChallenge(result)) {
       setTwoFa({ challengeId: result.challengeId, email: result.email });
       setOtp('');
@@ -247,6 +279,36 @@ export default function LoginPage() {
     }
 
     toast.error(result.message);
+  };
+
+  const pickWorkspace = async (slug: string) => {
+    const email = getValues('email').trim();
+    const password = pendingPassword ?? getValues('password');
+    if (!email || !password) return;
+    setLoginChurchSlug(slug);
+    setLoading(true);
+    const result = await loginWithCredentials(email, password, slug);
+    setLoading(false);
+    setWorkspaceChoices(null);
+    setPendingPassword(null);
+    if (isLogin2faChallenge(result)) {
+      setTwoFa({ challengeId: result.challengeId, email: result.email });
+      setOtp('');
+      toast.message(result.message ?? 'Enter the verification code we emailed you');
+      return;
+    }
+    if (isLoginSuccess(result)) {
+      void completeLogin(result.mustChangePassword);
+      return;
+    }
+    if (!result.ok && result.workspaceRequired && result.workspaces?.length) {
+      setWorkspaceChoices(result.workspaces);
+      setPendingPassword(password);
+      toast.message('Choose your church workspace');
+      return;
+    }
+    if (result.clearPassword) setValue('password', '');
+    if (!result.ok) toast.error(result.message);
   };
 
   const onTwoFaSubmit = async (e: FormEvent) => {
@@ -486,6 +548,23 @@ export default function LoginPage() {
                 </div>
                 <Input type="password" placeholder="••••••••" {...register('password')} required />
               </div>
+              {workspaceChoices?.length ? (
+                <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3">
+                  <p className="text-sm font-medium">Select your church</p>
+                  {workspaceChoices.map((w) => (
+                    <Button
+                      key={w.slug}
+                      type="button"
+                      variant="outline"
+                      className="w-full justify-start"
+                      disabled={loading}
+                      onClick={() => void pickWorkspace(w.slug)}
+                    >
+                      {w.name}
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
               <Button
                 type="submit"
                 className="w-full shadow-brand"

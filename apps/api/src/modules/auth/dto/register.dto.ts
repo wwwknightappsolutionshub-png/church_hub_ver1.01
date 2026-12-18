@@ -99,6 +99,14 @@ export class LoginDto {
   @MinLength(1)
   @MaxLength(128)
   password!: string;
+
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toLowerCase().slice(0, 64) : value,
+  )
+  @IsString()
+  @MaxLength(64)
+  churchSlug?: string;
 }
 
 export class Login2faVerifyDto {

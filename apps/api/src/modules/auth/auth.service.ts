@@ -31,6 +31,7 @@ import { userRequiresLogin2fa } from './login-2fa.constants';
 import { AuthAccessLimitService } from './auth-access-limit.service';
 import { AuthSecurityEventsService } from './auth-security-events.service';
 import type { AuthRequestContext } from './auth-request-context';
+import { resolveChurchIdForSlug } from './auth-church-slug.util';
 
 export interface JwtPayload {
   sub: string;
@@ -347,33 +348,75 @@ export class AuthService {
     return slug || 'church';
   }
 
-  async login(email: string, password: string, ctx?: AuthRequestContext) {
+  async login(
+    email: string,
+    password: string,
+    ctx?: AuthRequestContext,
+    churchSlug?: string,
+  ) {
     const emailKey = email.trim().toLowerCase();
     await this.accessLimit.assertAccountNotLocked(emailKey);
 
-    const user = await this.prisma.user.findFirst({
+    const churchId = churchSlug?.trim()
+      ? await resolveChurchIdForSlug(this.prisma, churchSlug)
+      : null;
+
+    const candidates = await this.prisma.user.findMany({
       where: { email: { equals: emailKey, mode: 'insensitive' }, isActive: true },
-      include: { roles: { include: { role: { select: { name: true } } } } },
+      take: 12,
+      include: {
+        roles: { include: { role: { select: { name: true, scope: true } } } },
+        church: { select: { id: true, name: true, slug: true } },
+      },
     });
 
-    if (!user) {
+    const pool = churchId
+      ? candidates.filter(
+          (u) =>
+            u.churchId === churchId ||
+            (u.churchId == null &&
+              u.roles.some(
+                (r) => r.role.name === 'PLATFORM_ADMIN' || r.role.scope === 'PLATFORM',
+              )),
+        )
+      : candidates;
+
+    const matched = [];
+    for (const user of pool) {
+      if (await bcrypt.compare(password, user.passwordHash)) {
+        matched.push(user);
+      }
+    }
+
+    if (matched.length === 0) {
       await this.rejectFailedLogin(emailKey, ctx?.clientIp);
     }
 
-    const valid = await bcrypt.compare(password, user!.passwordHash);
-    if (!valid) {
-      await this.rejectFailedLogin(emailKey, ctx?.clientIp);
+    if (matched.length > 1) {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'LOGIN_WORKSPACE_REQUIRED',
+        message: 'Choose your church workspace',
+        workspaces: matched
+          .filter((u) => u.church)
+          .map((u) => ({
+            slug: u.church!.slug,
+            name: u.church!.name,
+          })),
+      });
     }
+
+    const user = matched[0]!;
 
     await this.clearLoginFailures(emailKey);
     await this.accessLimit.recordSuccess(ctx?.clientIp, 'login', emailKey);
 
-    const roleNames = user!.roles.map((r) => r.role.name);
+    const roleNames = user.roles.map((r) => r.role.name);
     if (userRequiresLogin2fa(roleNames) && !this.shouldSkipLogin2fa()) {
-      return this.startLogin2faChallenge(user!);
+      return this.startLogin2faChallenge(user);
     }
 
-    return this.completeLoginSession(user!, { ip: ctx?.clientIp, method: 'password' });
+    return this.completeLoginSession(user, { ip: ctx?.clientIp, method: 'password' });
   }
 
   /** Local/dev only — never honor in production even if env is mis-set. */

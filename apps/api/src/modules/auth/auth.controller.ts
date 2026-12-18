@@ -135,6 +135,7 @@ export class AuthController {
       body.email,
       clientIpFromRequest(req),
       body.companyWebsite,
+      body.churchSlug,
     );
     const isProd = (process.env.NODE_ENV ?? '').toLowerCase() === 'production';
     if (result.gateToken) {
@@ -152,12 +153,13 @@ export class AuthController {
   }
 
   @Public()
+  @AuthAccessScope('welcome-back-probe')
   @Throttle({ default: { limit: 40, ttl: 60_000 } })
   @Get('welcome-back/prefill')
   @ApiOperation({ summary: 'Read welcome-back gate cookie for /shortpush prefill' })
   async welcomeBackPrefill(@Req() req: Request) {
-    const email = await this.landingGate.readGateFromToken(readCookie(req, WELCOME_GATE_COOKIE));
-    return { email };
+    const gate = await this.landingGate.readGateFromToken(readCookie(req, WELCOME_GATE_COOKIE));
+    return { email: gate?.email ?? null, churchSlug: gate?.churchSlug ?? null };
   }
 
   @Public()
@@ -169,7 +171,7 @@ export class AuthController {
       'Sign in with email and password (ADMIN/PASTOR/PLATFORM_ADMIN receive email OTP challenge)',
   })
   login(@Req() req: Request, @Body() body: LoginDto) {
-    return this.authService.login(body.email, body.password, authCtx(req));
+    return this.authService.login(body.email, body.password, authCtx(req), body.churchSlug);
   }
 
   @Public()

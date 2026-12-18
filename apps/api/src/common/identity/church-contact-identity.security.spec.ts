@@ -145,6 +145,27 @@ describe('church contact identity policy', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it('allows staff edit email when member row is linked to excludeUserId', async () => {
+    const prisma = {
+      user: { findFirst: jest.fn().mockResolvedValue(null) },
+      member: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
+      memberContactPhone: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const conflicts = await findChurchContactConflicts(prisma as never, churchId, {
+      emails: ['pastor@test.com'],
+      excludeUserId: actorId,
+    });
+    expect(conflicts).toEqual([]);
+    const memberQuery = prisma.member.findFirst.mock.calls[0]?.[0]?.where;
+    expect(memberQuery?.AND).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          OR: [{ userId: null }, { userId: { not: actorId } }],
+        }),
+      ]),
+    );
+  });
+
   it('rejects exclude user outside tenant', async () => {
     const prisma = {
       user: { findFirst: jest.fn().mockResolvedValue(null) },

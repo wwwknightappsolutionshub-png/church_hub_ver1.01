@@ -20,13 +20,22 @@ export function MarketingWelcomeLogin({ iconClassName }: { iconClassName?: strin
   const onOpen = useCallback(async () => {
     const cached = readWelcomeGateClient();
     if (cached) {
-      router.push(APP_PATHS.signIn);
+      const qs = cached.churchSlug
+        ? `?${new URLSearchParams({ church: cached.churchSlug })}`
+        : '';
+      router.push(`${APP_PATHS.signIn}${qs}`);
       return;
     }
     try {
-      const { data } = await publicApi.get<{ email: string | null }>('/auth/welcome-back/prefill');
+      const { data } = await publicApi.get<{
+        email: string | null;
+        churchSlug: string | null;
+      }>('/auth/welcome-back/prefill');
       if (data.email) {
-        router.push(APP_PATHS.signIn);
+        const qs = data.churchSlug
+          ? `?${new URLSearchParams({ church: data.churchSlug })}`
+          : '';
+        router.push(`${APP_PATHS.signIn}${qs}`);
         return;
       }
     } catch {

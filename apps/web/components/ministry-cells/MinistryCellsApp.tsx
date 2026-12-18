@@ -40,6 +40,7 @@ import {
 import { cn } from '@/lib/utils';
 import { CreateCellBranchModal } from '@/components/ministry-cells/CreateCellBranchModal';
 import { CreateCellMinisterModal } from '@/components/ministry-cells/CreateCellMinisterModal';
+import { CreateWsfAdminModal } from '@/components/ministry-cells/CreateWsfAdminModal';
 import {
   CellBranchDetailPanel,
 } from '@/components/ministry-cells/CellBranchDetailPanel';
@@ -93,6 +94,7 @@ export function MinistryCellsApp() {
   const [showCreateCellBranch, setShowCreateCellBranch] = useState(false);
   const [showAssignCellMinister, setShowAssignCellMinister] = useState(false);
   const [showCreateProvince, setShowCreateProvince] = useState(false);
+  const [showCreateWsfAdmin, setShowCreateWsfAdmin] = useState(false);
   const [editBranchOpen, setEditBranchOpen] = useState(false);
   const [editName, setEditName] = useState('');
   const [editLocation, setEditLocation] = useState('');
@@ -625,6 +627,9 @@ export function MinistryCellsApp() {
                     <MinistryCellsManageActions
                       onAddCellMinister={() => setShowAssignCellMinister(true)}
                       onAddProvincialMinister={() => setShowCreateProvince(true)}
+                      onAddWsfAdmin={
+                        canConfigureOrg ? () => setShowCreateWsfAdmin(true) : undefined
+                      }
                     />
                   </div>
                 )}
@@ -644,6 +649,10 @@ export function MinistryCellsApp() {
                 onClose={() => setShowAssignCellMinister(false)}
                 onCreated={invalidate}
                 leaderSelectEnabled={ctx.canManage}
+              />
+              <CreateWsfAdminModal
+                open={showCreateWsfAdmin}
+                onClose={() => setShowCreateWsfAdmin(false)}
               />
             </>
           ) : null}
