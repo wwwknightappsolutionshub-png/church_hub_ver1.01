@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
@@ -19,6 +19,7 @@ import {
   buildVisibleMemberNav,
   buildVisibleMemberCommunityNav,
   buildVisibleMemberWorkNav,
+  filterMemberNav,
   filterStaffNav,
   withChopPoolNavBadges,
   type DashboardNavItem,
@@ -69,6 +70,7 @@ import { SkipToMain } from '@/components/accessibility/SkipToMain';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { isWsfNavItemActive, type WsfNavItem } from '@/lib/wsf-operations-nav';
 import { ModuleChromeProvider, useModuleChrome } from '@/components/layout/ModuleChromeContext';
 
 const platformNavAll: (DashboardNavItem & { permission?: string })[] = [
@@ -103,7 +105,14 @@ function NavLink({
   collapsed?: boolean;
 }) {
   const { href, label, icon: Icon, exact } = item;
-  const active = exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const wsfItem = item as WsfNavItem;
+  const active = wsfItem.ministryCellsTab
+    ? isWsfNavItemActive(wsfItem, pathname, tabParam)
+    : exact
+      ? pathname === href
+      : pathname === href || pathname.startsWith(`${href}/`);
 
   return (
     <Link
@@ -386,16 +395,30 @@ function DesktopSidebar({
   }, [pathname]);
 
   const staffNav = useMemo(() => {
-    const finish = (items: DashboardNavItem[]) =>
-      withChopPoolNavBadges(applyModuleGrantNav(items, moduleGrants.data), chopPendingNav);
+    const moduleGateAccess = {
+      accessLoading,
+      canAccessFollowUp,
+      canAccessServiceUnitHub,
+      canAccessDepartmentTools,
+      canAccessMyProfile,
+      canAccessSermonNote,
+      canAccessMinistryCells,
+      canAccessChopAttendance: chopNavEligible,
+    };
+    const finish = (items: DashboardNavItem[]) => {
+      const tenantFiltered = enabledModules
+        ? filterNavByTenantModules(items, enabledModules)
+        : items;
+      const gated = filterMemberNav(tenantFiltered, moduleGateAccess);
+      return withChopPoolNavBadges(applyModuleGrantNav(gated, moduleGrants.data), chopPendingNav);
+    };
     if (
       oversight.mode === 'workforce' ||
       oversight.mode === 'wsf' ||
-    oversight.mode === 'wsf-command' ||
+      oversight.mode === 'wsf-command' ||
       oversight.mode === 'cell-minister'
     ) {
-      const items = oversight.leadership ?? [];
-      return finish(enabledModules ? filterNavByTenantModules(items, enabledModules) : items);
+      return finish(oversight.leadership ?? []);
     }
     if (oversight.mode === 'establishment' || (isEstablishmentLeader && oversight.mode === 'passthrough')) {
       return finish(
@@ -434,6 +457,14 @@ function DesktopSidebar({
     enabledModules,
     moduleGrants.data,
     chopPendingNav,
+    accessLoading,
+    canAccessFollowUp,
+    canAccessServiceUnitHub,
+    canAccessDepartmentTools,
+    canAccessMyProfile,
+    canAccessSermonNote,
+    canAccessMinistryCells,
+    chopNavEligible,
   ]);
   const discipleshipDenied = (moduleGrants.data?.deny ?? []).some(
     (key) => key === '/dashboard/discipleship' || key.startsWith('/dashboard/discipleship/'),
@@ -1005,16 +1036,30 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
     oversight.mode === 'unit-leader' ||
     (oversight.mode === 'passthrough' && (isUnitAdminOnly || isEstablishmentLeader));
   const staffNav = useMemo(() => {
-    const finish = (items: DashboardNavItem[]) =>
-      withChopPoolNavBadges(applyModuleGrantNav(items, moduleGrants.data), chopPendingNav);
+    const moduleGateAccess = {
+      accessLoading,
+      canAccessFollowUp,
+      canAccessServiceUnitHub,
+      canAccessDepartmentTools,
+      canAccessMyProfile,
+      canAccessSermonNote,
+      canAccessMinistryCells,
+      canAccessChopAttendance: chopNavEligible,
+    };
+    const finish = (items: DashboardNavItem[]) => {
+      const tenantFiltered = enabledModules
+        ? filterNavByTenantModules(items, enabledModules)
+        : items;
+      const gated = filterMemberNav(tenantFiltered, moduleGateAccess);
+      return withChopPoolNavBadges(applyModuleGrantNav(gated, moduleGrants.data), chopPendingNav);
+    };
     if (
       oversight.mode === 'workforce' ||
       oversight.mode === 'wsf' ||
-    oversight.mode === 'wsf-command' ||
+      oversight.mode === 'wsf-command' ||
       oversight.mode === 'cell-minister'
     ) {
-      const items = oversight.leadership ?? [];
-      return finish(enabledModules ? filterNavByTenantModules(items, enabledModules) : items);
+      return finish(oversight.leadership ?? []);
     }
     if (oversight.mode === 'establishment' || (isEstablishmentLeader && oversight.mode === 'passthrough')) {
       return finish(
@@ -1053,6 +1098,14 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
     enabledModules,
     moduleGrants.data,
     chopPendingNav,
+    accessLoading,
+    canAccessFollowUp,
+    canAccessServiceUnitHub,
+    canAccessDepartmentTools,
+    canAccessMyProfile,
+    canAccessSermonNote,
+    canAccessMinistryCells,
+    chopNavEligible,
   ]);
   const discipleshipDenied = (moduleGrants.data?.deny ?? []).some(
     (key) => key === '/dashboard/discipleship' || key.startsWith('/dashboard/discipleship/'),
@@ -1258,8 +1311,10 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
                   ministryCellsHatIds={ministryCellsHats.map((hat) => hat.id)}
                 />
                 <div className="flex shrink-0 items-center gap-0.5 max-sm:gap-px">
-                  {!pathname.startsWith('/dashboard/wsf') &&
-                  !pathname.startsWith('/dashboard/cell-minister') ? (
+                  {isWsfCommandCentreUser ? (
+                    <WsfReplyModal showLabel />
+                  ) : !pathname.startsWith('/dashboard/wsf') &&
+                    !pathname.startsWith('/dashboard/cell-minister') ? (
                     <WsfReplyModal />
                   ) : null}
                   {(isChurchStaff ||

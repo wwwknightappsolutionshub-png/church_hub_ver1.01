@@ -14,6 +14,7 @@ import {
   type DashboardNavItem,
 } from '@/lib/member-nav';
 import { isWorkforceOversightUnitName, menuModeForUnitName } from '@/lib/unit-menu-profile';
+import { isWsfOperationsNavPath } from '@/lib/wsf-operations-nav';
 
 const HUB_ITEM: DashboardNavItem = {
   href: '/dashboard/service-units',
@@ -210,7 +211,7 @@ export function resolveOversightMenu(input: {
     return { mode: 'cell-minister', leadership: withHub(CELL_MINISTER_NAV, showHub) };
   }
 
-  if (isWsfOps && (onWsf || onCells)) {
+  if (isWsfOps && (onWsf || onCells || isWsfOperationsNavPath(input.pathname))) {
     return { mode: 'wsf-command', leadership: withHub(WSF_OPERATIONS_NAV, showHub) };
   }
 

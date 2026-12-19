@@ -37,6 +37,7 @@ import {
 import { DISCIPLESHIP_CLASS_SECTIONS, type ChurchTenantModulesMap } from '@church-hub/shared-types';
 import type { ModuleGateAccess, ModuleGateType } from '@/lib/module-gates';
 import { filterNavByTenantModules } from '@/lib/tenant-modules';
+import { buildWsfOperationsNav } from '@/lib/wsf-operations-nav';
 
 export interface DashboardNavItem {
   href: string;
@@ -324,14 +325,8 @@ export const MINISTRY_CELLS_ORG_NAV: DashboardNavItem[] = [
   { href: '/dashboard/settings', label: 'Settings', icon: Settings },
 ];
 
-/** WSF Secretary / WSF Lead Pastor — command centre + full Ministry/Cells hub. */
-export const WSF_OPERATIONS_NAV: DashboardNavItem[] = [
-  { href: '/dashboard/wsf', label: 'Command Centre', icon: LayoutDashboard, exact: true },
-  { href: '/dashboard/ministry-cells', label: 'Ministry/Cells', icon: Network },
-  { href: '/dashboard/ministry-cells/ministers', label: 'Cell Ministers', icon: UserPlus },
-  { href: '/dashboard/profile', label: 'Profile', icon: UserCircle },
-  { href: '/dashboard/settings', label: 'Settings', icon: Settings },
-];
+/** WSF Secretary / WSF Lead Pastor — command centre, cells tools, outreach, CHOP, calendar. */
+export const WSF_OPERATIONS_NAV: DashboardNavItem[] = buildWsfOperationsNav();
 
 /** @deprecated Use CELL_MINISTER_NAV or WSF_OPERATIONS_NAV. */
 export const WSF_LEADER_NAV: DashboardNavItem[] = CELL_MINISTER_NAV;

@@ -519,6 +519,7 @@ export class MinistryCellsController {
   }
 
   @Get('wsf/connect/threads/:id/messages')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   wsfMessages(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
@@ -556,7 +557,7 @@ export class MinistryCellsController {
   }
 
   @Post('branches/:id/connect-contacts')
-  @Roles('ADMIN', 'PASTOR')
+  @Roles('ADMIN', 'PASTOR', 'WSF_ADMIN', 'WSF_LEAD_PASTOR')
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   assignWsfContact(
     @ChurchId() churchId: string,

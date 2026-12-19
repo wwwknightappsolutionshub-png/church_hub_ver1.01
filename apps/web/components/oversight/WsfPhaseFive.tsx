@@ -172,7 +172,7 @@ export function WsfInvite() {
   );
 }
 
-export function WsfReplyModal() {
+export function WsfReplyModal({ showLabel = false }: { showLabel?: boolean }) {
   const access = useApiQuery<{ show: boolean; canAssign: boolean }>(['wsf-reply-access'], '/ministry-cells/wsf/connect/reply-access');
   const unread = useApiQuery<{ count: number }>(['wsf-unread'], '/ministry-cells/wsf/connect/unread-count', {
     enabled: Boolean(access.data?.show),
@@ -198,11 +198,18 @@ export function WsfReplyModal() {
         type="button"
         title="WSF messages"
         aria-label="WSF messages"
-        className="dashboard-msg-launcher relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white shadow-sm hover:bg-orange-600 sm:h-9 sm:w-9"
+        className={
+          showLabel
+            ? 'dashboard-msg-launcher relative flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-orange-500 px-2.5 text-xs font-semibold text-white shadow-sm hover:bg-orange-600 sm:h-9 sm:px-3 sm:text-sm'
+            : 'dashboard-msg-launcher relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white shadow-sm hover:bg-orange-600 sm:h-9 sm:w-9'
+        }
         onClick={() => setOpen(true)}
       >
-        <MessageCircle className="h-4 w-4 sm:h-[1.125rem] sm:w-[1.125rem]" strokeWidth={2} />
-        <UnreadCount count={unread.data?.count ?? 0} />
+        <MessageCircle className="h-4 w-4 shrink-0 sm:h-[1.125rem] sm:w-[1.125rem]" strokeWidth={2} />
+        {showLabel ? (
+          <span className="hidden max-[380px]:sr-only sm:inline">WSF Messages</span>
+        ) : null}
+        <UnreadCount count={unread.data?.count ?? 0} showLabel={showLabel} />
       </button>
       {open
         ? createPortal(
@@ -242,10 +249,16 @@ export function WsfReplyModal() {
   );
 }
 
-function UnreadCount({ count }: { count: number }) {
+function UnreadCount({ count, showLabel }: { count: number; showLabel?: boolean }) {
   if (!count) return null;
   return (
-    <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white">
+    <span
+      className={
+        showLabel
+          ? 'flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white'
+          : 'absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white'
+      }
+    >
       {count > 99 ? '99+' : count}
     </span>
   );

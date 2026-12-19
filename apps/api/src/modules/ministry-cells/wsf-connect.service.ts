@@ -4,8 +4,15 @@ import type { AuthUser } from '../auth/current-user.decorator';
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
 import { SmsAdapter } from '../notifications/adapters/sms.adapter';
 import { trySendWhatsApp } from '../notifications/try-send-whatsapp';
-import { MinistryCellsAccessService } from './ministry-cells-access.service';
+import { MinistryCellsAccessService, type MinistryCellsResolved } from './ministry-cells-access.service';
 import { buildWorkforceCalendar } from '../service-units/workforce-phase3.util';
+import {
+  cellBranchWhereForContext,
+  hubScopeRole,
+  isMinistryCellsHubManager,
+} from './cell-hub-scope.util';
+
+type WsfConnectPerson = { id: string; name: string; email: string; kind: string };
 
 @Injectable()
 export class WsfConnectService {
@@ -22,8 +29,36 @@ export class WsfConnectService {
     return a < b ? [a, b] : [b, a];
   }
 
-  private async cell(user: AuthUser, churchId: string) {
+  private hubSubject(churchId: string) {
+    return `wsf:hub:${churchId}`;
+  }
+
+  private parseWsfSubject(
+    subject: string,
+    churchId: string,
+  ): { mode: 'hub' } | { mode: 'branch'; branchId: string } {
+    if (subject === this.hubSubject(churchId)) return { mode: 'hub' };
+    if (!subject.startsWith('wsf:')) {
+      throw new ForbiddenException('This conversation is not part of WSF Connect');
+    }
+    const branchId = subject.slice(4);
+    if (!branchId || branchId.startsWith('hub:')) {
+      throw new ForbiddenException('This conversation is not part of WSF Connect');
+    }
+    return { mode: 'branch', branchId };
+  }
+
+  private shouldUseHubConnect(ctx: MinistryCellsResolved): boolean {
+    if (isMinistryCellsHubManager(ctx)) return true;
+    const scope = hubScopeRole(ctx);
+    return scope === 'provincialLeader' || scope === 'districtLeader' || scope === 'zonalLeader';
+  }
+
+  private async requireCellBranch(user: AuthUser, churchId: string) {
     const ctx = await this.access.assertCanAccess(user, churchId);
+    if (this.shouldUseHubConnect(ctx)) {
+      throw new ForbiddenException('This action is limited to a single cell’s minister, assistant, or secretary');
+    }
     if (ctx.role !== 'cellLeader') {
       throw new ForbiddenException('WSF Connect is limited to this cell’s minister, assistant, and secretary');
     }
@@ -35,6 +70,190 @@ export class WsfConnectService {
     });
     if (!branch) throw new NotFoundException('Cell not found');
     return branch;
+  }
+
+  private orgUnitKind(levelKey: string) {
+    if (levelKey === 'ZONE') return 'Zonal leader';
+    if (levelKey === 'DISTRICT') return 'District leader';
+    if (levelKey === 'PROVINCE') return 'Provincial org leader';
+    return 'Org leader';
+  }
+
+  private async hubRecipientsMap(churchId: string, ctx: MinistryCellsResolved): Promise<Map<string, WsfConnectPerson>> {
+    const people = new Map<string, WsfConnectPerson>();
+    const branchWhere = cellBranchWhereForContext(churchId, ctx);
+    const branches = await this.prisma.cellBranch.findMany({
+      where: branchWhere,
+      select: { id: true, name: true, leaderUserId: true, provinceId: true },
+    });
+    const branchIds = branches.map((row) => row.id);
+    const provinceIds = Array.from(new Set(branches.map((row) => row.provinceId).filter(Boolean))) as string[];
+
+    const [
+      staff,
+      deputies,
+      contacts,
+      provinces,
+      orgUnits,
+    ] = await Promise.all([
+      this.prisma.user.findMany({
+        where: {
+          churchId,
+          isActive: true,
+          roles: {
+            some: { role: { name: { in: ['ADMIN', 'PASTOR', 'WSF_ADMIN', 'WSF_LEAD_PASTOR'] } } },
+          },
+        },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+          roles: { select: { role: { select: { name: true } } } },
+        },
+      }),
+      branchIds.length
+        ? this.prisma.cellLeadershipDeputy.findMany({
+            where: { churchId, branchId: { in: branchIds } },
+            select: {
+              user: { select: { id: true, firstName: true, lastName: true, email: true, isActive: true } },
+              role: true,
+            },
+          })
+        : Promise.resolve([]),
+      branchIds.length
+        ? this.prisma.cellWorkforceContact.findMany({
+            where: { churchId, branchId: { in: branchIds } },
+            select: { user: { select: { id: true, firstName: true, lastName: true, email: true, isActive: true } } },
+          })
+        : Promise.resolve([]),
+      provinceIds.length
+        ? this.prisma.cellProvince.findMany({
+            where: { churchId, id: { in: provinceIds } },
+            select: { leaderUserId: true },
+          })
+        : Promise.resolve([]),
+      this.prisma.cellOrgUnit.findMany({
+        where: {
+          churchId,
+          ...(ctx.scopedZoneOrgUnitIds.length &&
+          (hubScopeRole(ctx) === 'zonalLeader' || hubScopeRole(ctx) === 'districtLeader')
+            ? { id: { in: ctx.scopedZoneOrgUnitIds } }
+            : {}),
+        },
+        select: {
+          leaderUserId: true,
+          levelKey: true,
+          leader: { select: { id: true, firstName: true, lastName: true, email: true, isActive: true } },
+        },
+      }),
+    ]);
+
+    for (const person of staff) {
+      const names = person.roles.map((row) => row.role.name);
+      let kind = 'Church Admin';
+      if (names.includes('WSF_LEAD_PASTOR')) kind = 'WSF Lead Pastor';
+      else if (names.includes('WSF_ADMIN')) kind = 'WSF Secretary';
+      else if (names.includes('PASTOR')) kind = 'Pastor';
+      people.set(person.id, {
+        id: person.id,
+        name: `${person.firstName} ${person.lastName}`.trim(),
+        email: person.email,
+        kind,
+      });
+    }
+
+    for (const branch of branches) {
+      if (!branch.leaderUserId || people.has(branch.leaderUserId)) continue;
+      const leader = await this.prisma.user.findFirst({
+        where: { id: branch.leaderUserId, churchId, isActive: true },
+        select: { id: true, firstName: true, lastName: true, email: true },
+      });
+      if (leader) {
+        people.set(leader.id, {
+          id: leader.id,
+          name: `${leader.firstName} ${leader.lastName}`.trim(),
+          email: leader.email,
+          kind: `Cell minister (${branch.name})`,
+        });
+      }
+    }
+
+    const provinceLeaderIds = provinces.map((row) => row.leaderUserId).filter(Boolean) as string[];
+    if (provinceLeaderIds.length) {
+      const provincialUsers = await this.prisma.user.findMany({
+        where: { id: { in: provinceLeaderIds }, churchId, isActive: true },
+        select: { id: true, firstName: true, lastName: true, email: true },
+      });
+      for (const leader of provincialUsers) {
+        if (people.has(leader.id)) continue;
+        people.set(leader.id, {
+          id: leader.id,
+          name: `${leader.firstName} ${leader.lastName}`.trim(),
+          email: leader.email,
+          kind: 'Provincial leader',
+        });
+      }
+    }
+
+    for (const unit of orgUnits) {
+      if (!unit.leaderUserId || !unit.leader?.isActive || people.has(unit.leader.id)) continue;
+      people.set(unit.leader.id, {
+        id: unit.leader.id,
+        name: `${unit.leader.firstName} ${unit.leader.lastName}`.trim(),
+        email: unit.leader.email,
+        kind: this.orgUnitKind(unit.levelKey),
+      });
+    }
+
+    for (const row of deputies) {
+      if (!row.user.isActive || people.has(row.user.id)) continue;
+      const label = row.role === 'SECRETARY' ? 'Cell secretary' : 'Cell assistant';
+      people.set(row.user.id, {
+        id: row.user.id,
+        name: `${row.user.firstName} ${row.user.lastName}`.trim(),
+        email: row.user.email,
+        kind: label,
+      });
+    }
+
+    for (const row of contacts) {
+      if (!row.user.isActive || people.has(row.user.id)) continue;
+      people.set(row.user.id, {
+        id: row.user.id,
+        name: `${row.user.firstName} ${row.user.lastName}`.trim(),
+        email: row.user.email,
+        kind: 'Assigned leader',
+      });
+    }
+
+    return people;
+  }
+
+  private async assertHubPair(user: AuthUser, churchId: string, otherId: string): Promise<Map<string, WsfConnectPerson>> {
+    const ctx = await this.access.assertCanAccess(user, churchId);
+    if (!this.shouldUseHubConnect(ctx)) {
+      throw new ForbiddenException('This conversation stays within your WSF operations scope');
+    }
+    const people = await this.hubRecipientsMap(churchId, ctx);
+    if (!people.has(otherId)) {
+      throw new ForbiddenException('This person is not in your WSF Connect list');
+    }
+    if (!people.has(user.userId)) {
+      const self = await this.prisma.user.findFirst({
+        where: { id: user.userId, churchId, isActive: true },
+        select: { id: true, firstName: true, lastName: true, email: true },
+      });
+      if (self) {
+        people.set(self.id, {
+          id: self.id,
+          name: `${self.firstName} ${self.lastName}`.trim(),
+          email: self.email,
+          kind: 'You',
+        });
+      }
+    }
+    return people;
   }
 
   private async allowedIds(churchId: string, branchId: string, provinceLeaderId: string | null) {
@@ -58,7 +277,7 @@ export class WsfConnectService {
         select: { user: { select: { id: true, firstName: true, lastName: true, email: true, isActive: true } } },
       }),
     ]);
-    const people = new Map<string, { id: string; name: string; email: string; kind: string }>();
+    const people = new Map<string, WsfConnectPerson>();
     for (const person of staff) {
       const names = person.roles.map((row) => row.role.name);
       people.set(person.id, {
@@ -106,6 +325,8 @@ export class WsfConnectService {
       return { show: true, canAssign: true };
     }
     if (ctx.role === 'provincialLeader' && !ctx.isDeputy) return { show: true, canAssign: false };
+    if (ctx.role === 'districtLeader' && !ctx.isDeputy) return { show: true, canAssign: false };
+    if (ctx.role === 'zonalLeader' && !ctx.isDeputy) return { show: true, canAssign: false };
     if (ctx.role === 'cellLeader' && !ctx.isDeputy) return { show: true, canAssign: false };
     if (ctx.role === 'cellLeader' && (ctx.deputyRole === 'ASSISTANT' || ctx.deputyRole === 'SECRETARY')) {
       return { show: true, canAssign: false };
@@ -131,12 +352,18 @@ export class WsfConnectService {
   }
 
   async recipients(user: AuthUser, churchId: string) {
-    const branch = await this.cell(user, churchId);
-    const people = await this.allowedIds(churchId, branch.id, branch.province?.leaderUserId ?? null);
+    const ctx = await this.access.assertCanAccess(user, churchId);
+    let people: Map<string, WsfConnectPerson>;
+    if (this.shouldUseHubConnect(ctx)) {
+      people = await this.hubRecipientsMap(churchId, ctx);
+    } else {
+      const branch = await this.requireCellBranch(user, churchId);
+      people = await this.allowedIds(churchId, branch.id, branch.province?.leaderUserId ?? null);
+    }
     return [...people.values()].filter((person) => person.id !== user.userId).sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  private async assertPair(user: AuthUser, churchId: string, otherId: string, branchId: string) {
+  private async assertBranchPair(user: AuthUser, churchId: string, otherId: string, branchId: string) {
     const branch = await this.prisma.cellBranch.findFirst({
       where: { id: branchId, churchId },
       select: { id: true, leaderUserId: true, province: { select: { leaderUserId: true } } },
@@ -161,6 +388,17 @@ export class WsfConnectService {
     throw new ForbiddenException('This conversation stays with the cell leaders and the Connect list');
   }
 
+  private async assertConversationPair(
+    user: AuthUser,
+    churchId: string,
+    subject: string,
+    otherId: string,
+  ): Promise<Map<string, WsfConnectPerson>> {
+    const parsed = this.parseWsfSubject(subject, churchId);
+    if (parsed.mode === 'hub') return this.assertHubPair(user, churchId, otherId);
+    return this.assertBranchPair(user, churchId, otherId, parsed.branchId);
+  }
+
   async threads(user: AuthUser, churchId: string) {
     const rows = await this.prisma.conversation.findMany({
       where: {
@@ -174,10 +412,10 @@ export class WsfConnectService {
     });
     const visible = [];
     for (const row of rows) {
-      const branchId = row.subject?.slice(4) ?? '';
+      if (!row.subject) continue;
       const otherId = row.participantAId === user.userId ? row.participantBId : row.participantAId;
       try {
-        const people = await this.assertPair(user, churchId, otherId, branchId);
+        const people = await this.assertConversationPair(user, churchId, row.subject, otherId);
         const person = people.get(otherId);
         visible.push({
           id: row.id,
@@ -193,10 +431,20 @@ export class WsfConnectService {
   }
 
   async openThread(user: AuthUser, churchId: string, recipientUserId: string) {
-    const branch = await this.cell(user, churchId);
-    await this.assertPair(user, churchId, recipientUserId, branch.id);
+    if (recipientUserId === user.userId) {
+      throw new BadRequestException('Choose someone else to message');
+    }
+    const ctx = await this.access.assertCanAccess(user, churchId);
+    let subject: string;
+    if (this.shouldUseHubConnect(ctx)) {
+      subject = this.hubSubject(churchId);
+      await this.assertHubPair(user, churchId, recipientUserId);
+    } else {
+      const branch = await this.requireCellBranch(user, churchId);
+      subject = `wsf:${branch.id}`;
+      await this.assertBranchPair(user, churchId, recipientUserId, branch.id);
+    }
     const [participantAId, participantBId] = this.pair(user.userId, recipientUserId);
-    const subject = `wsf:${branch.id}`;
     const existing = await this.prisma.conversation.findUnique({
       where: { churchId_participantAId_participantBId: { churchId, participantAId, participantBId } },
     });
@@ -222,7 +470,7 @@ export class WsfConnectService {
     });
     if (!conversation?.subject) throw new NotFoundException('Conversation not found');
     const otherId = conversation.participantAId === user.userId ? conversation.participantBId : conversation.participantAId;
-    const people = await this.assertPair(user, churchId, otherId, conversation.subject.slice(4));
+    const people = await this.assertConversationPair(user, churchId, conversation.subject, otherId);
     return { conversation, otherId, people };
   }
 
@@ -291,17 +539,21 @@ export class WsfConnectService {
     return message;
   }
 
-  async calendar(user: AuthUser, churchId: string, month: string) {
-    if (!/^\d{4}-\d{2}$/.test(month)) throw new BadRequestException('Choose a month');
-    const branch = await this.cell(user, churchId);
+  private async calendarForMonth(
+    churchId: string,
+    month: string,
+    branchIds: string[],
+  ) {
     const [year, monthIndex] = month.split('-').map(Number);
     const from = new Date(Date.UTC(year, monthIndex - 1, 1));
     const to = new Date(Date.UTC(year, monthIndex, 1));
     const [members, events] = await Promise.all([
-      this.prisma.cellBranchMember.findMany({
-        where: { churchId, branchId: branch.id, member: { deletedAt: null } },
-        select: { member: { select: { firstName: true, lastName: true, dateOfBirth: true } } },
-      }),
+      branchIds.length
+        ? this.prisma.cellBranchMember.findMany({
+            where: { churchId, branchId: { in: branchIds }, member: { deletedAt: null } },
+            select: { member: { select: { firstName: true, lastName: true, dateOfBirth: true } } },
+          })
+        : Promise.resolve([]),
       this.prisma.churchCalendarEvent.findMany({
         where: { churchId, startsAt: { gte: from, lt: to } },
         select: { title: true, startsAt: true },
@@ -320,14 +572,32 @@ export class WsfConnectService {
     });
   }
 
+  async calendar(user: AuthUser, churchId: string, month: string) {
+    if (!/^\d{4}-\d{2}$/.test(month)) throw new BadRequestException('Choose a month');
+    const ctx = await this.access.assertCanAccess(user, churchId);
+    if (this.shouldUseHubConnect(ctx)) {
+      const branches = await this.prisma.cellBranch.findMany({
+        where: cellBranchWhereForContext(churchId, ctx),
+        select: { id: true },
+      });
+      return this.calendarForMonth(
+        churchId,
+        month,
+        branches.map((row) => row.id),
+      );
+    }
+    const branch = await this.requireCellBranch(user, churchId);
+    return this.calendarForMonth(churchId, month, [branch.id]);
+  }
+
   async invite(user: AuthUser, churchId: string) {
-    const branch = await this.cell(user, churchId);
+    const branch = await this.requireCellBranch(user, churchId);
     const row = await this.prisma.cellWsfInvite.findUnique({ where: { branchId: branch.id } });
     return { body: row?.body ?? '', scheduledAt: row?.scheduledAt?.toISOString() ?? null };
   }
 
   async sendInvite(user: AuthUser, churchId: string, input: { body: string; sendAt?: string }) {
-    const branch = await this.cell(user, churchId);
+    const branch = await this.requireCellBranch(user, churchId);
     const sendAt = input.sendAt ? new Date(input.sendAt) : null;
     if (sendAt && Number.isNaN(sendAt.getTime())) throw new BadRequestException('Choose a date and time');
     const saved = await this.prisma.cellWsfInvite.upsert({
@@ -412,6 +682,7 @@ export class WsfConnectService {
 
   async assignContact(user: AuthUser, churchId: string, branchId: string, userId: string) {
     await this.access.assertLeadership(user, churchId);
+    await this.access.assertBranchAccess(user, churchId, branchId);
     const [branch, person] = await Promise.all([
       this.prisma.cellBranch.findFirst({ where: { id: branchId, churchId }, select: { id: true } }),
       this.prisma.user.findFirst({ where: { id: userId, churchId, isActive: true }, select: { id: true } }),

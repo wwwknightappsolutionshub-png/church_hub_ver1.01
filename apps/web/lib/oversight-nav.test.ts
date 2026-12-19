@@ -88,7 +88,19 @@ describe('resolveOversightMenu', () => {
     });
     expect(menu.mode).toBe('wsf-command');
     expect(menu.leadership?.map((item) => item.label)).toContain('Command Centre');
-    expect(menu.leadership?.map((item) => item.label)).toContain('Ministry/Cells');
+    expect(menu.leadership?.map((item) => item.label)).toContain('All Cells');
+    expect(menu.leadership?.map((item) => item.label)).toContain('Outreach');
+    expect(menu.leadership?.map((item) => item.label)).toContain('Cell Calendar');
+  });
+
+  it('shows WSF operations nav on outreach for command centre users', () => {
+    const menu = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/outreach',
+      isWsfCommandCentreUser: true,
+    });
+    expect(menu.mode).toBe('wsf-command');
+    expect(menu.leadership?.map((item) => item.label)).toContain('Morning Prayer (CHOP)');
   });
 
   it('keeps church admin and pastor on their existing menu', () => {

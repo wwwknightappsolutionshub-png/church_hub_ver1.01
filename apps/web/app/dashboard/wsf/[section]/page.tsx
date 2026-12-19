@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 const MAP: Record<string, string> = {
   dashboard: '/dashboard/cell-minister',
   connect: '/dashboard/cell-minister/connect',
-  calendar: '/dashboard/cell-minister/calendar',
+  calendar: '/dashboard/wsf/calendar',
   invite: '/dashboard/cell-minister/invite',
 };
 
