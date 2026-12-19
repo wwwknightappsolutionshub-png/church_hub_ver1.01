@@ -10,6 +10,11 @@ import { CellPersonPicker } from '@/components/ministry-cells/CellPersonPicker';
 import { Button } from '@/components/ui/button';
 import { FormSelect } from '@/components/ui/form-select';
 import { Label } from '@/components/ui/label';
+import {
+  DashboardOverlayPortal,
+  dashboardModalPanelClassName,
+  dashboardOverlayCenterClassName,
+} from '@/components/ui/dashboard-overlay-portal';
 
 type UnassignedBranch = {
   id: string;
@@ -39,8 +44,6 @@ export function CreateCellMinisterModal({
     '/ministry-cells/branches/unassigned',
     { enabled: open },
   );
-
-  if (!open) return null;
 
   const handleClose = () => {
     setBranchId('');
@@ -74,12 +77,10 @@ export function CreateCellMinisterModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[130] flex items-center justify-center bg-black/40 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
-      onClick={handleClose}
-    >
+    <DashboardOverlayPortal open={open} lockScroll>
+      <div className={dashboardOverlayCenterClassName('bg-black/40')} onClick={handleClose}>
       <div
-        className="flex max-h-[min(85dvh,calc(100dvh-5rem))] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-background shadow-xl"
+        className={dashboardModalPanelClassName()}
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-cell-minister-title"
@@ -160,5 +161,6 @@ export function CreateCellMinisterModal({
         </form>
       </div>
     </div>
+    </DashboardOverlayPortal>
   );
 }

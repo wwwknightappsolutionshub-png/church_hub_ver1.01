@@ -6,6 +6,11 @@ import { Menu, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { landingTouchControl } from './church-landing-classes';
 import { cn } from '@/lib/utils';
+import {
+  DashboardOverlayPortal,
+  DASHBOARD_OVERLAY_Z,
+  DASHBOARD_OVERLAY_SCROLL_CN,
+} from '@/components/ui/dashboard-overlay-portal';
 
 export type ChurchNavLink = { href: string; label: string };
 
@@ -19,15 +24,6 @@ export function ChurchLandingMobileNav({
   churchName: string;
 }) {
   const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, [open]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -61,8 +57,8 @@ export function ChurchLandingMobileNav({
         {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
       </button>
 
-      {open && (
-        <div className="fixed inset-0 z-50 md:hidden" role="presentation">
+      <DashboardOverlayPortal open={open} lockScroll>
+        <div className={cn('fixed inset-0 md:hidden', DASHBOARD_OVERLAY_Z)} role="presentation">
           <button
             type="button"
             className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
@@ -71,7 +67,7 @@ export function ChurchLandingMobileNav({
           />
           <nav
             id="church-mobile-nav"
-            className="church-mobile-nav-sheet absolute inset-x-0 bottom-0 flex max-h-[min(85dvh,560px)] flex-col overflow-hidden rounded-t-3xl border-t border-border bg-card shadow-2xl"
+            className="church-mobile-nav-sheet absolute inset-x-0 bottom-0 z-10 flex max-h-[min(85dvh,560px)] flex-col overflow-hidden rounded-t-3xl border-t border-border bg-card shadow-2xl"
             aria-label={`${churchName} navigation`}
           >
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
@@ -85,7 +81,7 @@ export function ChurchLandingMobileNav({
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <ul className="flex-1 overflow-y-auto px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+            <ul className={cn('flex-1 px-3 py-2', DASHBOARD_OVERLAY_SCROLL_CN)}>
               {navLinks.map((link) => (
                 <li key={link.href}>
                   <a
@@ -114,7 +110,7 @@ export function ChurchLandingMobileNav({
             </div>
           </nav>
         </div>
-      )}
+      </DashboardOverlayPortal>
     </div>
   );
 }

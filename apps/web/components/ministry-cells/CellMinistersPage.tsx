@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, ExternalLink, Loader2, Plus, Users } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/lib/api-errors';
@@ -14,8 +15,8 @@ import { CreateCellBranchModal } from '@/components/ministry-cells/CreateCellBra
 import { CreateCellMinisterModal } from '@/components/ministry-cells/CreateCellMinisterModal';
 import { CreateProvinceModal } from '@/components/ministry-cells/CreateProvinceModal';
 import type { MinistryCellsContext } from '@/components/ministry-cells/types';
-import { MinistryCellsAddMenu } from '@/components/ministry-cells/MinistryCellsAddMenu';
 import { MinistryCellsLeadershipNav } from '@/components/ministry-cells/MinistryCellsLeadershipNav';
+import { ScrollableTabStrip } from '@/components/ui/scrollable-tab-strip';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 
@@ -48,6 +49,7 @@ function formatAttendance(row: CellMinisterApiRow) {
 
 export function CellMinistersPage() {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const [showProvinceModal, setShowProvinceModal] = useState(false);
   const [showCellBranchModal, setShowCellBranchModal] = useState(false);
   const [showCellModal, setShowCellModal] = useState(false);
@@ -77,6 +79,16 @@ export function CellMinistersPage() {
 
   const loading = ctxLoading || (allowed && ministersLoading);
   const error = ctxError || ministersError;
+  const canViewOrg =
+    ctx?.canViewOrgStructure ?? (ctx?.role === 'admin' || ctx?.role === 'pastor');
+
+  const openProvincialMinister = () => {
+    if (ctx?.orgHierarchyEnabled && canViewOrg) {
+      router.push('/dashboard/ministry-cells?tab=org');
+      return;
+    }
+    setShowProvinceModal(true);
+  };
 
   return (
     <EnterpriseShell>
@@ -85,7 +97,11 @@ export function CellMinistersPage() {
         title="Cell Ministers"
         description="Assigned cell leaders across your church — Lookup opens the cell dashboard."
         badge={
-          <div className="flex w-full max-w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:w-auto sm:flex-wrap sm:justify-end sm:gap-2 [&::-webkit-scrollbar]:hidden">
+          <ScrollableTabStrip
+            tone="inverse"
+            className="w-full max-w-full min-w-0 sm:w-auto"
+            scrollerClassName="flex flex-nowrap items-center gap-1.5 sm:justify-end sm:gap-2"
+          >
             <Button
               asChild
               variant="outline"
@@ -97,54 +113,44 @@ export function CellMinistersPage() {
                 <span className="sr-only sm:not-sr-only sm:inline">Back</span>
               </Link>
             </Button>
-            <MinistryCellsLeadershipNav className="h-8 min-w-[8.5rem] border-white/30 bg-white/95 text-slate-900 sm:h-9" />
+            <MinistryCellsLeadershipNav className="h-8 min-w-[8.5rem] shrink-0 border-white/30 bg-white/95 text-slate-900 sm:h-9" />
             {ctx?.canManage ? (
               <>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-8 shrink-0 border-white/30 bg-white/10 px-2.5 text-white hover:bg-white/20 sm:h-9"
+                  className="h-8 shrink-0 whitespace-nowrap border-white/30 bg-white/10 px-2.5 text-white hover:bg-white/20 sm:h-9"
                   data-testid="new-cell-btn"
                   onClick={() => setShowCellBranchModal(true)}
                 >
                   <Plus className="h-4 w-4 shrink-0 sm:mr-1" />
-                  <span className="hidden min-[400px]:inline">New Cell</span>
+                  New Cell
                 </Button>
-                <div className="md:hidden">
-                  <MinistryCellsAddMenu
-                    className="h-8 min-w-[5.5rem] bg-white/95 text-slate-900"
-                    showWsfSecretaryOption={false}
-                    onPick={(action) => {
-                      if (action === 'cell-minister') setShowCellModal(true);
-                      else setShowProvinceModal(true);
-                    }}
-                  />
-                </div>
                 <Button
                   type="button"
                   size="sm"
                   variant="secondary"
-                  className="hidden h-8 shrink-0 border-0 bg-white px-2.5 text-slate-900 hover:bg-white/90 sm:h-9 md:inline-flex"
+                  className="h-8 shrink-0 whitespace-nowrap border-0 bg-white px-2.5 text-slate-900 hover:bg-white/90 sm:h-9"
                   data-testid="new-provincial-min-btn"
-                  onClick={() => setShowProvinceModal(true)}
+                  onClick={openProvincialMinister}
                 >
                   <Plus className="h-4 w-4 shrink-0 sm:mr-1" />
-                  <span className="hidden min-[380px]:inline sm:inline">Provincial</span>
+                  New Provincial Min
                 </Button>
                 <Button
                   type="button"
                   size="sm"
-                  className="hidden h-8 shrink-0 bg-amber-400/90 px-2.5 text-slate-900 hover:bg-amber-300 sm:h-9 md:inline-flex"
+                  className="h-8 shrink-0 whitespace-nowrap bg-amber-400/90 px-2.5 text-slate-900 hover:bg-amber-300 sm:h-9"
                   data-testid="new-cell-min-btn"
                   onClick={() => setShowCellModal(true)}
                 >
                   <Plus className="h-4 w-4 shrink-0 sm:mr-1" />
-                  <span className="hidden min-[380px]:inline sm:inline">Cell Min</span>
+                  New Cell Min
                 </Button>
               </>
             ) : null}
-          </div>
+          </ScrollableTabStrip>
         }
       />
 

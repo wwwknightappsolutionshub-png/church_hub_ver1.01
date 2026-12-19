@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo } from 'react';
-import { createPortal } from 'react-dom';
 import { Loader2, Users, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -12,6 +11,12 @@ import { displayPrivacyValue } from '@/lib/member-privacy';
 import { STATUS_LABELS, STATUS_VARIANT } from '@/lib/membership';
 import { isChurchLeadershipRole } from '@/lib/session-role';
 import { cn } from '@/lib/utils';
+import {
+  DashboardOverlayPortal,
+  DASHBOARD_OVERLAY_Z,
+  dashboardSheetPanelClassName,
+  DASHBOARD_OVERLAY_SCROLL_CN,
+} from '@/components/ui/dashboard-overlay-portal';
 
 export interface BranchListMember {
   id: string;
@@ -85,10 +90,9 @@ export function CellBranchMembersSheet({
   const thClass =
     'whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground';
 
-  if (typeof document === 'undefined') return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[200] flex items-end justify-center sm:items-center sm:p-4">
+  return (
+    <DashboardOverlayPortal open lockScroll>
+    <div className={cn('fixed inset-0 flex items-end justify-center sm:items-center sm:p-4', DASHBOARD_OVERLAY_Z)}>
       <button
         type="button"
         className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
@@ -99,7 +103,9 @@ export function CellBranchMembersSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="branch-members-title"
-        className="relative z-10 flex max-h-[min(88dvh,640px)] w-full max-w-4xl flex-col rounded-t-2xl border border-border bg-card shadow-2xl sm:rounded-2xl"
+        className={dashboardSheetPanelClassName(
+          'relative z-10 max-w-4xl border border-border bg-card shadow-2xl max-h-[min(88dvh,640px)]',
+        )}
       >
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="flex items-start gap-3">
@@ -125,7 +131,7 @@ export function CellBranchMembersSheet({
           </Button>
         </div>
 
-        <div className="flex-1 overflow-auto">
+        <div className={cn('flex-1 overflow-auto', DASHBOARD_OVERLAY_SCROLL_CN)}>
           {isLoading ? (
             <div className="flex items-center justify-center gap-2 px-5 py-12 text-sm text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin" />
@@ -141,7 +147,7 @@ export function CellBranchMembersSheet({
             </p>
           ) : (
             <table className="w-full min-w-[640px] text-sm">
-              <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur-sm">
+              <thead className="sticky top-0 z-10 bg-muted">
                 <tr className="border-b border-border">
                   <th className={thClass}>Member name</th>
                   <th className={thClass}>Family</th>
@@ -187,13 +193,13 @@ export function CellBranchMembersSheet({
           )}
         </div>
 
-        <div className="border-t border-border px-5 py-3">
+        <div className="shrink-0 border-t border-border px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <Button variant="outline" className="w-full sm:w-auto" onClick={onClose}>
             Close
           </Button>
         </div>
       </div>
-    </div>,
-    document.body,
+    </div>
+    </DashboardOverlayPortal>
   );
 }

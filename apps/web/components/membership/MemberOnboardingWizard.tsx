@@ -23,6 +23,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { FormSelect } from '@/components/ui/form-select';
+import {
+  DashboardOverlayPortal,
+  dashboardModalPanelClassName,
+  dashboardOverlayCenterClassName,
+  DASHBOARD_OVERLAY_SCROLL_CN,
+} from '@/components/ui/dashboard-overlay-portal';
 
 interface FamilyOption {
   id: string;
@@ -251,8 +257,9 @@ export function MemberOnboardingWizard({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-elevated">
+    <DashboardOverlayPortal open lockScroll>
+      <div className={dashboardOverlayCenterClassName('bg-black/50')}>
+      <div className={dashboardModalPanelClassName('max-w-2xl border border-border bg-card shadow-elevated')}>
         <div className="border-b border-border px-6 py-4">
           <h2 className="font-heading text-xl font-bold">Member onboarding</h2>
           <p className="text-sm text-muted-foreground">Digital workflow — Visitor to New Member</p>
@@ -273,7 +280,7 @@ export function MemberOnboardingWizard({
           </p>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5">
+        <div className={cn('flex-1 px-6 py-5', DASHBOARD_OVERLAY_SCROLL_CN)}>
           {step === 1 && (
             <div className="grid gap-3 sm:grid-cols-2">
               <Input
@@ -469,6 +476,7 @@ export function MemberOnboardingWizard({
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </DashboardOverlayPortal>
   );
 }

@@ -16,6 +16,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { FormSelect } from '@/components/ui/form-select';
+import {
+  DashboardOverlayPortal,
+  dashboardOverlayCenterClassName,
+  DASHBOARD_OVERLAY_SCROLL_CN,
+} from '@/components/ui/dashboard-overlay-portal';
 
 interface PublicMentor {
   id: string;
@@ -288,8 +293,8 @@ export function KonnectMentorshipPanel() {
         </Button>
       </div>
 
-      {showMentorForm && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
+      <DashboardOverlayPortal open={showMentorForm} lockScroll>
+        <div className={dashboardOverlayCenterClassName()}>
           <button
             type="button"
             className="absolute inset-0 bg-black/50 backdrop-blur-sm"
@@ -300,7 +305,11 @@ export function KonnectMentorshipPanel() {
             }}
           />
           <Card
-            className="relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto border-slate-200 shadow-2xl"
+            className={cn(
+              'relative z-10 w-full max-w-lg border-slate-200 shadow-2xl',
+              DASHBOARD_OVERLAY_SCROLL_CN,
+              'max-h-[min(92dvh,calc(100dvh-env(safe-area-inset-top)-0.5rem))] overflow-y-auto',
+            )}
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
           >
@@ -372,7 +381,7 @@ export function KonnectMentorshipPanel() {
             </CardContent>
           </Card>
         </div>
-      )}
+      </DashboardOverlayPortal>
 
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">

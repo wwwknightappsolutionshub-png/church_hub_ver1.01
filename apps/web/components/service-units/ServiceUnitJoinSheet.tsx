@@ -12,6 +12,10 @@ import {
 } from '@/lib/contact-validation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  DashboardOverlayPortal,
+  dashboardOverlayCenterClassName,
+} from '@/components/ui/dashboard-overlay-portal';
 
 interface ServiceUnitJoinSheetProps {
   unitId: string;
@@ -44,8 +48,6 @@ export function ServiceUnitJoinSheet({
     phone: defaultValues?.phone ?? '',
     motivation: '',
   });
-
-  if (!open) return null;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,14 +86,15 @@ export function ServiceUnitJoinSheet({
   };
 
   return (
-    <>
-      <button
-        type="button"
-        className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm"
-        aria-label="Close"
-        onClick={onClose}
-      />
-      <div className="fixed inset-x-4 top-[10%] z-50 mx-auto max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl md:inset-x-auto">
+    <DashboardOverlayPortal open={open} lockScroll>
+      <div className={dashboardOverlayCenterClassName('items-start pt-[10%] sm:items-center sm:pt-0')}>
+        <button
+          type="button"
+          className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
+          aria-label="Close"
+          onClick={onClose}
+        />
+        <div className="relative z-10 mx-auto w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="font-heading text-lg font-bold">Join {unitName}</h2>
@@ -142,7 +145,8 @@ export function ServiceUnitJoinSheet({
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Submit for approval'}
           </Button>
         </form>
+        </div>
       </div>
-    </>
+    </DashboardOverlayPortal>
   );
 }

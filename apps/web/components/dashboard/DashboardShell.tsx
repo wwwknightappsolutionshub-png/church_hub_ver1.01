@@ -1203,7 +1203,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
 
         <div
           className={cn(
-            'flex min-h-[100dvh] min-w-0 flex-1 flex-col transition-[padding] duration-200',
+            'flex min-h-[100dvh] min-w-0 flex-1 flex-col transition-[padding] duration-200 max-xl:h-[100dvh] max-xl:max-h-[100dvh] max-xl:min-h-0 max-xl:overflow-hidden',
             sidebarExpanded ? 'xl:pl-64' : 'xl:pl-16',
           )}
         >
@@ -1303,7 +1303,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
             id="main-content"
             tabIndex={-1}
             className={cn(
-              'app-main membership-hub-root flex-1 overflow-x-hidden focus:outline-none',
+              'app-main membership-hub-root min-h-0 flex-1 overflow-x-hidden overflow-y-auto focus:outline-none overscroll-y-contain',
               showMobileApp && 'pb-[calc(4.25rem+env(safe-area-inset-bottom))] xl:pb-0',
             )}
           >

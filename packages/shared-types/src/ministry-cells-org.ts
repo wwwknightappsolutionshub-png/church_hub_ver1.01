@@ -57,6 +57,11 @@ export const ReparentCellOrgUnitSchema = z.object({
   parentId: z.string().uuid().nullable(),
 });
 
+export const ReplaceOrgMinisterSchema = z.object({
+  replacementUserId: z.string().uuid(),
+});
+export type ReplaceOrgMinisterInput = z.infer<typeof ReplaceOrgMinisterSchema>;
+
 export const PatchCellOrgUnitSchema = z.object({
   name: z.string().min(1).max(120).optional(),
   leaderUserId: z.string().uuid().nullable().optional(),

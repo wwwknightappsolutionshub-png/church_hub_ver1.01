@@ -25,6 +25,11 @@ import { useModuleHeroStickyTitle } from '@/components/layout/useStickyModuleTit
 import type { HubCardItem, HubKind, HubListResponse } from './hub-types';
 import { HUB_THEMES } from './hub-themes';
 import { HubDetailModal } from './HubDetailModal';
+import {
+  DashboardOverlayPortal,
+  dashboardOverlayCenterClassName,
+  DASHBOARD_OVERLAY_SCROLL_CN,
+} from '@/components/ui/dashboard-overlay-portal';
 
 interface HubBoardProps {
   type: HubKind;
@@ -260,14 +265,21 @@ export function HubBoard({ type, title, description, hubPath }: HubBoardProps) {
         </div>
 
         {showForm && (
-          <>
+          <DashboardOverlayPortal open lockScroll>
+            <div className={dashboardOverlayCenterClassName('items-end pb-3 sm:items-start sm:pt-[10%]')}>
             <button
               type="button"
-              className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
+              className="absolute inset-0 bg-black/50 backdrop-blur-sm"
               onClick={() => setShowForm(false)}
               aria-label="Close form"
             />
-            <div className="fixed inset-x-3 bottom-3 z-50 mx-auto max-h-[85dvh] max-w-lg overflow-y-auto rounded-2xl border bg-card p-5 shadow-2xl sm:inset-x-auto sm:bottom-auto sm:top-[10%]">
+            <div
+              className={cn(
+                'relative z-10 mx-auto w-full max-w-lg rounded-2xl border bg-card p-5 shadow-2xl',
+                DASHBOARD_OVERLAY_SCROLL_CN,
+                'max-h-[85dvh] overflow-y-auto',
+              )}
+            >
               <h2 className="font-heading text-lg font-bold">
                 {type === 'prayer' ? 'Request Prayer Support' : 'New testimony'}
               </h2>
@@ -357,7 +369,8 @@ export function HubBoard({ type, title, description, hubPath }: HubBoardProps) {
                 </Button>
               </form>
             </div>
-          </>
+            </div>
+          </DashboardOverlayPortal>
         )}
 
         {canModerateHub && type === 'prayer' && (pendingBoard.length > 0 || pendingPrivate.length > 0) && (

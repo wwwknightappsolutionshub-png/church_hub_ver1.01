@@ -468,7 +468,9 @@ export class MinistryCellsAccessService {
   async assertLeadership(user: AuthUser, churchId: string) {
     const ctx = await this.assertCanAccess(user, churchId);
     if (!isMinistryCellsHubManager(ctx)) {
-      throw new ForbiddenException('Church admin or pastor access required');
+      throw new ForbiddenException(
+        'Church admin, pastor, WSF admin, or WSF lead pastor access required',
+      );
     }
     return ctx;
   }

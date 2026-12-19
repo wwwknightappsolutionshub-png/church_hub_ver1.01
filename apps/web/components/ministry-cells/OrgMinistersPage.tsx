@@ -1,8 +1,10 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ExternalLink, Loader2, Users } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, ExternalLink, Loader2, Trash2, Users } from 'lucide-react';
 import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import {
@@ -10,6 +12,7 @@ import {
   EnterpriseShell,
 } from '@/components/layout/EnterpriseModuleShell';
 import { MinistryCellsLeadershipNav } from '@/components/ministry-cells/MinistryCellsLeadershipNav';
+import { ReplaceOrgMinisterModal } from '@/components/ministry-cells/ReplaceOrgMinisterModal';
 import type { MinistryCellsContext } from '@/components/ministry-cells/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -23,6 +26,8 @@ type OrgMinisterRow = {
   parentName: string | null;
   createdAt: string;
   referencePostcode: string | null;
+  leaderUserId?: string | null;
+  provinceId?: string | null;
 };
 
 const PAGE_META: Record<
@@ -63,6 +68,8 @@ function formatDate(value?: string | null) {
 export function OrgMinistersPage({ level }: { level: OrgMinisterLevel }) {
   const meta = PAGE_META[level];
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const [deleteRow, setDeleteRow] = useState<OrgMinisterRow | null>(null);
 
   const { data: ctx, isLoading: ctxLoading, error: ctxError } = useApiQuery<MinistryCellsContext>(
     ['ministry-cells', 'context'],
@@ -87,6 +94,12 @@ export function OrgMinistersPage({ level }: { level: OrgMinisterLevel }) {
   const error = ctxError || ministersError;
   const needsOrg =
     level !== 'province' && ctx && !ctx.orgHierarchyEnabled && ministers.length === 0;
+  const canDelete = ctx?.canManage === true;
+
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ['ministry-cells', 'ministers', 'org', level] });
+    void queryClient.invalidateQueries({ queryKey: ['ministry-cells'] });
+  };
 
   return (
     <EnterpriseShell>
@@ -155,7 +168,7 @@ export function OrgMinistersPage({ level }: { level: OrgMinisterLevel }) {
                   </li>
                 ) : null}
                 {ministers.map((row, index) => (
-                  <li key={row.id} className="space-y-2 p-4">
+                  <li key={`${row.id}-${row.leaderUserId ?? index}`} className="space-y-2 p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="font-medium">{row.ministerName}</p>
@@ -177,12 +190,26 @@ export function OrgMinistersPage({ level }: { level: OrgMinisterLevel }) {
                         <dd>{row.referencePostcode || '—'}</dd>
                       </div>
                     </dl>
-                    <Button asChild size="sm" variant="outline" className="h-9 w-full">
-                      <Link href="/dashboard/ministry-cells?tab=org">
-                        <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-                        Org structure
-                      </Link>
-                    </Button>
+                    <div className="flex gap-2">
+                      <Button asChild size="sm" variant="outline" className="h-9 flex-1">
+                        <Link href="/dashboard/ministry-cells?tab=org">
+                          <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                          Org structure
+                        </Link>
+                      </Button>
+                      {canDelete ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-9 text-destructive"
+                          onClick={() => setDeleteRow(row)}
+                        >
+                          <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                          Delete
+                        </Button>
+                      ) : null}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -197,19 +224,20 @@ export function OrgMinistersPage({ level }: { level: OrgMinisterLevel }) {
                       <th className="px-3 py-3 font-semibold">Created</th>
                       <th className="px-3 py-3 font-semibold">Postcode</th>
                       <th className="px-3 py-3 font-semibold">Org</th>
+                      {canDelete ? <th className="px-3 py-3 font-semibold">Actions</th> : null}
                     </tr>
                   </thead>
                   <tbody>
                     {ministers.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-3 py-10 text-center text-sm text-muted-foreground">
+                        <td colSpan={canDelete ? 8 : 7} className="px-3 py-10 text-center text-sm text-muted-foreground">
                           No {meta.unitLabel.toLowerCase()} ministers assigned yet.
                         </td>
                       </tr>
                     ) : (
                       ministers.map((row, index) => (
                         <tr
-                          key={row.id}
+                          key={`${row.id}-${row.leaderUserId ?? index}`}
                           className="border-t border-border/70 odd:bg-background even:bg-muted/10"
                         >
                           <td className="px-3 py-2.5 tabular-nums text-muted-foreground">{index + 1}</td>
@@ -226,6 +254,20 @@ export function OrgMinistersPage({ level }: { level: OrgMinisterLevel }) {
                               </Link>
                             </Button>
                           </td>
+                          {canDelete ? (
+                            <td className="px-3 py-2.5">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-8 text-destructive"
+                                onClick={() => setDeleteRow(row)}
+                              >
+                                <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                                Delete
+                              </Button>
+                            </td>
+                          ) : null}
                         </tr>
                       ))
                     )}
@@ -236,6 +278,14 @@ export function OrgMinistersPage({ level }: { level: OrgMinisterLevel }) {
           </Card>
         )}
       </div>
+
+      <ReplaceOrgMinisterModal
+        open={!!deleteRow}
+        level={level}
+        row={deleteRow}
+        onClose={() => setDeleteRow(null)}
+        onReplaced={refresh}
+      />
     </EnterpriseShell>
   );
 }

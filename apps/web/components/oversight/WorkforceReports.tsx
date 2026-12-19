@@ -305,7 +305,7 @@ function DataTable({
           onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
         >
           <table className="w-full min-w-full text-left text-sm sm:min-w-[40rem]">
-            <thead className="sticky top-0 z-10 bg-muted/90">
+            <thead className="sticky top-0 z-10 bg-muted">
               <tr>
                 {headers.map((header) => (
                   <th key={header} className="px-3 py-2 font-medium">
@@ -357,7 +357,7 @@ function DataTable({
       onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
     >
       <table className="w-full min-w-full text-left text-sm sm:min-w-[40rem]">
-        <thead className="sticky top-0 z-10 bg-muted/90">
+        <thead className="sticky top-0 z-10 bg-muted">
           <tr>
             {headers.map((header) => (
               <th key={header} className="px-3 py-2 font-medium">
@@ -608,54 +608,56 @@ export function WorkforceReports({
                   ]}
                 />
                 {Array.isArray(showInsights) && showInsights.length > 0 ? <InsightsList insights={showInsights} /> : null}
-                <AnalyticsPanel title="Sunday roll call trend" subtitle="Present vs absent by service date" accent="primary">
-                  <div className="h-64 w-full">
-                    {trend.length === 0 ? (
-                      <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No attendance in range.</p>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={trend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                          <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
-                          <XAxis dataKey="label" tick={chartTick} axisLine={false} tickLine={false} />
-                          <YAxis tick={chartTick} axisLine={false} tickLine={false} width={32} />
-                          <Tooltip contentStyle={{ fontFamily: 'Anek Latin', fontSize: 12 }} />
-                          <Legend />
-                          <Line type="monotone" dataKey="present" name="Present" stroke={presentFill} strokeWidth={2} dot={{ r: 2 }} />
-                          <Line type="monotone" dataKey="absent" name="Absent" stroke={absentFill} strokeWidth={2} dot={{ r: 2 }} />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-                </AnalyticsPanel>
-                {narrowView === 'rollup' ? (
-                  <AnalyticsPanel title="By unit (range total)" subtitle="Present" accent="gold">
-                    <div className="h-48 w-full">
-                      {rows.length === 0 ? (
-                        <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No unit data.</p>
+                <div className="grid gap-6 lg:grid-cols-2 lg:items-stretch">
+                  <AnalyticsPanel title="Sunday roll call trend" subtitle="Present vs absent by service date" accent="primary">
+                    <div className="h-64 w-full">
+                      {trend.length === 0 ? (
+                        <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No attendance in range.</p>
                       ) : (
                         <ResponsiveContainer width="100%" height="100%">
-                          <BarChart
-                            data={[...rows.reduce<Map<string, { name: string; present: number }>>((acc, row) => {
-                              const name = row.unitName.length > 12 ? `${row.unitName.slice(0, 10)}…` : row.unitName;
-                              const cur = acc.get(row.serviceUnitId) ?? { name, present: 0 };
-                              cur.present += row.present;
-                              acc.set(row.serviceUnitId, cur);
-                              return acc;
-                            }, new Map()).values()]}
-                            layout="vertical"
-                            margin={{ top: 4, right: 12, left: 4, bottom: 0 }}
-                          >
-                            <CartesianGrid stroke={gridStroke} horizontal={false} />
-                            <XAxis type="number" tick={chartTick} axisLine={false} tickLine={false} />
-                            <YAxis type="category" dataKey="name" tick={chartTick} width={72} axisLine={false} tickLine={false} />
+                          <LineChart data={trend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                            <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
+                            <XAxis dataKey="label" tick={chartTick} axisLine={false} tickLine={false} />
+                            <YAxis tick={chartTick} axisLine={false} tickLine={false} width={32} />
                             <Tooltip contentStyle={{ fontFamily: 'Anek Latin', fontSize: 12 }} />
-                            <Bar dataKey="present" fill={presentFill} radius={[0, 4, 4, 0]} />
-                          </BarChart>
+                            <Legend />
+                            <Line type="monotone" dataKey="present" name="Present" stroke={presentFill} strokeWidth={2} dot={{ r: 2 }} />
+                            <Line type="monotone" dataKey="absent" name="Absent" stroke={absentFill} strokeWidth={2} dot={{ r: 2 }} />
+                          </LineChart>
                         </ResponsiveContainer>
                       )}
                     </div>
                   </AnalyticsPanel>
-                ) : null}
+                  {narrowView === 'rollup' ? (
+                    <AnalyticsPanel title="By unit (range total)" subtitle="Present" accent="gold">
+                      <div className="h-64 w-full">
+                        {rows.length === 0 ? (
+                          <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No unit data.</p>
+                        ) : (
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart
+                              data={[...rows.reduce<Map<string, { name: string; present: number }>>((acc, row) => {
+                                const name = row.unitName.length > 12 ? `${row.unitName.slice(0, 10)}…` : row.unitName;
+                                const cur = acc.get(row.serviceUnitId) ?? { name, present: 0 };
+                                cur.present += row.present;
+                                acc.set(row.serviceUnitId, cur);
+                                return acc;
+                              }, new Map()).values()]}
+                              layout="vertical"
+                              margin={{ top: 4, right: 12, left: 4, bottom: 0 }}
+                            >
+                              <CartesianGrid stroke={gridStroke} horizontal={false} />
+                              <XAxis type="number" tick={chartTick} axisLine={false} tickLine={false} />
+                              <YAxis type="category" dataKey="name" tick={chartTick} width={72} axisLine={false} tickLine={false} />
+                              <Tooltip contentStyle={{ fontFamily: 'Anek Latin', fontSize: 12 }} />
+                              <Bar dataKey="present" fill={presentFill} radius={[0, 4, 4, 0]} />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        )}
+                      </div>
+                    </AnalyticsPanel>
+                  ) : null}
+                </div>
                 {narrowView === 'rollup' ? (
                   <DataTable
                     headers={['Unit', 'Present', 'Absent']}
@@ -811,9 +813,9 @@ export function WorkforceReports({
           }
         />
         {data && narrowView === 'unit-growth' ? (
-          <>
+          <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
             <AnalyticsPanel title="Unit growth (joined)" accent="primary">
-              <div className="h-48 w-full">
+              <div className="h-56 w-full min-h-[14rem]">
                 {(data.unitGrowth ?? []).length === 0 ? (
                   <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No growth data.</p>
                 ) : (
@@ -829,22 +831,24 @@ export function WorkforceReports({
                 )}
               </div>
             </AnalyticsPanel>
-            <DataTable
-              headers={['Unit', 'At start', 'Joined', 'At end']}
-              rows={(data.unitGrowth ?? []).map((row) => [
-                row.unitName,
-                String(row.membersAtStart),
-                String(row.joined),
-                String(row.membersAtEnd),
-              ])}
-            />
-          </>
+            <div className="min-w-0 lg:pt-1">
+              <DataTable
+                headers={['Unit', 'At start', 'Joined', 'At end']}
+                rows={(data.unitGrowth ?? []).map((row) => [
+                  row.unitName,
+                  String(row.membersAtStart),
+                  String(row.joined),
+                  String(row.membersAtEnd),
+                ])}
+              />
+            </div>
+          </div>
         ) : null}
         {data && narrowView === 'church-growth' ? (
-          <>
+          <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
             {stageBar.length > 0 ? (
               <AnalyticsPanel title="Follow-up pipeline (range)" accent="slate">
-                <div className="h-48 w-full">
+                <div className="h-56 w-full min-h-[14rem]">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={stageBar} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
                       <CartesianGrid stroke={gridStroke} vertical={false} />
@@ -856,21 +860,27 @@ export function WorkforceReports({
                   </ResponsiveContainer>
                 </div>
               </AnalyticsPanel>
-            ) : null}
-            <DataTable
-              headers={['Stage', 'Count']}
-              rows={[
-                ['First timers', String(data.churchGrowth?.firstTimers ?? 0)],
-                ...(data.churchGrowth?.stages ?? []).map((row) => [row.label, String(row.count)]),
-              ]}
-            />
-          </>
+            ) : (
+              <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+                No pipeline stages in this range — counts are in the table.
+              </p>
+            )}
+            <div className="min-w-0 lg:pt-1">
+              <DataTable
+                headers={['Stage', 'Count']}
+                rows={[
+                  ['First timers', String(data.churchGrowth?.firstTimers ?? 0)],
+                  ...(data.churchGrowth?.stages ?? []).map((row) => [row.label, String(row.count)]),
+                ]}
+              />
+            </div>
+          </div>
         ) : null}
         {data && !narrowView ? (
           <>
             <UnassignedLeaderNotice show={leaderUnassigned} />
             <InsightsList insights={data.insights ?? []} />
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-6 lg:grid-cols-2">
               <AnalyticsPanel title="Attendance over time" subtitle="Church Hub workforce reporting" accent="primary">
                 <div className="h-56 w-full">
                   {trendChart.length === 0 ? (
@@ -908,7 +918,7 @@ export function WorkforceReports({
                 </div>
               </AnalyticsPanel>
             </div>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-6 lg:grid-cols-2">
               <AnalyticsPanel title="Monthly meeting reports" accent="gold">
                 <div className="h-48 w-full">
                   {(data?.monthlyReports ?? []).length === 0 ? (

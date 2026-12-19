@@ -17,6 +17,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
+import {
+  DashboardOverlayPortal,
+  dashboardModalPanelClassName,
+  dashboardOverlayCenterClassName,
+} from '@/components/ui/dashboard-overlay-portal';
 
 type Mode = 'directory' | 'invite';
 
@@ -35,8 +40,6 @@ export function CreateWsfAdminModal({
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
-
-  if (!open) return null;
 
   const reset = () => {
     setMode('directory');
@@ -116,8 +119,13 @@ export function CreateWsfAdminModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-md rounded-xl border border-border bg-background p-5 shadow-lg">
+    <DashboardOverlayPortal open={open} lockScroll>
+      <div className={dashboardOverlayCenterClassName('bg-black/40')}>
+      <div
+        className={dashboardModalPanelClassName('max-w-md overflow-y-auto p-5')}
+        role="dialog"
+        aria-modal="true"
+      >
         <div className="mb-4 flex items-start justify-between gap-2">
           <div>
             <h2 className="text-lg font-semibold">New WSF Secretary / Admin</h2>
@@ -221,5 +229,6 @@ export function CreateWsfAdminModal({
         )}
       </div>
     </div>
+    </DashboardOverlayPortal>
   );
 }

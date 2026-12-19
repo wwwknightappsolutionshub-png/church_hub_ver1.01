@@ -12,7 +12,7 @@ import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { cn } from '@/lib/utils';
 import { CellLeaderRegisterForm } from '@/components/ministry-cells/CellLeaderRegisterForm';
-import { ProvincialMinisterInviteForm } from '@/components/ministry-cells/ProvincialMinisterInviteForm';
+import { WsfOrgMinisterInviteForm } from '@/components/ministry-cells/WsfOrgMinisterInviteForm';
 
 export type DeputyCandidate = { id: string; name: string; email: string };
 
@@ -31,9 +31,15 @@ type CellMinisterCandidate = {
 export type CellPersonPickerSource =
   | { type: 'cell-minister'; excludeBranchId?: string }
   | { type: 'deputy'; candidates: DeputyCandidate[] }
-  | { type: 'provincial'; excludeProvinceId?: string };
+  | { type: 'provincial'; excludeProvinceId?: string }
+  | { type: 'district'; excludeOrgUnitId?: string }
+  | { type: 'zone'; excludeOrgUnitId?: string };
 
-export type CellPersonPickerAddNew = 'cell-leader' | 'provincial-minister';
+export type CellPersonPickerAddNew =
+  | 'cell-leader'
+  | 'provincial-minister'
+  | 'district-minister'
+  | 'zonal-minister';
 
 function formatMinister(c: CellMinisterCandidate) {
   const name = `${c.firstName} ${c.lastName}`.trim();
@@ -81,6 +87,10 @@ export function CellPersonPicker({
   source,
   fullWidth,
   addNew = 'cell-leader',
+  excludeUserId,
+  provincialDirectoryOnly = false,
+  directoryModeLabel = 'From Church Directory',
+  addNewModeLabel = 'Add New',
 }: {
   idPrefix: string;
   label?: string;
@@ -92,6 +102,11 @@ export function CellPersonPicker({
   addNew?: CellPersonPickerAddNew;
   /** Use inside modals — picker spans container width; directory dialog portals to body. */
   fullWidth?: boolean;
+  excludeUserId?: string;
+  /** When provincial source: directory lists only role-eligible ministers (no broad congregant search). */
+  provincialDirectoryOnly?: boolean;
+  directoryModeLabel?: string;
+  addNewModeLabel?: string;
 }) {
   const [mounted, setMounted] = useState(false);
   const [mode, setMode] = useState<PersonMode>('directory');
@@ -140,12 +155,17 @@ export function CellPersonPicker({
     return qs ? `?${qs}` : '';
   }, [debouncedSearch, source, value]);
 
-  const usesCongregantDirectory =
-    source.type === 'cell-minister' || source.type === 'provincial';
+  const usesCongregantDirectory = source.type === 'cell-minister' || source.type === 'provincial';
+
+  const usesWsfOrgDirectory =
+    source.type === 'provincial' || source.type === 'district' || source.type === 'zone';
+
+  const skipCongregantSearch = usesWsfOrgDirectory && provincialDirectoryOnly;
 
   const ministerSearchEnabled =
     enabled &&
     usesCongregantDirectory &&
+    !skipCongregantSearch &&
     directoryOpen &&
     (debouncedSearch.length >= 2 ||
       (source.type === 'cell-minister' && Boolean(value)));
@@ -201,6 +221,62 @@ export function CellPersonPicker({
     if (hit) setSelectedLabel(formatProvincial(hit));
   }, [provincialCandidates, value, source.type]);
 
+  const districtQuery = useMemo(() => {
+    if (source.type !== 'district') return '';
+    const params = new URLSearchParams();
+    if (source.excludeOrgUnitId) params.set('excludeOrgUnitId', source.excludeOrgUnitId);
+    if (value) params.set('includeUserId', value);
+    const qs = params.toString();
+    return qs ? `?${qs}` : '';
+  }, [source, value]);
+
+  const { data: districtCandidates = [] } = useApiQuery<ProvincialCandidate[]>(
+    [
+      'ministry-cells',
+      'district-minister-candidates',
+      source.type === 'district' ? source.excludeOrgUnitId ?? '' : '',
+      value,
+    ],
+    `/ministry-cells/district-minister-candidates${districtQuery}`,
+    {
+      enabled: enabled && source.type === 'district' && (directoryOpen || Boolean(value)),
+    },
+  );
+
+  const zonalQuery = useMemo(() => {
+    if (source.type !== 'zone') return '';
+    const params = new URLSearchParams();
+    if (source.excludeOrgUnitId) params.set('excludeOrgUnitId', source.excludeOrgUnitId);
+    if (value) params.set('includeUserId', value);
+    const qs = params.toString();
+    return qs ? `?${qs}` : '';
+  }, [source, value]);
+
+  const { data: zonalCandidates = [] } = useApiQuery<ProvincialCandidate[]>(
+    [
+      'ministry-cells',
+      'zonal-minister-candidates',
+      source.type === 'zone' ? source.excludeOrgUnitId ?? '' : '',
+      value,
+    ],
+    `/ministry-cells/zonal-minister-candidates${zonalQuery}`,
+    {
+      enabled: enabled && source.type === 'zone' && (directoryOpen || Boolean(value)),
+    },
+  );
+
+  useEffect(() => {
+    if (source.type !== 'district' || !value) return;
+    const hit = districtCandidates.find((c) => c.id === value);
+    if (hit) setSelectedLabel(formatProvincial(hit));
+  }, [districtCandidates, value, source.type]);
+
+  useEffect(() => {
+    if (source.type !== 'zone' || !value) return;
+    const hit = zonalCandidates.find((c) => c.id === value);
+    if (hit) setSelectedLabel(formatProvincial(hit));
+  }, [zonalCandidates, value, source.type]);
+
   const deputyResults = useMemo(() => {
     if (source.type !== 'deputy') return [];
     return filterDeputyCandidates(source.candidates, debouncedSearch);
@@ -208,8 +284,51 @@ export function CellPersonPicker({
 
   const provincialResults = useMemo(() => {
     if (source.type !== 'provincial') return [];
-    return filterProvincialCandidates(provincialCandidates, debouncedSearch);
-  }, [source, provincialCandidates, debouncedSearch]);
+    return filterProvincialCandidates(provincialCandidates, debouncedSearch).filter(
+      (c) => c.id !== excludeUserId,
+    );
+  }, [source, provincialCandidates, debouncedSearch, excludeUserId]);
+
+  const districtResults = useMemo(() => {
+    if (source.type !== 'district') return [];
+    return filterProvincialCandidates(districtCandidates, debouncedSearch).filter(
+      (c) => c.id !== excludeUserId,
+    );
+  }, [source, districtCandidates, debouncedSearch, excludeUserId]);
+
+  const zonalResults = useMemo(() => {
+    if (source.type !== 'zone') return [];
+    return filterProvincialCandidates(zonalCandidates, debouncedSearch).filter(
+      (c) => c.id !== excludeUserId,
+    );
+  }, [source, zonalCandidates, debouncedSearch, excludeUserId]);
+
+  const wsfOrgDirectoryResults = useMemo(() => {
+    if (source.type === 'provincial') return provincialResults;
+    if (source.type === 'district') return districtResults;
+    if (source.type === 'zone') return zonalResults;
+    return [];
+  }, [source.type, provincialResults, districtResults, zonalResults]);
+
+  const wsfOrgDirectoryHeading = useMemo(() => {
+    if (source.type === 'provincial') return 'Eligible provincial ministers';
+    if (source.type === 'district') return 'Eligible district ministers';
+    if (source.type === 'zone') return 'Eligible zonal ministers';
+    return 'Eligible ministers';
+  }, [source.type]);
+
+  const wsfOrgEmptyHint = useMemo(() => {
+    if (source.type === 'provincial') {
+      return 'No eligible provincial ministers in the directory. Use Add new member to register one.';
+    }
+    if (source.type === 'district') {
+      return 'No eligible district ministers in the directory. Use Add new member to invite one.';
+    }
+    if (source.type === 'zone') {
+      return 'No eligible zonal ministers in the directory. Use Add new member to invite one.';
+    }
+    return 'No eligible ministers found.';
+  }, [source.type]);
 
   const pickMinister = async (c: CellMinisterCandidate) => {
     try {
@@ -253,6 +372,10 @@ export function CellPersonPicker({
     setMode('directory');
     if (source.type === 'provincial') {
       setSelectedLabel('Provincial minister selected');
+    } else if (source.type === 'district') {
+      setSelectedLabel('District minister selected');
+    } else if (source.type === 'zone') {
+      setSelectedLabel('Zonal minister selected');
     } else {
       setSelectedLabel('Selected person');
     }
@@ -283,7 +406,7 @@ export function CellPersonPicker({
         aria-pressed={mode === 'directory'}
         onClick={() => setMode('directory')}
       >
-        From Church Directory
+        {directoryModeLabel}
       </button>
       <button
         type="button"
@@ -292,7 +415,7 @@ export function CellPersonPicker({
         aria-pressed={mode === 'add-new'}
         onClick={() => setMode('add-new')}
       >
-        Add New
+        {addNewModeLabel}
       </button>
     </div>
   );
@@ -318,7 +441,9 @@ export function CellPersonPicker({
             No eligible people found. Try Add New or a different search.
           </li>
         ) : null}
-      {ministerCandidates.map((c) => (
+      {ministerCandidates
+        .filter((c) => (c.userId ?? c.id) !== excludeUserId)
+        .map((c) => (
         <li key={c.id} role="option" aria-selected={c.userId === value || c.id === value}>
           <button
             type="button"
@@ -373,9 +498,11 @@ export function CellPersonPicker({
                 autoFocus
                 className="pl-9"
                 placeholder={
-                  usesCongregantDirectory
-                    ? 'Type at least 2 characters…'
-                    : 'Search name, email, or phone…'
+                  skipCongregantSearch
+                    ? 'Filter by name, email, or phone…'
+                    : usesCongregantDirectory
+                      ? 'Type at least 2 characters…'
+                      : 'Search name, email, or phone…'
                 }
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -384,9 +511,35 @@ export function CellPersonPicker({
             </div>
           </div>
           <ul className="min-h-0 flex-1 overflow-y-auto py-1" role="listbox">
-            {source.type === 'cell-minister' || source.type === 'provincial' ? (
+            {source.type === 'cell-minister' || usesWsfOrgDirectory ? (
               <>
-                {debouncedSearch.length < 2 ? (
+                {skipCongregantSearch && usesWsfOrgDirectory ? (
+                  <>
+                    {wsfOrgDirectoryResults.length === 0 ? (
+                      <li className="px-4 py-6 text-center text-sm text-muted-foreground">{wsfOrgEmptyHint}</li>
+                    ) : (
+                      <>
+                        <li className="px-4 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          {wsfOrgDirectoryHeading}
+                        </li>
+                        {wsfOrgDirectoryResults.map((c) => (
+                          <li key={c.id} role="option" aria-selected={c.id === value}>
+                            <button
+                              type="button"
+                              className={cn(
+                                'w-full px-4 py-2.5 text-left text-sm hover:bg-muted',
+                                c.id === value && 'bg-muted/80 font-medium',
+                              )}
+                              onClick={() => pickProvincial(c)}
+                            >
+                              {formatProvincial(c)}
+                            </button>
+                          </li>
+                        ))}
+                      </>
+                    )}
+                  </>
+                ) : skipCongregantSearch ? null : debouncedSearch.length < 2 ? (
                   <>
                     <li className="px-4 py-4 text-center text-sm text-muted-foreground">
                       Search the congregant directory by name, email, or phone (min. 2 characters).
@@ -394,7 +547,7 @@ export function CellPersonPicker({
                     {source.type === 'provincial' && provincialResults.length > 0 ? (
                       <>
                         <li className="px-4 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                          Current provincial ministers
+                          Eligible provincial ministers
                         </li>
                         {provincialResults.map((c) => (
                           <li key={c.id} role="option" aria-selected={c.id === value}>
@@ -485,7 +638,20 @@ export function CellPersonPicker({
           <ChevronRight className="h-4 w-4 shrink-0 opacity-60" />
         </Button>
       ) : addNew === 'provincial-minister' ? (
-        <ProvincialMinisterInviteForm
+        <WsfOrgMinisterInviteForm
+          role="WSF_PROVINCIAL_MINISTER"
+          onCreated={onRegistered}
+          onCancel={() => setMode('directory')}
+        />
+      ) : addNew === 'district-minister' ? (
+        <WsfOrgMinisterInviteForm
+          role="WSF_DISTRICT_MINISTER"
+          onCreated={onRegistered}
+          onCancel={() => setMode('directory')}
+        />
+      ) : addNew === 'zonal-minister' ? (
+        <WsfOrgMinisterInviteForm
+          role="WSF_ZONAL_MINISTER"
           onCreated={onRegistered}
           onCancel={() => setMode('directory')}
         />

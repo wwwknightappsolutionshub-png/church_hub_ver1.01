@@ -3,12 +3,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
+import { DASHBOARD_OVERLAY_Z } from '@/components/ui/dashboard-overlay-portal';
 
 /** Matches main content bottom padding for {@link MobileTabBar} (z-50). */
 export const MOBILE_TAB_BAR_INSET = 'calc(4.25rem + env(safe-area-inset-bottom))';
 
 export const DASHBOARD_MODAL_OVERLAY_CN =
-  'fixed inset-0 z-[200] flex items-center justify-center bg-black/55 p-3 sm:p-4';
+  `fixed inset-0 ${DASHBOARD_OVERLAY_Z} flex items-center justify-center bg-black/55 p-3 sm:p-4`;
 
 export function dashboardModalPanelCn(...extra: Parameters<typeof cn>) {
   return cn(

@@ -55,6 +55,8 @@ import { MinistryCellsMapView } from '@/components/ministry-cells/MinistryCellsM
 import { MinistryCellsKpiStrip } from '@/components/ministry-cells/MinistryCellsKpiStrip';
 import { CellDeputyAssignPanel } from '@/components/ministry-cells/CellDeputyAssignPanel';
 import { ProvincesSetupPanel } from '@/components/ministry-cells/ProvincesSetupPanel';
+import { ScrollableTabStrip } from '@/components/ui/scrollable-tab-strip';
+import { DashboardOverlayPortal, DASHBOARD_OVERLAY_Z } from '@/components/ui/dashboard-overlay-portal';
 import { ProvinceAttendancePanel } from '@/components/ministry-cells/ProvinceAttendancePanel';
 import type {
   BranchDetail,
@@ -302,6 +304,13 @@ export function MinistryCellsApp() {
       setTab(tabFromQuery as MinistryCellsTab);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    if (!ctx) return;
+    if (tab === 'org' && !(ctx.canViewOrgStructure ?? (ctx.canConfigureOrgLadder ?? (ctx.role === 'admin' || ctx.role === 'pastor')))) {
+      setTab('branches');
+    }
+  }, [ctx, tab]);
 
   useEffect(() => {
     if (ctx?.role === 'provincialLeader' && ctx.leaderProvinceId && tab === 'branches') {
@@ -566,7 +575,7 @@ export function MinistryCellsApp() {
         description={MODULE_DESCRIPTIONS.ministryCells}
         badge={
           isCellWorkspace ? undefined : (
-          <div className="flex w-full max-w-full min-w-0 flex-wrap items-center justify-end gap-1.5 sm:w-auto">
+          <div className="flex flex-nowrap items-center gap-1.5">
             {ctx.canManage ? (
               <Button
                 type="button"
@@ -580,37 +589,11 @@ export function MinistryCellsApp() {
                 New Cell
               </Button>
             ) : null}
-            <nav
-              className="flex flex-wrap items-center justify-end gap-1.5"
-              aria-label="Ministry/Cells views"
-            >
-              {tabs.map((t) => {
-                const active = tab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTab(t.id)}
-                    aria-pressed={active}
-                    data-tour={t.id === 'map' ? 'cells-map-tab' : undefined}
-                    className={cn(
-                      'inline-flex min-h-9 items-center rounded-md px-3 text-sm font-medium transition',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50',
-                      active
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'bg-white/10 text-white/85 hover:bg-white/18 hover:text-white',
-                    )}
-                  >
-                    {t.label}
-                  </button>
-                );
-              })}
-            </nav>
             {ctx.canManage ? (
               <Button
                 size="sm"
                 variant="secondary"
-                className="h-9 border-0 bg-amber-400/90 text-slate-900 hover:bg-amber-300"
+                className="h-9 shrink-0 border-0 bg-amber-400/90 text-slate-900 hover:bg-amber-300"
                 disabled={digestBusy}
                 onClick={() => void sendCellDigest()}
               >
@@ -627,27 +610,63 @@ export function MinistryCellsApp() {
         }
       />
 
+      {!isCellWorkspace ? (
+        <div className="border-b border-white/10 bg-[#0b1220] px-2 py-1.5 sm:px-4 sm:py-2 md:px-6">
+          <ScrollableTabStrip
+            tone="inverse"
+            ariaLabel="Ministry/Cells views"
+            scrollerClassName="flex flex-nowrap items-center gap-1 px-1 sm:gap-1.5 sm:px-2"
+          >
+            {tabs.map((t) => {
+              const active = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTab(t.id)}
+                  aria-pressed={active}
+                  data-tour={t.id === 'map' ? 'cells-map-tab' : undefined}
+                  className={cn(
+                    'inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-md px-3 text-sm font-medium transition',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50',
+                    active
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'bg-white/10 text-white/85 hover:bg-white/18 hover:text-white',
+                  )}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </ScrollableTabStrip>
+        </div>
+      ) : null}
+
       <div className="w-full space-y-3 px-4 py-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:space-y-4 sm:px-6 sm:py-5 md:px-8">
       {tab === 'branches' && (
         <div className="space-y-5">
           {!isCellWorkspace && !showWorkspace && (
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <MinistryCellsKpiStrip branches={branches} className="min-w-0" />
-                {ctx.canManage && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <MinistryCellsLeadershipNav />
-                    <MinistryCellsManageActions
-                      onAddCellMinister={() => setShowAssignCellMinister(true)}
-                      onAddProvincialMinister={() => setShowCreateProvince(true)}
-                      wsfSecretaryAssigned={ctx.wsfSecretaryAssigned === true}
-                      onAddWsfAdmin={
-                        canConfigureOrg ? () => setShowCreateWsfAdmin(true) : undefined
-                      }
-                    />
-                  </div>
-                )}
-              </div>
+            <div className="flex flex-col gap-2 sm:gap-3">
+              <MinistryCellsKpiStrip branches={branches} />
+              {ctx.canManage && (
+                <ScrollableTabStrip
+                  className="max-sm:-mx-1"
+                  scrollerClassName="flex flex-nowrap items-center gap-1.5 px-1"
+                >
+                  <MinistryCellsLeadershipNav />
+                  <MinistryCellsManageActions
+                    onAddCellMinister={() => setShowAssignCellMinister(true)}
+                    onAddProvincialMinister={() => {
+                      if (orgHierarchyEnabled && canViewOrg) setTab('org');
+                      else setShowCreateProvince(true);
+                    }}
+                    wsfSecretaryAssigned={ctx.wsfSecretaryAssigned === true}
+                    onAddWsfAdmin={
+                      canConfigureOrg ? () => setShowCreateWsfAdmin(true) : undefined
+                    }
+                  />
+                </ScrollableTabStrip>
+              )}
             </div>
           )}
 
@@ -694,14 +713,16 @@ export function MinistryCellsApp() {
           )}
 
           {!isCellWorkspace && showMobileOverlay && workspaceProps && (
-            <div className="fixed inset-0 z-[60] flex flex-col bg-background">
-              <div className="flex-1 overflow-y-auto px-4 py-4 pb-[calc(4.75rem+env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]">
-                <CellBranchDetailPanel
-                  {...workspaceProps}
-                  onClose={() => setSelectedBranchId(null)}
-                />
+            <DashboardOverlayPortal open={showMobileOverlay} lockScroll>
+              <div className={cn('fixed inset-0 flex flex-col bg-background', DASHBOARD_OVERLAY_Z)}>
+                <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]">
+                  <CellBranchDetailPanel
+                    {...workspaceProps}
+                    onClose={() => setSelectedBranchId(null)}
+                  />
+                </div>
               </div>
-            </div>
+            </DashboardOverlayPortal>
           )}
 
           {isCellWorkspace && !workspaceProps ? (
@@ -711,8 +732,8 @@ export function MinistryCellsApp() {
           ) : null}
 
           {ctx.canManage && !showWorkspace && (
-            <div className="space-y-4">
-              <div className="flex flex-col gap-3 border-y border-border/60 py-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-3 sm:space-y-4">
+              <div className="flex flex-col gap-2 border-y border-border/60 py-2 sm:gap-3 sm:py-3 lg:flex-row lg:items-center lg:justify-between">
                 <ProvincesSetupPanel
                   variant="bar"
                   hideCreateChip
@@ -806,7 +827,10 @@ export function MinistryCellsApp() {
                         }
                         onAddCell={() => setShowCreateCellBranch(true)}
                         onAssignMinister={() => setShowAssignCellMinister(true)}
-                        onCreateProvince={() => setShowCreateProvince(true)}
+                        onCreateProvince={() => {
+                          if (orgHierarchyEnabled && canViewOrg) setTab('org');
+                          else setShowCreateProvince(true);
+                        }}
                       />
                     }
                     defaultCollapsed={false}

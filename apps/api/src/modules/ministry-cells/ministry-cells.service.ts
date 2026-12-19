@@ -83,7 +83,16 @@ import {
   syncCellMinisterRoleForUser,
 } from './cell-minister-role.util';
 import { syncWsfOrgMinisterRolesForUser } from './cell-org-minister-role.util';
-import { PROVINCIAL_LEADER_ASSIGNABLE_ROLE_NAMES } from '@church-hub/shared-types';
+import {
+  DISTRICT_LEADER_ASSIGNABLE_ROLE_NAMES,
+  PROVINCIAL_LEADER_ASSIGNABLE_ROLE_NAMES,
+  ZONAL_LEADER_ASSIGNABLE_ROLE_NAMES,
+} from '@church-hub/shared-types';
+import {
+  assertDistrictLeaderEligible,
+  assertProvincialLeaderEligible,
+  assertZonalLeaderEligible,
+} from './cell-org-leader-eligibility.util';
 
 const branchInclude = {
   leader: { select: { id: true, firstName: true, lastName: true, email: true } },
@@ -499,6 +508,8 @@ export class MinistryCellsService {
       parentName: string | null;
       createdAt: Date;
       referencePostcode: string | null;
+      leaderUserId: string;
+      provinceId: string | null;
     }[] = [];
 
     const canSeeLegacyProvinceTable =
@@ -528,6 +539,8 @@ export class MinistryCellsService {
           parentName: null,
           createdAt: p.createdAt,
           referencePostcode: null,
+          leaderUserId: p.leader.id,
+          provinceId: p.id,
         });
       }
     }
@@ -584,6 +597,8 @@ export class MinistryCellsService {
           parentName: u.parent?.name ?? null,
           createdAt: u.createdAt,
           referencePostcode: u.referencePostcode,
+          leaderUserId: u.leader.id,
+          provinceId: u.cellProvinceId,
         });
       }
     }
@@ -3891,32 +3906,81 @@ export class MinistryCellsService {
     }
   }
 
-  private async assertProvincialLeaderUser(churchId: string, leaderUserId: string) {
-    const user = await this.prisma.user.findFirst({
+  private async assertProvincialLeaderUser(
+    churchId: string,
+    leaderUserId: string,
+    excludeProvinceId?: string,
+  ) {
+    await assertProvincialLeaderEligible(this.prisma, churchId, leaderUserId, excludeProvinceId);
+  }
+
+  private async assertExclusiveOrgLeader(
+    churchId: string,
+    userId: string,
+    opts?: { excludeUnitId?: string; excludeProvinceId?: string | null },
+  ) {
+    const existing = await this.prisma.cellOrgUnit.findFirst({
       where: {
-        id: leaderUserId,
         churchId,
-        isActive: true,
-        roles: {
-          some: { role: { name: { in: [...PROVINCIAL_LEADER_ASSIGNABLE_ROLE_NAMES] } } },
-        },
+        leaderUserId: userId,
+        ...(opts?.excludeUnitId ? { id: { not: opts.excludeUnitId } } : {}),
       },
-      select: { id: true },
+      select: { id: true, name: true, levelKey: true },
     });
-    if (!user) {
+    if (existing) {
       throw new BadRequestException(
-        'Province leader must be an active user with Provincial Minister or legacy Provincial Leader role',
+        `User already leads org unit ${existing.name} (${existing.levelKey})`,
       );
     }
-    const taken = await this.prisma.cellProvince.findFirst({
-      where: { churchId, leaderUserId },
+    const provinceLead = await this.prisma.cellProvince.findFirst({
+      where: {
+        churchId,
+        leaderUserId: userId,
+        ...(opts?.excludeProvinceId ? { id: { not: opts.excludeProvinceId } } : {}),
+      },
       select: { id: true, name: true },
     });
-    if (taken) {
-      throw new BadRequestException(
-        `This user already leads province "${taken.name}". One user may lead only one province.`,
-      );
+    if (provinceLead) {
+      throw new BadRequestException(`User already leads province ${provinceLead.name}`);
     }
+  }
+
+  private async auditOrgMinisterReplacement(
+    churchId: string,
+    actorId: string,
+    meta: {
+      level: 'province' | 'district' | 'zone';
+      unitId: string;
+      formerLeaderId: string;
+      replacementUserId: string;
+    },
+  ) {
+    await this.securityAudit.append({
+      churchId,
+      actorId,
+      action: 'STAFF_ROLE_CHANGED',
+      targetType: 'User',
+      targetId: meta.formerLeaderId,
+      metadata: {
+        kind: 'CELL_ORG_MINISTER_REPLACED',
+        level: meta.level,
+        unitId: meta.unitId,
+        replacementUserId: meta.replacementUserId,
+      },
+    });
+    await this.securityAudit.append({
+      churchId,
+      actorId,
+      action: 'STAFF_ROLE_CHANGED',
+      targetType: 'User',
+      targetId: meta.replacementUserId,
+      metadata: {
+        kind: 'CELL_ORG_MINISTER_ASSIGNED',
+        level: meta.level,
+        unitId: meta.unitId,
+        previousLeaderUserId: meta.formerLeaderId,
+      },
+    });
   }
 
   private serializeProvince(
@@ -4052,7 +4116,7 @@ export class MinistryCellsService {
     if (!existing) throw new NotFoundException('Province not found');
 
     if (body.leaderUserId && body.leaderUserId !== existing.leaderUserId) {
-      await this.assertProvincialLeaderUser(churchId, body.leaderUserId);
+      await this.assertProvincialLeaderUser(churchId, body.leaderUserId, provinceId);
     }
 
     let postcodes: string[] | undefined;
@@ -4145,32 +4209,158 @@ export class MinistryCellsService {
     return { ok: true };
   }
 
-  async listProvincialLeaderCandidates(
+  async replaceOrgMinister(
     user: AuthUser,
     churchId: string,
-    excludeProvinceId?: string,
-    includeUserId?: string,
+    level: 'province' | 'district' | 'zone',
+    id: string,
+    replacementUserId: string,
   ) {
     await this.access.assertLeadership(user, churchId);
-    const leading = await this.prisma.cellProvince.findMany({
+
+    const replacement = await this.prisma.user.findFirst({
+      where: { id: replacementUserId, churchId, isActive: true },
+      select: { id: true },
+    });
+    if (!replacement) throw new BadRequestException('Replacement minister not found');
+
+    const orgLevelKey =
+      level === 'province' ? 'PROVINCE' : level === 'district' ? 'DISTRICT' : 'ZONE';
+
+    if (level === 'province') {
+      const province = await this.prisma.cellProvince.findFirst({
+        where: { id, churchId },
+        select: { id: true, name: true, leaderUserId: true },
+      });
+      if (province) {
+        if (!province.leaderUserId) {
+          throw new BadRequestException('This province has no minister to replace');
+        }
+        if (province.leaderUserId === replacementUserId) {
+          throw new BadRequestException('Choose a different person to replace this provincial minister');
+        }
+        const formerLeaderId = province.leaderUserId;
+        await this.assertExclusiveOrgLeader(churchId, replacementUserId, {
+          excludeProvinceId: province.id,
+        });
+        await this.updateProvince(user, churchId, province.id, {
+          leaderUserId: replacementUserId,
+        });
+        await this.prisma.cellOrgUnit.updateMany({
+          where: { churchId, cellProvinceId: province.id, levelKey: 'PROVINCE' },
+          data: { leaderUserId: replacementUserId },
+        });
+        if (formerLeaderId) {
+          await this.auditOrgMinisterReplacement(churchId, user.userId, {
+            level,
+            unitId: province.id,
+            formerLeaderId,
+            replacementUserId,
+          });
+        }
+        return { ok: true };
+      }
+    }
+
+    const unit = await this.prisma.cellOrgUnit.findFirst({
+      where: { id, churchId, levelKey: orgLevelKey },
+      select: { id: true, name: true, leaderUserId: true, cellProvinceId: true },
+    });
+    if (!unit) throw new NotFoundException('Minister assignment not found');
+    if (!unit.leaderUserId) {
+      throw new BadRequestException('This unit has no minister to replace');
+    }
+    if (unit.leaderUserId === replacementUserId) {
+      throw new BadRequestException('Choose a different person to replace this minister');
+    }
+
+    await this.assertExclusiveOrgLeader(churchId, replacementUserId, {
+      excludeUnitId: unit.id,
+      excludeProvinceId: unit.cellProvinceId,
+    });
+
+    if (level === 'province') {
+      await this.assertProvincialLeaderUser(
+        churchId,
+        replacementUserId,
+        unit.cellProvinceId ?? undefined,
+      );
+    } else if (level === 'district') {
+      await assertDistrictLeaderEligible(this.prisma, churchId, replacementUserId);
+    } else {
+      await assertZonalLeaderEligible(this.prisma, churchId, replacementUserId);
+    }
+
+    const formerLeaderId = unit.leaderUserId;
+    if (level === 'province' && unit.cellProvinceId) {
+      await this.updateProvince(user, churchId, unit.cellProvinceId, {
+        leaderUserId: replacementUserId,
+      });
+    }
+
+    const updated = await this.prisma.cellOrgUnit.updateMany({
+      where: { id: unit.id, churchId },
+      data: { leaderUserId: replacementUserId },
+    });
+    if (updated.count !== 1) throw new NotFoundException('Minister assignment not found');
+
+    await syncWsfOrgMinisterRolesForUser(this.prisma, churchId, formerLeaderId);
+    await revokeRefreshTokensForUser(this.prisma, formerLeaderId);
+    await syncWsfOrgMinisterRolesForUser(this.prisma, churchId, replacementUserId);
+    await revokeRefreshTokensForUser(this.prisma, replacementUserId);
+
+    if (formerLeaderId) {
+      await this.auditOrgMinisterReplacement(churchId, user.userId, {
+        level,
+        unitId: unit.id,
+        formerLeaderId,
+        replacementUserId,
+      });
+    }
+
+    return { ok: true };
+  }
+
+  private async listWsfOrgMinisterRoleCandidates(
+    user: AuthUser,
+    churchId: string,
+    roleNames: readonly string[],
+    opts?: { excludeOrgUnitId?: string; excludeProvinceId?: string; includeUserId?: string },
+  ) {
+    await this.access.assertLeadership(user, churchId);
+
+    const orgLeaders = await this.prisma.cellOrgUnit.findMany({
       where: {
         churchId,
-        ...(excludeProvinceId ? { NOT: { id: excludeProvinceId } } : {}),
+        leaderUserId: { not: null },
+        ...(opts?.excludeOrgUnitId ? { NOT: { id: opts.excludeOrgUnitId } } : {}),
       },
       select: { leaderUserId: true },
     });
-    const taken = new Set(leading.map((p) => p.leaderUserId));
+    const provinceLeaders = await this.prisma.cellProvince.findMany({
+      where: {
+        churchId,
+        ...(opts?.excludeProvinceId ? { NOT: { id: opts.excludeProvinceId } } : {}),
+      },
+      select: { leaderUserId: true },
+    });
+    const taken = new Set([
+      ...orgLeaders.map((u) => u.leaderUserId!),
+      ...provinceLeaders.map((p) => p.leaderUserId),
+    ]);
+
     const users = await this.prisma.user.findMany({
       where: {
         churchId,
         isActive: true,
         roles: {
-          some: { role: { name: { in: [...PROVINCIAL_LEADER_ASSIGNABLE_ROLE_NAMES] } } },
+          some: { role: { name: { in: [...roleNames] } } },
         },
       },
       select: { id: true, firstName: true, lastName: true, email: true, phone: true },
       orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
     });
+    const includeUserId = opts?.includeUserId;
     const mapped = users
       .filter((u) => !taken.has(u.id) || u.id === includeUserId)
       .map((u) => ({
@@ -4194,6 +4384,42 @@ export class MinistryCellsService {
       }
     }
     return mapped;
+  }
+
+  async listProvincialLeaderCandidates(
+    user: AuthUser,
+    churchId: string,
+    excludeProvinceId?: string,
+    includeUserId?: string,
+  ) {
+    return this.listWsfOrgMinisterRoleCandidates(user, churchId, PROVINCIAL_LEADER_ASSIGNABLE_ROLE_NAMES, {
+      excludeProvinceId,
+      includeUserId,
+    });
+  }
+
+  async listDistrictMinisterCandidates(
+    user: AuthUser,
+    churchId: string,
+    excludeOrgUnitId?: string,
+    includeUserId?: string,
+  ) {
+    return this.listWsfOrgMinisterRoleCandidates(user, churchId, DISTRICT_LEADER_ASSIGNABLE_ROLE_NAMES, {
+      excludeOrgUnitId,
+      includeUserId,
+    });
+  }
+
+  async listZonalMinisterCandidates(
+    user: AuthUser,
+    churchId: string,
+    excludeOrgUnitId?: string,
+    includeUserId?: string,
+  ) {
+    return this.listWsfOrgMinisterRoleCandidates(user, churchId, ZONAL_LEADER_ASSIGNABLE_ROLE_NAMES, {
+      excludeOrgUnitId,
+      includeUserId,
+    });
   }
 
   async mapBranchToProvince(

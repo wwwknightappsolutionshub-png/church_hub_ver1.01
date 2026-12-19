@@ -273,6 +273,8 @@ export function CellOrgHierarchyPanel({
     '/ministry-cells/org-hierarchy',
   );
   const [busy, setBusy] = useState(false);
+  const [ladderOpen, setLadderOpen] = useState(false);
+  const [unitsOpen, setUnitsOpen] = useState(false);
   const [draftLevels, setDraftLevels] = useState<
     Array<{ key: CellOrgLevelKey; label: string; enabled: boolean }>
   >([]);
@@ -378,15 +380,75 @@ export function CellOrgHierarchyPanel({
 
   return (
     <div className="space-y-6">
+      {data.enabled && units.length > 0 && canDragDrop && (
+        <CellOrgDragDropBoard
+          tree={data}
+          branches={branches}
+          onStructureChanged={async () => {
+            await refetch();
+            await onBranchesChanged?.();
+          }}
+        />
+      )}
+
+      {data.enabled && units.length > 0 && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+            <div>
+              <CardTitle className="text-base">Org units</CardTitle>
+              <CardDescription>Edit leaders, assistants, and re-parent zones or districts.</CardDescription>
+            </div>
+            <Button type="button" size="sm" variant="outline" onClick={() => setUnitsOpen((open) => !open)}>
+              {unitsOpen ? 'Hide' : 'Open'}
+            </Button>
+          </CardHeader>
+          {unitsOpen ? (
+          <CardContent className="grid gap-4 lg:grid-cols-2">
+            {units.map((u) => {
+              const childLabel = canConfigure ? childLabelFor(u) : null;
+              return (
+                <div key={u.id}>
+                  <OrgUnitEditor
+                    unit={u}
+                    units={units}
+                    canConfigure={canConfigure}
+                    canReparent={canReparent}
+                    onSaved={async () => {
+                      await refetch();
+                    }}
+                  />
+                  {childLabel ? (
+                    <AddChildOrgUnit
+                      parent={u}
+                      childLabel={childLabel}
+                      onCreated={async () => {
+                        await refetch();
+                      }}
+                    />
+                  ) : null}
+                </div>
+              );
+            })}
+          </CardContent>
+          ) : null}
+        </Card>
+      )}
+
       {canConfigure && (
         <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Org ladder</CardTitle>
-            <CardDescription>
-              Rename levels and disable optional tiers (province stays required). When off, cells
-              use provinces only.
-            </CardDescription>
+          <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+            <div>
+              <CardTitle className="text-base">Create Your Cell System Organisational Structure</CardTitle>
+              <CardDescription>
+                Rename levels and disable optional tiers (province stays required). When off, cells
+                use provinces only.
+              </CardDescription>
+            </div>
+            <Button type="button" size="sm" onClick={() => setLadderOpen((open) => !open)}>
+              {ladderOpen ? 'Hide' : 'Create New'}
+            </Button>
           </CardHeader>
+          {ladderOpen ? (
           <CardContent className="space-y-4">
             {ladder.map((level) => (
               <div key={level.key} className="flex flex-wrap items-end gap-3">
@@ -423,6 +485,7 @@ export function CellOrgHierarchyPanel({
               Save ladder
             </Button>
           </CardContent>
+          ) : null}
         </Card>
       )}
 
@@ -452,52 +515,6 @@ export function CellOrgHierarchyPanel({
         </Card>
       )}
 
-      {data.enabled && units.length > 0 && canDragDrop && (
-        <CellOrgDragDropBoard
-          tree={data}
-          branches={branches}
-          onStructureChanged={async () => {
-            await refetch();
-            await onBranchesChanged?.();
-          }}
-        />
-      )}
-
-      {data.enabled && units.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Org units</CardTitle>
-            <CardDescription>Edit leaders, assistants, and re-parent zones or districts.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4 lg:grid-cols-2">
-            {units.map((u) => {
-              const childLabel = canConfigure ? childLabelFor(u) : null;
-              return (
-                <div key={u.id}>
-                  <OrgUnitEditor
-                    unit={u}
-                    units={units}
-                    canConfigure={canConfigure}
-                    canReparent={canReparent}
-                    onSaved={async () => {
-                      await refetch();
-                    }}
-                  />
-                  {childLabel ? (
-                    <AddChildOrgUnit
-                      parent={u}
-                      childLabel={childLabel}
-                      onCreated={async () => {
-                        await refetch();
-                      }}
-                    />
-                  ) : null}
-                </div>
-              );
-            })}
-          </CardContent>
-        </Card>
-      )}
     </div>
   );
 }

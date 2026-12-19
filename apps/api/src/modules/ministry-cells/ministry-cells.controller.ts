@@ -53,7 +53,11 @@ import {
   ReportPackagePeriodStartSchema,
   ReturnCellReportPackageSchema,
 } from '@church-hub/shared-types';
-import { PatchCellOrgLadderSchema, PatchCellOrgUnitSchema } from '@church-hub/shared-types';
+import {
+  PatchCellOrgLadderSchema,
+  PatchCellOrgUnitSchema,
+  ReplaceOrgMinisterSchema,
+} from '@church-hub/shared-types';
 import {
   AssignCellMembershipLeadSchema,
   PatchCellMembershipLeadSchema,
@@ -636,6 +640,35 @@ export class MinistryCellsController {
     return this.service.listOrgMinisters(user, churchId, level);
   }
 
+  @Post('ministers/org/:level/:id/replace')
+  @Roles('ADMIN', 'PASTOR', 'WSF_ADMIN', 'WSF_LEAD_PASTOR')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Remove an org minister and assign a replacement on the same unit',
+  })
+  replaceOrgMinister(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('level') level: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ) {
+    if (level !== 'province' && level !== 'district' && level !== 'zone') {
+      throw new BadRequestException('level must be province, district, or zone');
+    }
+    const parsed = ReplaceOrgMinisterSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid payload');
+    }
+    return this.service.replaceOrgMinister(
+      user,
+      churchId,
+      level,
+      id,
+      parsed.data.replacementUserId,
+    );
+  }
+
   @Post('branches')
   @Roles('ADMIN', 'PASTOR')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
@@ -739,6 +772,38 @@ export class MinistryCellsController {
       user,
       churchId,
       excludeProvinceId,
+      includeUserId,
+    );
+  }
+
+  @Get('district-minister-candidates')
+  @Roles('ADMIN', 'PASTOR', 'WSF_ADMIN', 'WSF_LEAD_PASTOR')
+  districtMinisterCandidates(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Query('excludeOrgUnitId', new ParseUUIDPipe({ optional: true })) excludeOrgUnitId?: string,
+    @Query('includeUserId', new ParseUUIDPipe({ optional: true })) includeUserId?: string,
+  ) {
+    return this.service.listDistrictMinisterCandidates(
+      user,
+      churchId,
+      excludeOrgUnitId,
+      includeUserId,
+    );
+  }
+
+  @Get('zonal-minister-candidates')
+  @Roles('ADMIN', 'PASTOR', 'WSF_ADMIN', 'WSF_LEAD_PASTOR')
+  zonalMinisterCandidates(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Query('excludeOrgUnitId', new ParseUUIDPipe({ optional: true })) excludeOrgUnitId?: string,
+    @Query('includeUserId', new ParseUUIDPipe({ optional: true })) includeUserId?: string,
+  ) {
+    return this.service.listZonalMinisterCandidates(
+      user,
+      churchId,
+      excludeOrgUnitId,
       includeUserId,
     );
   }

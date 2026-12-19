@@ -63,23 +63,12 @@ export function MinistryCellsManageActions({
   if (!showMinisterActions) return null;
   return (
     <>
-      <div className="md:hidden">
-        <MinistryCellsAddMenu
-          wsfSecretaryAssigned={wsfSecretaryAssigned}
-          onPick={(action) => {
-            if (action === 'cell-minister') onAddCellMinister();
-            else if (action === 'wsf-admin') {
-              if (!wsfSecretaryAssigned) onAddWsfAdmin?.();
-            } else onAddProvincialMinister();
-          }}
-        />
-      </div>
-      <div className="hidden flex-wrap items-center gap-2 md:flex">
+      <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
         {onAddWsfAdmin !== undefined ? (
           <Button
             size="sm"
             variant="outline"
-            className="h-9"
+            className="h-9 shrink-0 whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm"
             data-testid="new-wsf-admin-btn"
             disabled={wsfSecretaryAssigned}
             title={
@@ -98,7 +87,7 @@ export function MinistryCellsManageActions({
         <Button
           size="sm"
           variant="outline"
-          className="h-9"
+          className="h-9 shrink-0 whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm"
           data-testid="new-provincial-min-btn"
           onClick={onAddProvincialMinister}
         >
@@ -107,7 +96,7 @@ export function MinistryCellsManageActions({
         </Button>
         <Button
           size="sm"
-          className="h-9"
+          className="h-9 shrink-0 whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm"
           data-testid="new-cell-min-btn"
           onClick={onAddCellMinister}
         >

@@ -57,7 +57,16 @@ import {
   enterpriseHeroChipClass,
 } from '@/components/layout/EnterpriseModuleShell';
 import { Button } from '@/components/ui/button';
-import { DASHBOARD_MODAL_OVERLAY_CN, dashboardModalPanelCn } from '@/components/ui/responsive-dashboard-modal';
+import {
+  DASHBOARD_MODAL_OVERLAY_CN,
+  dashboardModalPanelCn,
+  MOBILE_TAB_BAR_INSET,
+} from '@/components/ui/responsive-dashboard-modal';
+import {
+  DashboardOverlayPortal,
+  dashboardOverlayCenterClassName,
+  DASHBOARD_OVERLAY_Z,
+} from '@/components/ui/dashboard-overlay-portal';
 import { Input } from '@/components/ui/input';
 import { FormSelect } from '@/components/ui/form-select';
 import { ServiceUnitMembersPanel } from '@/components/service-units/ServiceUnitMembersPanel';
@@ -488,22 +497,19 @@ function FollowUpPageContent() {
                   ) : null}
                 </Button>
                 {filtersOpen ? (
-                  <>
+                  <DashboardOverlayPortal open lockScroll>
+                    <div className={dashboardOverlayCenterClassName('bg-black/40')}>
                     <button
                       type="button"
-                      className="fixed inset-0 z-[105] bg-black/40"
+                      className="absolute inset-0"
                       aria-label="Close filters"
                       onClick={() => setFiltersOpen(false)}
                     />
                     <div
-                      className="fixed inset-0 z-[110] flex items-center justify-center p-4 pointer-events-none"
-                      role="presentation"
-                    >
-                    <div
                       role="dialog"
                       aria-label="Assignee and date filters"
                       className={cn(
-                        'pointer-events-auto w-full max-w-sm max-h-[min(85vh,calc(100dvh-2rem))] overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-lg',
+                        'relative z-10 w-full max-w-sm max-h-[min(85vh,calc(100dvh-2rem))] overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-lg',
                       )}
                     >
                     <div className="mb-2 flex items-center justify-between gap-2">
@@ -578,8 +584,8 @@ function FollowUpPageContent() {
                       Submit
                     </Button>
                   </div>
-                  </div>
-                  </>
+                    </div>
+                  </DashboardOverlayPortal>
                 ) : null}
               </div>
             ) : null}
@@ -604,32 +610,50 @@ function FollowUpPageContent() {
                 </Button>
                 {exportOpen ? (
                   <>
-                    <button
-                      type="button"
-                      className="fixed inset-0 z-40 bg-black/40 lg:hidden"
-                      aria-label="Close export menu"
-                      onClick={() => setExportOpen(false)}
-                    />
+                    <DashboardOverlayPortal open lockScroll={false}>
+                      <button
+                        type="button"
+                        className={cn(
+                          'fixed inset-0 bg-black/40 lg:hidden',
+                          DASHBOARD_OVERLAY_Z,
+                        )}
+                        aria-label="Close export menu"
+                        onClick={() => setExportOpen(false)}
+                      />
+                      <div
+                        role="menu"
+                        className="fixed inset-x-4 z-[210] rounded-lg border border-border bg-card p-1 shadow-lg lg:hidden"
+                        style={{ bottom: MOBILE_TAB_BAR_INSET }}
+                      >
+                        {exportOptions.map((opt) => (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            role="menuitem"
+                            className="block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted"
+                            onClick={() => runExport(opt.scope)}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </DashboardOverlayPortal>
                     <div
                       role="menu"
-                      className={cn(
-                        'z-50 rounded-lg border border-border bg-card p-1 shadow-lg',
-                        'max-lg:fixed max-lg:inset-x-4 max-lg:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]',
-                        'lg:absolute lg:right-0 lg:mt-1 lg:w-64',
-                      )}
+                      className="absolute right-0 z-50 mt-1 hidden w-64 rounded-lg border border-border bg-card p-1 shadow-lg lg:block"
                     >
-                    {exportOptions.map((opt) => (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        role="menuitem"
-                        className="block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted"
-                        onClick={() => runExport(opt.scope)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                      {exportOptions.map((opt) => (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          role="menuitem"
+                          className="block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted"
+                          onClick={() => runExport(opt.scope)}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
                   </>
                 ) : null}
               </div>
@@ -657,7 +681,7 @@ function FollowUpPageContent() {
               </button>
               <div
                 ref={stageScrollRef}
-                className="flex min-w-0 flex-1 items-stretch gap-2 overflow-x-auto overscroll-x-contain py-1 pl-1 pr-2"
+                className="tab-scroll-hide flex min-w-0 flex-1 items-stretch gap-2 overflow-x-auto overscroll-x-contain py-1 pl-1 pr-2"
                 data-testid="pipeline-stage-filters"
                 data-pipeline-source={pipeline?.source ?? 'static'}
               >

@@ -191,7 +191,7 @@ export function CellOrgDragDropBoard({ tree, branches, onStructureChanged }: Pro
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Structure board</CardTitle>
+        <CardTitle className="text-base">Current Structural Board</CardTitle>
         <CardDescription>
           Drag districts or zones onto a valid parent, or drag unmapped cells onto a zone. Changes
           apply immediately.

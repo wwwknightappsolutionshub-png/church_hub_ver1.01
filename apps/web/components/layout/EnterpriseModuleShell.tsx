@@ -95,7 +95,7 @@ export function EnterpriseHero({
           )}
         >
           <div className="min-w-0 flex-1">
-            <h1 className="font-heading text-xl font-bold tracking-tight text-white sm:text-2xl">
+            <h1 className="whitespace-nowrap font-heading text-xl font-bold tracking-tight text-white sm:text-2xl">
               {title}
             </h1>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-200/85 line-clamp-2 sm:text-sm">

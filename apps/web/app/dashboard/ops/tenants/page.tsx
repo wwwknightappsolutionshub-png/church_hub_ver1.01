@@ -40,6 +40,7 @@ import {
 import { PlatformConsoleShell } from '@/components/platform/PlatformConsoleShell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ScrollableTabStrip } from '@/components/ui/scrollable-tab-strip';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { FormSelect } from '@/components/ui/form-select';
@@ -609,7 +610,11 @@ export default function PlatformTenantsPage() {
           ) : null}
         </div>
         {selectedId && detail && !detailLoading ? (
-          <div className="flex gap-1 overflow-x-auto border-b border-slate-200/80 px-3 py-2 dark:border-slate-800">
+          <ScrollableTabStrip
+            className="border-b border-slate-200/80 px-2 py-2 dark:border-slate-800"
+            scrollerClassName="flex gap-1"
+            ariaLabel="Tenant workspace"
+          >
             {(
               [
                 { id: 'tenant' as const, label: 'Profile' },
@@ -628,7 +633,7 @@ export default function PlatformTenantsPage() {
                 {t.label}
               </Button>
             ))}
-          </div>
+          </ScrollableTabStrip>
         ) : null}
         <div className="p-4 sm:p-5">
           {!selectedId && (

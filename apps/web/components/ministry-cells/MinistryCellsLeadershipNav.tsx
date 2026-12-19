@@ -34,10 +34,11 @@ export function MinistryCellsLeadershipNav({ className }: { className?: string }
   const current = activeKey(pathname);
 
   return (
+    <div className="shrink-0">
     <FormSelect
       aria-label="Leaderships"
       className={cn(
-        'h-9 min-w-[9.5rem] max-w-[11rem] border-border/80 bg-card font-medium text-foreground shadow-sm',
+        'h-9 min-w-[7.5rem] max-w-[11rem] shrink-0 border-border/80 bg-card font-medium text-foreground shadow-sm',
         className,
       )}
       value={current || ''}
@@ -57,6 +58,7 @@ export function MinistryCellsLeadershipNav({ className }: { className?: string }
         </option>
       ))}
     </FormSelect>
+    </div>
   );
 }
 

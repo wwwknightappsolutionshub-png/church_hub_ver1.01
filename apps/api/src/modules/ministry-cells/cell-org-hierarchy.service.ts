@@ -33,6 +33,11 @@ import {
 import { hubScopeRole, isMinistryCellsHubManager } from './cell-hub-scope.util';
 import { GeoService } from '../geo/geo.service';
 import { syncWsfOrgMinisterRolesForUser, wsfOrgRoleForLevel } from './cell-org-minister-role.util';
+import {
+  assertDistrictLeaderEligible,
+  assertProvincialLeaderEligible,
+  assertZonalLeaderEligible,
+} from './cell-org-leader-eligibility.util';
 import { revokeRefreshTokensForUser } from './cell-minister-role.util';
 
 @Injectable()
@@ -358,6 +363,21 @@ export class CellOrgHierarchyService {
     }
 
     const level = levelKeyFromPrisma(unit.levelKey);
+
+    if (parsed.leaderUserId) {
+      if (level === 'province') {
+        await assertProvincialLeaderEligible(
+          this.prisma,
+          churchId,
+          parsed.leaderUserId,
+          unit.cellProvinceId ?? undefined,
+        );
+      } else if (level === 'district') {
+        await assertDistrictLeaderEligible(this.prisma, churchId, parsed.leaderUserId);
+      } else if (level === 'zone') {
+        await assertZonalLeaderEligible(this.prisma, churchId, parsed.leaderUserId);
+      }
+    }
 
     const data: {
       name?: string;

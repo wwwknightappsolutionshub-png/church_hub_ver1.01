@@ -474,7 +474,7 @@ export function FollowUpDetailPanel({
       />
       <button
         type="button"
-        className="fixed inset-0 z-[100] bg-slate-900/40 backdrop-blur-sm"
+        className="fixed inset-0 z-[200] bg-slate-900/40 backdrop-blur-sm"
         aria-label="Close panel"
         onClick={onClose}
       />
@@ -483,7 +483,7 @@ export function FollowUpDetailPanel({
         aria-modal
         aria-label={`${followUp.contactName} details`}
         className={cn(
-          'fixed inset-y-0 right-0 z-[110] flex h-[100dvh] w-full max-w-lg flex-col border-l shadow-2xl',
+          'fixed inset-y-0 right-0 z-[210] flex h-[100dvh] w-full max-w-lg flex-col border-l shadow-2xl',
           followUp.journeyDiscontinuedAt
             ? 'border-red-400 bg-red-50'
             : 'border-border bg-card',

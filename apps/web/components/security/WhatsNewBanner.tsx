@@ -5,6 +5,11 @@ import { Megaphone, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import {
+  DashboardOverlayPortal,
+  DASHBOARD_OVERLAY_Z,
+  DASHBOARD_OVERLAY_SCROLL_CN,
+} from '@/components/ui/dashboard-overlay-portal';
 
 type ReleaseItem = {
   id: string;
@@ -104,7 +109,8 @@ export function WhatsNewBanner() {
       </div>
 
       {drawerOpen ? (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/40" role="dialog">
+        <DashboardOverlayPortal open lockScroll>
+        <div className={cn('fixed inset-0 flex justify-end bg-black/40', DASHBOARD_OVERLAY_Z)} role="dialog">
           <button
             type="button"
             className="absolute inset-0 cursor-default"
@@ -121,7 +127,7 @@ export function WhatsNewBanner() {
                 Close
               </Button>
             </div>
-            <div className="flex-1 overflow-y-auto p-4">
+            <div className={cn('flex-1 p-4', DASHBOARD_OVERLAY_SCROLL_CN)}>
               <ul className="space-y-3">
                 {items.map((item) => (
                   <li key={item.id} className="rounded-lg border p-3">
@@ -144,7 +150,7 @@ export function WhatsNewBanner() {
                 ))}
               </ul>
             </div>
-            <div className="border-t p-3">
+            <div className="border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
               <Button className="w-full" onClick={() => void dismiss()}>
                 Mark as read / Got it
               </Button>
@@ -154,6 +160,7 @@ export function WhatsNewBanner() {
             </div>
           </aside>
         </div>
+        </DashboardOverlayPortal>
       ) : null}
     </>
   );

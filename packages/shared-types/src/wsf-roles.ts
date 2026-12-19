@@ -38,6 +38,18 @@ export const PROVINCIAL_LEADER_ASSIGNABLE_ROLE_NAMES = [
   'WSF_PROVINCIAL_MINISTER',
 ] as const;
 
+export const DISTRICT_LEADER_ASSIGNABLE_ROLE_NAMES = ['WSF_DISTRICT_MINISTER'] as const;
+
+export const ZONAL_LEADER_ASSIGNABLE_ROLE_NAMES = ['WSF_ZONAL_MINISTER'] as const;
+
+export function orgMinisterAssignableRoleNames(
+  level: 'province' | 'district' | 'zone',
+): readonly string[] {
+  if (level === 'province') return PROVINCIAL_LEADER_ASSIGNABLE_ROLE_NAMES;
+  if (level === 'district') return DISTRICT_LEADER_ASSIGNABLE_ROLE_NAMES;
+  return ZONAL_LEADER_ASSIGNABLE_ROLE_NAMES;
+}
+
 /** Default landing on `/dashboard/wsf` — not church ADMIN/PASTOR staff bucket. */
 export function shouldDefaultToWsfCommandCentre(input: {
   userRoles?: string[];
