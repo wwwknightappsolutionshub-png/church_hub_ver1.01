@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { CONTACT_IDENTITY_EXISTS_MESSAGE } from '@church-hub/shared-types';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { assertChurchContactUnique } from '../../common/identity/church-contact-identity.util';
@@ -149,4 +149,45 @@ export async function resolveUserIdForCellMinisterMember(
   }
 
   return { userId, createdUser, needsWelcome };
+}
+
+/**
+ * Org/cell leader forms may send a congregant member id when no login exists yet.
+ * Resolves to an active church user id, provisioning a linked login when needed.
+ */
+export async function resolveChurchLeaderUserId(
+  prisma: PrismaService,
+  churchId: string,
+  userOrMemberId: string,
+): Promise<string> {
+  const trimmed = userOrMemberId.trim();
+  if (!trimmed) {
+    throw new BadRequestException('Leader user not found');
+  }
+
+  const asUser = await prisma.user.findFirst({
+    where: { id: trimmed, churchId, isActive: true },
+    select: { id: true },
+  });
+  if (asUser) return asUser.id;
+
+  const asMember = await prisma.member.findFirst({
+    where: { id: trimmed, churchId, deletedAt: null },
+    select: { id: true },
+  });
+  if (asMember) {
+    const { userId } = await resolveUserIdForCellMinisterMember(prisma, churchId, asMember.id);
+    return userId;
+  }
+
+  // Reject cross-tenant user/member ids (must not resolve a user outside this church).
+  const foreignUser = await prisma.user.findFirst({
+    where: { id: trimmed, isActive: true, NOT: { churchId } },
+    select: { id: true },
+  });
+  if (foreignUser) {
+    throw new BadRequestException('Leader user not found');
+  }
+
+  throw new BadRequestException('Leader user not found');
 }

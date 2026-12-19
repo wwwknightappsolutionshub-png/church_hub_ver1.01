@@ -29,7 +29,7 @@ export const WSF_COMMAND_TOOL_CARDS = [
   {
     href: ministryCellsHref('branches'),
     title: 'All Cells',
-    description: 'Branch directory, ministers, and cell setup.',
+    description: 'Cell directory, ministers, and cell setup.',
     icon: Network,
     tone: 'bg-teal-50 text-teal-900 ring-teal-200',
   },

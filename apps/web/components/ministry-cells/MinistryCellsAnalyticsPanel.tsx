@@ -16,6 +16,7 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react';
+import { formatAnalyticsTotalLabel } from '@/lib/ministry-cells-analytics-labels';
 import {
   CartesianGrid,
   Cell,
@@ -262,7 +263,7 @@ export function MinistryCellsAnalyticsPanel({
   const reportMeta = useMemo((): AnalyticsReportMeta => {
     const branchFilter =
       branches.find((b) => b.id === filterBranchId)?.name ??
-      (filterBranchId ? 'Selected branch' : '');
+      (filterBranchId ? 'Selected cell' : '');
     return {
       churchName: churchName?.trim() || 'Church',
       from: analyticsFrom,
@@ -419,7 +420,7 @@ export function MinistryCellsAnalyticsPanel({
 
   const pieMode =
     (analytics?.branchMetrics ?? []).some((m) => m.memberCount > 0)
-      ? 'Members by branch'
+      ? 'Members by cell'
       : 'Activity mix';
 
   const orgMonthlyRows = useMemo(() => {
@@ -478,7 +479,7 @@ export function MinistryCellsAnalyticsPanel({
                   onAnalyticsViewChange(e.target.value as AnalyticsViewMode)
                 }
               >
-                <option value="branch">By cell branch</option>
+                <option value="branch">By cell</option>
                 {orgHierarchyEnabled ? (
                   <option value="zone-monthly">Monthly by zone</option>
                 ) : null}
@@ -490,7 +491,7 @@ export function MinistryCellsAnalyticsPanel({
             <div className="min-w-0">
               <FormSelect
                 id="filter-branch"
-                aria-label="Branch"
+                aria-label="Cell"
                 disabled={showOrgMonthly}
                 className="flex h-9 w-full min-w-0 appearance-none rounded-md border border-border bg-background bg-[length:1rem] bg-[position:right_0.75rem_center] bg-no-repeat px-3 pr-9 text-sm"
                 style={{
@@ -499,7 +500,7 @@ export function MinistryCellsAnalyticsPanel({
                 value={filterBranchId}
                 onChange={(e) => onFilterBranchId(e.target.value)}
               >
-                <option value="">All branches</option>
+                <option value="">All cells</option>
                 {branches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
@@ -678,7 +679,8 @@ export function MinistryCellsAnalyticsPanel({
                   <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                     {Object.entries(analytics.totals).map(([key, val]) => (
                       <span key={key}>
-                        <span className="font-medium text-foreground">{val}</span> {key}
+                        <span className="font-medium text-foreground">{val}</span>{' '}
+                        {formatAnalyticsTotalLabel(key)}
                       </span>
                     ))}
                   </div>
@@ -686,7 +688,7 @@ export function MinistryCellsAnalyticsPanel({
                     <table className="w-full min-w-[40rem] text-sm">
                       <thead className="bg-muted/40">
                         <tr>
-                          <th className={thClass}>Branch</th>
+                          <th className={thClass}>Cell</th>
                           <th className={thClass}>Leader</th>
                           <th className={thClass}>Members</th>
                           <th className={thClass}>Avg att.</th>
@@ -703,7 +705,7 @@ export function MinistryCellsAnalyticsPanel({
                               colSpan={8}
                               className="px-3 py-6 text-center text-muted-foreground"
                             >
-                              No branches in this filter
+                              No cells in this filter
                             </td>
                           </tr>
                         ) : (
@@ -789,7 +791,7 @@ export function MinistryCellsAnalyticsPanel({
                             ['meetingCount', 'Meetings'],
                             ['totalPresent', 'Total present'],
                             ['avgPresent', 'Avg present'],
-                            ['branchesReporting', 'Branches reporting'],
+                            ['branchesReporting', 'Cells reporting'],
                           ] as const
                         ).map(([key, label]) => (
                           <th
@@ -820,7 +822,7 @@ export function MinistryCellsAnalyticsPanel({
                             </button>
                           </th>
                         ))}
-                        <th className={cn(thClass, 'text-center')}>Branches in unit</th>
+                        <th className={cn(thClass, 'text-center')}>Cells in unit</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -864,7 +866,7 @@ export function MinistryCellsAnalyticsPanel({
             {Object.entries(analytics.totals).map(([key, val]) => (
               <div key={key} className="min-w-0 bg-card px-3 py-3">
                 <p className="truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                  {key}
+                  {formatAnalyticsTotalLabel(key)}
                 </p>
                 <p className="font-heading text-xl font-bold tabular-nums text-slate-900">{val}</p>
               </div>
@@ -914,14 +916,14 @@ export function MinistryCellsAnalyticsPanel({
             useDesktopComparison ? (
               <Card className="shadow-sm">
                 <CardHeader className="px-4 py-2.5 pb-0">
-                  <CardTitle className="text-sm font-semibold">Branch comparison</CardTitle>
+                  <CardTitle className="text-sm font-semibold">Cell comparison</CardTitle>
                 </CardHeader>
                 <CardContent className="p-0 pt-1">
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[720px] text-sm">
                       <thead>
                         <tr className="border-b border-border bg-muted/40">
-                          <th className={thClass}>Branch</th>
+                          <th className={thClass}>Cell</th>
                           <th className={thClass}>Leader</th>
                           <th className={cn(thClass, 'text-center')}>Members</th>
                           <th className={cn(thClass, 'text-center')}>Avg attendance</th>
@@ -951,7 +953,7 @@ export function MinistryCellsAnalyticsPanel({
               </Card>
             ) : (
               <div className="space-y-2">
-                <h3 className="text-sm font-semibold">Branch comparison</h3>
+                <h3 className="text-sm font-semibold">Cell comparison</h3>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {analytics.branchMetrics.map((m) => (
                     <Card key={m.branchId} className="shadow-sm">
@@ -1052,7 +1054,7 @@ export function MinistryCellsAnalyticsPanel({
                       <Line
                         type="monotone"
                         dataKey="total"
-                        name="All branches"
+                        name="All cells"
                         stroke="#1e3a5f"
                         strokeWidth={2.5}
                         dot={{ r: 3 }}

@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { BranchMetric, MinistryCellsAnalyticsDto } from '@/components/ministry-cells/MinistryCellsAnalyticsPanel';
+import { formatAnalyticsTotalLabel } from '@/lib/ministry-cells-analytics-labels';
 
 export type AnalyticsReportMeta = {
   churchName: string;
@@ -26,16 +27,16 @@ export function buildAnalyticsCsv(
     `Church,${csvEscape(meta.churchName)}`,
     `From,${csvEscape(meta.from)}`,
     `To,${csvEscape(meta.to)}`,
-    `Branch filter,${csvEscape(meta.branchFilter || 'All branches')}`,
+    `Cell filter,${csvEscape(meta.branchFilter || 'All cells')}`,
     `Location filter,${csvEscape(meta.locationFilter || 'All locations')}`,
     `Generated,${csvEscape((meta.generatedAt ?? new Date()).toISOString())}`,
     '',
     'Totals',
-    ...Object.entries(analytics.totals).map(
-      ([k, v]) => `${csvEscape(k)},${csvEscape(v)}`,
+    ...Object.entries(analytics.totals).map(([k, v]) =>
+      `${csvEscape(formatAnalyticsTotalLabel(k))},${csvEscape(v)}`,
     ),
     '',
-    'Branch,Leader,Members,Avg attendance,Report compliance %,Incidents,Open incidents,Prayers,Messages,Location',
+    'Cell,Leader,Members,Avg attendance,Report compliance %,Incidents,Open incidents,Prayers,Messages,Location',
     ...analytics.branchMetrics.map((m) =>
       [
         m.name,
@@ -84,14 +85,14 @@ export function downloadAnalyticsPdf(
   doc.text(`${meta.churchName}`, 40, 52);
   doc.text(`Range: ${meta.from} → ${meta.to}`, 40, 66);
   doc.text(
-    `Filters: ${meta.branchFilter || 'All branches'} · ${meta.locationFilter || 'All locations'}`,
+    `Filters: ${meta.branchFilter || 'All cells'} · ${meta.locationFilter || 'All locations'}`,
     40,
     80,
   );
   doc.text(`Generated: ${generated}`, 40, 94);
 
   const totalsLine = Object.entries(analytics.totals)
-    .map(([k, v]) => `${k}: ${v}`)
+    .map(([k, v]) => `${formatAnalyticsTotalLabel(k)}: ${v}`)
     .join('   ');
   doc.setTextColor(30);
   doc.text(totalsLine.slice(0, 140), 40, 114);
@@ -100,7 +101,7 @@ export function downloadAnalyticsPdf(
     startY: 128,
     head: [
       [
-        'Branch',
+        'Cell',
         'Leader',
         'Members',
         'Avg att.',

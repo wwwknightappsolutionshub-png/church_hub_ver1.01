@@ -13,6 +13,8 @@ const IDOR_CONTRACT_SPECS = [
   'ministry-cells/ministry-cells-idor.security.spec.ts',
   'ministry-cells/ministry-cells-map.security.spec.ts',
   'ministry-cells/ministry-cells-org-ministers.idor.spec.ts',
+  'ministry-cells/ministry-cells-mutations.security.spec.ts',
+  'ministry-cells/cell-minister-role.util.security.spec.ts',
   'backups/backups-idor.security.spec.ts',
   'youth/gamification/gamification-tenant.security.spec.ts',
   'outreach/outreach-intelligence-tenant.security.spec.ts',

@@ -149,9 +149,17 @@
     scrollbar-width: none;
     -ms-overflow-style: none;
     scrollbar-gutter: auto;
-    touch-action: pan-x pinch-zoom;
-    overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
+  }
+
+  .tab-scroll-pan-x {
+    touch-action: pan-x pinch-zoom;
+    overscroll-behavior-x: auto;
+  }
+
+  .tab-scroll-pan-y {
+    touch-action: pan-y pinch-zoom;
+    overscroll-behavior-y: auto;
   }
 
   .tab-scroll-hide::-webkit-scrollbar {

@@ -2962,6 +2962,13 @@ export class MinistryCellsService {
     },
   ) {
     await this.access.assertBranchAccess(user, churchId, branchId);
+    if (body.memberId && !body.isAnonymous) {
+      const member = await this.prisma.member.findFirst({
+        where: { id: body.memberId, churchId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!member) throw new BadRequestException('Member not found');
+    }
     return this.prisma.cellPrayerRequest.create({
       data: {
         churchId,
@@ -3114,6 +3121,20 @@ export class MinistryCellsService {
     },
   ) {
     await this.access.assertLeadership(user, churchId);
+    if (body.branchId) {
+      const branch = await this.prisma.cellBranch.findFirst({
+        where: { id: body.branchId, churchId },
+        select: { id: true },
+      });
+      if (!branch) throw new BadRequestException('Branch not found');
+    }
+    if (body.userId) {
+      const assignee = await this.prisma.user.findFirst({
+        where: { id: body.userId, churchId, isActive: true },
+        select: { id: true },
+      });
+      if (!assignee) throw new BadRequestException('User not found');
+    }
     return this.prisma.cellReminder.create({
       data: {
         churchId,

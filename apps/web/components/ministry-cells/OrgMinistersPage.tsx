@@ -5,7 +5,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ExternalLink, Loader2, Trash2, Users } from 'lucide-react';
+import type { CellOrgTreeDto } from '@church-hub/shared-types';
 import { apiErrorMessage } from '@/lib/api-errors';
+import { isOrgStructureReadyForMinisterLevel } from '@/lib/org-structure-ready';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import {
   EnterpriseHero,
@@ -13,6 +15,7 @@ import {
 } from '@/components/layout/EnterpriseModuleShell';
 import { MinistryCellsLeadershipNav } from '@/components/ministry-cells/MinistryCellsLeadershipNav';
 import { ReplaceOrgMinisterModal } from '@/components/ministry-cells/ReplaceOrgMinisterModal';
+import { OrgStructureSetupModal } from '@/components/ministry-cells/OrgStructureSetupModal';
 import type { MinistryCellsContext } from '@/components/ministry-cells/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -70,6 +73,10 @@ export function OrgMinistersPage({ level }: { level: OrgMinisterLevel }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [deleteRow, setDeleteRow] = useState<OrgMinisterRow | null>(null);
+  const [setupModalOpen, setSetupModalOpen] = useState(false);
+
+  const showsNewLeaderCta =
+    level === 'province' || level === 'district' || level === 'zone';
 
   const { data: ctx, isLoading: ctxLoading, error: ctxError } = useApiQuery<MinistryCellsContext>(
     ['ministry-cells', 'context'],
@@ -79,6 +86,14 @@ export function OrgMinistersPage({ level }: { level: OrgMinisterLevel }) {
   const allowed =
     !!ctx &&
     (ctx.canManage || ctx.role === 'provincialLeader');
+
+  const { data: orgTree } = useApiQuery<CellOrgTreeDto>(
+    ['ministry-cells', 'org-hierarchy'],
+    '/ministry-cells/org-hierarchy',
+    {
+      enabled: allowed && showsNewLeaderCta && ctx?.orgHierarchyEnabled === true,
+    },
+  );
 
   const {
     data: ministers = [],
@@ -95,6 +110,19 @@ export function OrgMinistersPage({ level }: { level: OrgMinisterLevel }) {
   const needsOrg =
     level !== 'province' && ctx && !ctx.orgHierarchyEnabled && ministers.length === 0;
   const canDelete = ctx?.canManage === true;
+  const orgReady = isOrgStructureReadyForMinisterLevel(
+    level,
+    ctx?.orgHierarchyEnabled,
+    orgTree?.units,
+  );
+
+  const onNewLeader = () => {
+    if (orgReady) {
+      router.push('/dashboard/ministry-cells?tab=org');
+      return;
+    }
+    setSetupModalOpen(true);
+  };
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['ministry-cells', 'ministers', 'org', level] });
@@ -121,6 +149,16 @@ export function OrgMinistersPage({ level }: { level: OrgMinisterLevel }) {
               </Link>
             </Button>
             <MinistryCellsLeadershipNav className="h-8 border-white/30 bg-white/95 text-slate-900 sm:h-9" />
+            {allowed && showsNewLeaderCta ? (
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 gap-1 bg-amber-400 text-slate-900 hover:bg-amber-300 sm:h-9"
+                onClick={onNewLeader}
+              >
+                + New Leader
+              </Button>
+            ) : null}
           </div>
         }
       />
@@ -286,6 +324,8 @@ export function OrgMinistersPage({ level }: { level: OrgMinisterLevel }) {
         onClose={() => setDeleteRow(null)}
         onReplaced={refresh}
       />
+
+      <OrgStructureSetupModal open={setupModalOpen} onOpenChange={setSetupModalOpen} />
     </EnterpriseShell>
   );
 }

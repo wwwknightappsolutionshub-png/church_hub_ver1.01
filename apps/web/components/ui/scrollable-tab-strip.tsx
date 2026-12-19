@@ -63,6 +63,55 @@ export function ScrollableTabStrip({
     };
   }, [update, children]);
 
+  /** Vertical wheel over horizontal tab rows should scroll the page, not feel "stuck". */
+  useEffect(() => {
+    const node = scrollerRef.current;
+    if (!node || !horizontal) return;
+
+    const findVerticalScrollParent = (start: HTMLElement | null): HTMLElement | null => {
+      let parent = start?.parentElement ?? null;
+      while (parent) {
+        const style = getComputedStyle(parent);
+        const canScrollY =
+          (style.overflowY === 'auto' ||
+            style.overflowY === 'scroll' ||
+            style.overflowY === 'overlay') &&
+          parent.scrollHeight > parent.clientHeight + 1;
+        if (canScrollY) return parent;
+        if (parent.id === 'main-content') return parent;
+        parent = parent.parentElement;
+      }
+      return document.getElementById('main-content');
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      const scrollParent = findVerticalScrollParent(node);
+      if (!scrollParent) return;
+      scrollParent.scrollTop += e.deltaY;
+      e.preventDefault();
+    };
+
+    node.addEventListener('wheel', onWheel, { passive: false });
+    return () => node.removeEventListener('wheel', onWheel);
+  }, [horizontal, children]);
+
+  useEffect(() => {
+    const node = scrollerRef.current;
+    if (!node || horizontal) return;
+
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      const maxY = node.scrollHeight - node.clientHeight;
+      if (maxY <= 2) return;
+      node.scrollTop += e.deltaY;
+      e.preventDefault();
+    };
+
+    node.addEventListener('wheel', onWheel, { passive: false });
+    return () => node.removeEventListener('wheel', onWheel);
+  }, [horizontal, children]);
+
   const scrollByDir = (dir: -1 | 1) => {
     const node = scrollerRef.current;
     if (!node) return;
@@ -112,8 +161,8 @@ export function ScrollableTabStrip({
         className={cn(
           'tab-scroll-hide min-w-0 flex-1',
           horizontal
-            ? 'overflow-x-auto overflow-y-hidden touch-pan-x'
-            : 'overflow-y-auto overflow-x-hidden touch-pan-y',
+            ? 'tab-scroll-pan-x overflow-x-auto overflow-y-hidden'
+            : 'tab-scroll-pan-y overflow-y-auto overflow-x-hidden',
           scrollerClassName,
         )}
         aria-label={ariaLabel}

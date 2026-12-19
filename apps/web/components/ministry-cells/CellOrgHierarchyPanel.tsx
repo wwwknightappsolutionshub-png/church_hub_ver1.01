@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api-errors';
+import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,6 +20,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { BranchLeaderSelect } from '@/components/ministry-cells/BranchLeaderSelect';
+import {
+  CellPersonPicker,
+  type CellPersonPickerAddNew,
+  type CellPersonPickerSource,
+} from '@/components/ministry-cells/CellPersonPicker';
+import { orgLevelLabelClass, orgLevelRowClass } from '@/lib/cell-org-level-styles';
 import { CellOrgDragDropBoard } from '@/components/ministry-cells/CellOrgDragDropBoard';
 import { CellOrgSetupWizard } from '@/components/ministry-cells/CellOrgSetupWizard';
 import type { BranchRow } from '@/components/ministry-cells/types';
@@ -32,17 +39,42 @@ type Props = {
   onBranchesChanged?: () => Promise<void>;
 };
 
+function leaderPickerForUnit(unit: CellOrgUnitDto): {
+  source: CellPersonPickerSource;
+  addNew: CellPersonPickerAddNew;
+} {
+  if (unit.levelKey === 'province') {
+    return {
+      source: { type: 'provincial' },
+      addNew: 'provincial-minister',
+    };
+  }
+  if (unit.levelKey === 'district') {
+    return {
+      source: { type: 'district', excludeOrgUnitId: unit.id },
+      addNew: 'district-minister',
+    };
+  }
+  return {
+    source: { type: 'zone', excludeOrgUnitId: unit.id },
+    addNew: 'zonal-minister',
+  };
+}
+
 function OrgUnitEditor({
   unit,
   units,
   canConfigure,
   canReparent,
+  canAssignLeaders,
   onSaved,
 }: {
   unit: CellOrgUnitDto;
   units: CellOrgUnitDto[];
   canConfigure: boolean;
   canReparent: boolean;
+  /** Hub staff and org configurers may set leaders; read-only viewers cannot. */
+  canAssignLeaders: boolean;
   onSaved: () => Promise<void>;
 }) {
   const [name, setName] = useState(unit.name);
@@ -128,10 +160,14 @@ function OrgUnitEditor({
     }
   };
 
+  const leaderPicker = leaderPickerForUnit(unit);
+
   return (
-    <div className="space-y-3 rounded-md border border-border p-3">
+    <div className={cn('space-y-3 rounded-md border p-3', orgLevelRowClass(unit.levelKey))}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{unit.levelKey}</span>
+        <span className={cn('font-semibold capitalize', orgLevelLabelClass(unit.levelKey))}>
+          {unit.levelKey}
+        </span>
         {unit.branchIds.length > 0 && (
           <span className="text-xs text-muted-foreground">{unit.branchIds.length} cell(s)</span>
         )}
@@ -151,11 +187,18 @@ function OrgUnitEditor({
           />
         </div>
       )}
-      <BranchLeaderSelect
+      <CellPersonPicker
+        idPrefix={`org-unit-leader-${unit.id}`}
         label="Leader"
         value={leaderId}
         onChange={setLeaderId}
-        disabled={busy}
+        disabled={busy || !canAssignLeaders}
+        enabled={canAssignLeaders}
+        source={leaderPicker.source}
+        addNew={leaderPicker.addNew}
+        fullWidth
+        directoryModeLabel="From directory"
+        addNewModeLabel="Add new"
       />
       {unit.levelKey !== 'zone' && (
         <BranchLeaderSelect
@@ -268,6 +311,7 @@ export function CellOrgHierarchyPanel({
   branches = [],
   onBranchesChanged,
 }: Props) {
+  const canAssignLeaders = canConfigure || canReparent;
   const { data, isLoading, refetch } = useApiQuery<CellOrgTreeDto>(
     ['ministry-cells', 'org-hierarchy'],
     '/ministry-cells/org-hierarchy',
@@ -413,6 +457,7 @@ export function CellOrgHierarchyPanel({
                     units={units}
                     canConfigure={canConfigure}
                     canReparent={canReparent}
+                    canAssignLeaders={canAssignLeaders}
                     onSaved={async () => {
                       await refetch();
                     }}

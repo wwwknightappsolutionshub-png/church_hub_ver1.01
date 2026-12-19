@@ -681,7 +681,7 @@ function FollowUpPageContent() {
               </button>
               <div
                 ref={stageScrollRef}
-                className="tab-scroll-hide flex min-w-0 flex-1 items-stretch gap-2 overflow-x-auto overscroll-x-contain py-1 pl-1 pr-2"
+                className="tab-scroll-hide tab-scroll-pan-x flex min-w-0 flex-1 items-stretch gap-2 overflow-x-auto py-1 pl-1 pr-2"
                 data-testid="pipeline-stage-filters"
                 data-pipeline-source={pipeline?.source ?? 'static'}
               >

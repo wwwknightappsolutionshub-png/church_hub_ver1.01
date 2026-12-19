@@ -114,7 +114,7 @@ export function WsfCommandCentre() {
                 </div>
               ) : (
                 <>
-                  <MinistryCellsKpiStrip branches={filtered} />
+                  <MinistryCellsKpiStrip branches={filtered} disableScrollStrip />
                   <div className="grid gap-4 md:grid-cols-2">
                     <MiniPie title="Province mapping" data={coveragePie} />
                     <MiniPie title="Minister assignment" data={leaderPie} />

@@ -8,9 +8,12 @@ import { cn } from '@/lib/utils';
 export function MinistryCellsKpiStrip({
   branches,
   className,
+  disableScrollStrip = false,
 }: {
   branches: BranchRow[];
   className?: string;
+  /** WSF Command Centre: avoid horizontal scroll chrome when KPIs fit on one row. */
+  disableScrollStrip?: boolean;
 }) {
   const totalMembers = branches.reduce((n, b) => n + b.memberCount, 0);
   const totalIncidents = branches.reduce((n, b) => n + b.incidentCount, 0);
@@ -28,18 +31,24 @@ export function MinistryCellsKpiStrip({
     },
   ];
 
-  return (
-    <ScrollableTabStrip scrollerClassName="min-w-0" ariaLabel="Ministry cells summary">
+  const strip = (
     <div
       className={cn(
         'flex min-w-max flex-nowrap items-stretch divide-x divide-slate-200',
+        disableScrollStrip && 'w-full min-w-0 flex-wrap gap-y-3 sm:flex-nowrap',
         className,
       )}
       role="group"
       aria-label="Ministry cells summary"
     >
       {items.map(({ label, value, icon: Icon, alert, muted }) => (
-        <div key={label} className="min-w-0 shrink-0 px-2 first:pl-0 last:pr-0 sm:px-4">
+        <div
+          key={label}
+          className={cn(
+            'min-w-0 shrink-0 px-2 first:pl-0 last:pr-0 sm:px-4',
+            disableScrollStrip && 'flex-1 basis-[45%] sm:basis-0',
+          )}
+        >
           <div className="flex items-center gap-1.5">
             <Icon
               className={cn(
@@ -64,6 +73,15 @@ export function MinistryCellsKpiStrip({
         </div>
       ))}
     </div>
+  );
+
+  if (disableScrollStrip) {
+    return strip;
+  }
+
+  return (
+    <ScrollableTabStrip scrollerClassName="min-w-0" ariaLabel="Ministry cells summary">
+      {strip}
     </ScrollableTabStrip>
   );
 }

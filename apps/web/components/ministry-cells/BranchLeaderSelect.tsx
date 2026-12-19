@@ -4,11 +4,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
+import { toast } from 'sonner';
+import { api } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { cn } from '@/lib/utils';
 
 export interface LeaderCandidate {
   id: string;
+  memberId?: string;
+  userId?: string | null;
+  needsLogin?: boolean;
   firstName: string;
   lastName: string;
   email: string;
@@ -27,7 +33,9 @@ interface BranchLeaderSelectProps {
 
 function formatCandidate(c: LeaderCandidate) {
   const name = `${c.firstName} ${c.lastName}`.trim();
-  return c.email ? `${name} (${c.email})` : name;
+  const contact = c.email ? ` (${c.email})` : '';
+  const login = c.needsLogin ? ' — no login yet' : '';
+  return `${name}${contact}${login}`;
 }
 
 export function BranchLeaderSelect({
@@ -77,10 +85,29 @@ export function BranchLeaderSelect({
     }
   }, [value, candidates, search]);
 
-  const pick = (c: LeaderCandidate) => {
-    onChange(c.id);
-    setSearch(formatCandidate(c));
-    setListOpen(false);
+  const pick = async (c: LeaderCandidate) => {
+    try {
+      let userId = c.userId ?? null;
+      if (!userId && c.needsLogin && c.memberId) {
+        const prov = await api.post<{ userId: string }>(
+          '/ministry-cells/leadership/provision-member-login',
+          { memberId: c.memberId },
+        );
+        userId = prov.data.userId;
+      }
+      if (!userId) {
+        userId = c.userId ?? (c.needsLogin ? null : c.id);
+      }
+      if (!userId) {
+        toast.error('Could not resolve a login for this person');
+        return;
+      }
+      onChange(userId);
+      setSearch(formatCandidate({ ...c, needsLogin: false, userId }));
+      setListOpen(false);
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, 'Could not prepare login for this person'));
+    }
   };
 
   const showDropdown = listOpen && !disabled && debouncedSearch.length >= 2 && candidates.length > 0;
@@ -143,7 +170,7 @@ export function BranchLeaderSelect({
                   c.id === value && 'bg-muted/80 font-medium',
                 )}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(c)}
+                onClick={() => void pick(c)}
               >
                 {formatCandidate(c)}
               </button>

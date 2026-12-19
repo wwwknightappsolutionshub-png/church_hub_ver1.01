@@ -34,11 +34,9 @@ import { hubScopeRole, isMinistryCellsHubManager } from './cell-hub-scope.util';
 import { GeoService } from '../geo/geo.service';
 import { syncWsfOrgMinisterRolesForUser, wsfOrgRoleForLevel } from './cell-org-minister-role.util';
 import {
-  assertDistrictLeaderEligible,
-  assertProvincialLeaderEligible,
-  assertZonalLeaderEligible,
-} from './cell-org-leader-eligibility.util';
-import { revokeRefreshTokensForUser } from './cell-minister-role.util';
+  resolveChurchLeaderUserId,
+  revokeRefreshTokensForUser,
+} from './cell-minister-role.util';
 
 @Injectable()
 export class CellOrgHierarchyService {
@@ -348,36 +346,22 @@ export class CellOrgHierarchyService {
     const parsed = PatchCellOrgUnitSchema.parse(raw);
     const unit = await this.getUnit(churchId, unitId);
 
+    let resolvedLeaderUserId: string | null | undefined = parsed.leaderUserId;
     if (parsed.leaderUserId) {
-      const leader = await this.prisma.user.findFirst({
-        where: { id: parsed.leaderUserId, churchId, isActive: true },
-        select: { id: true },
-      });
-      if (!leader) throw new BadRequestException('Leader user not found');
-      await this.assertExclusiveOrgLeader(
+      resolvedLeaderUserId = await resolveChurchLeaderUserId(
+        this.prisma,
         churchId,
         parsed.leaderUserId,
+      );
+      await this.assertExclusiveOrgLeader(
+        churchId,
+        resolvedLeaderUserId,
         unitId,
         unit.cellProvinceId,
       );
     }
 
     const level = levelKeyFromPrisma(unit.levelKey);
-
-    if (parsed.leaderUserId) {
-      if (level === 'province') {
-        await assertProvincialLeaderEligible(
-          this.prisma,
-          churchId,
-          parsed.leaderUserId,
-          unit.cellProvinceId ?? undefined,
-        );
-      } else if (level === 'district') {
-        await assertDistrictLeaderEligible(this.prisma, churchId, parsed.leaderUserId);
-      } else if (level === 'zone') {
-        await assertZonalLeaderEligible(this.prisma, churchId, parsed.leaderUserId);
-      }
-    }
 
     const data: {
       name?: string;
@@ -388,7 +372,7 @@ export class CellOrgHierarchyService {
       await this.assertSiblingNameAvailable(churchId, unit.parentId, parsed.name.trim(), unitId);
       data.name = parsed.name.trim();
     }
-    if (parsed.leaderUserId !== undefined) data.leaderUserId = parsed.leaderUserId;
+    if (parsed.leaderUserId !== undefined) data.leaderUserId = resolvedLeaderUserId ?? null;
     if (parsed.referencePostcode !== undefined) {
       data.referencePostcode = await this.normalizeReferencePostcode(
         level,
@@ -403,24 +387,24 @@ export class CellOrgHierarchyService {
         where: { id: unitId, churchId },
         data,
       });
-      if (parsed.leaderUserId !== undefined && unit.cellProvinceId && parsed.leaderUserId) {
+      if (parsed.leaderUserId !== undefined && unit.cellProvinceId && resolvedLeaderUserId) {
         await this.prisma.cellProvince.updateMany({
           where: { id: unit.cellProvinceId, churchId },
-          data: { leaderUserId: parsed.leaderUserId },
+          data: { leaderUserId: resolvedLeaderUserId },
         });
       }
     }
 
     if (parsed.leaderUserId !== undefined) {
       const roleName = wsfOrgRoleForLevel(level);
-      if (prevLeaderUserId && prevLeaderUserId !== parsed.leaderUserId) {
+      if (prevLeaderUserId && prevLeaderUserId !== resolvedLeaderUserId) {
         await syncWsfOrgMinisterRolesForUser(this.prisma, churchId, prevLeaderUserId);
       }
-      if (parsed.leaderUserId && roleName) {
-        await syncWsfOrgMinisterRolesForUser(this.prisma, churchId, parsed.leaderUserId);
-        await revokeRefreshTokensForUser(this.prisma, parsed.leaderUserId);
+      if (resolvedLeaderUserId && roleName) {
+        await syncWsfOrgMinisterRolesForUser(this.prisma, churchId, resolvedLeaderUserId);
+        await revokeRefreshTokensForUser(this.prisma, resolvedLeaderUserId);
       }
-      if (parsed.leaderUserId === null && prevLeaderUserId) {
+      if (resolvedLeaderUserId === null && prevLeaderUserId) {
         await syncWsfOrgMinisterRolesForUser(this.prisma, churchId, prevLeaderUserId);
         await revokeRefreshTokensForUser(this.prisma, prevLeaderUserId);
       }
@@ -430,17 +414,20 @@ export class CellOrgHierarchyService {
       if (level === 'zone') {
         throw new BadRequestException('Zone leaders cannot have assistants in this phase');
       }
+      const resolvedAssistants: string[] = [];
       for (const uid of parsed.assistantUserIds) {
-        const u = await this.prisma.user.findFirst({
-          where: { id: uid, churchId, isActive: true },
-          select: { id: true },
-        });
-        if (!u) throw new BadRequestException('Assistant user not found');
+        try {
+          resolvedAssistants.push(
+            await resolveChurchLeaderUserId(this.prisma, churchId, uid),
+          );
+        } catch {
+          throw new BadRequestException('Assistant user not found');
+        }
       }
       await this.prisma.cellOrgUnitAssistant.deleteMany({ where: { orgUnitId: unitId, churchId } });
-      if (parsed.assistantUserIds.length) {
+      if (resolvedAssistants.length) {
         await this.prisma.cellOrgUnitAssistant.createMany({
-          data: parsed.assistantUserIds.map((userId) => ({
+          data: resolvedAssistants.map((userId) => ({
             churchId,
             orgUnitId: unitId,
             userId,

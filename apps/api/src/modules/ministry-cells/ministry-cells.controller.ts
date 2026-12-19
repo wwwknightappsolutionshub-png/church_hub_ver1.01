@@ -1266,6 +1266,7 @@ export class MinistryCellsController {
 
   @Post('reminders')
   @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   createReminder(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,

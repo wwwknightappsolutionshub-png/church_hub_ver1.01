@@ -15,7 +15,9 @@ import {
   type OrgTreeNode,
 } from '@/lib/cell-org-drag.util';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 import type { BranchRow } from '@/components/ministry-cells/types';
+import { cellBranchChipClass, orgLevelRowClass, orgLevelLabelClass } from '@/lib/cell-org-level-styles';
 
 type Props = {
   tree: CellOrgTreeDto;
@@ -60,7 +62,7 @@ function OrgTreeRow({
     <li className="list-none">
       <div
         className={`flex flex-wrap items-center gap-2 rounded-md border px-2 py-1.5 text-sm ${
-          highlight ? 'border-primary bg-primary/5' : 'border-border'
+          highlight ? 'border-primary bg-primary/5 ring-2 ring-primary/30' : orgLevelRowClass(node.levelKey)
         }`}
         onDragOver={onDragOver(node)}
         onDragLeave={onDragLeave}
@@ -79,13 +81,23 @@ function OrgTreeRow({
         ) : (
           <span className="w-4" />
         )}
-        <span className="font-medium capitalize text-muted-foreground">{node.levelKey}</span>
+        <span className={cn('font-semibold capitalize', orgLevelLabelClass(node.levelKey))}>
+          {node.levelKey}
+        </span>
         <span className="font-medium">{node.name}</span>
-        {isZone && node.branchIds.length > 0 && (
-          <span className="text-xs text-muted-foreground">
-            {node.branchIds.map((id) => branchNameById(branches, id)).join(', ')}
-          </span>
-        )}
+        {isZone && node.branchIds.length > 0
+          ? node.branchIds.map((id) => (
+              <span
+                key={id}
+                className={cn(
+                  'rounded-md border px-1.5 py-0.5 text-xs font-medium',
+                  cellBranchChipClass,
+                )}
+              >
+                {branchNameById(branches, id)}
+              </span>
+            ))
+          : null}
       </div>
       {node.children.length > 0 && (
         <ul className="ml-4 mt-1 space-y-1 border-l border-dashed border-border pl-3">
@@ -236,7 +248,10 @@ export function CellOrgDragDropBoard({ tree, branches, onStructureChanged }: Pro
                     draggable={!busy}
                     onDragStart={onDragStartBranch(b.id)}
                     onDragEnd={clearDrag}
-                    className="inline-flex cursor-grab items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1 text-sm active:cursor-grabbing"
+                    className={cn(
+                      'inline-flex cursor-grab items-center gap-1 rounded-md border px-2 py-1 text-sm font-medium active:cursor-grabbing',
+                      cellBranchChipClass,
+                    )}
                   >
                     <GripVertical className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
                     {b.name}

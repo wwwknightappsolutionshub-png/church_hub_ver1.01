@@ -155,7 +155,11 @@ export function CellPersonPicker({
     return qs ? `?${qs}` : '';
   }, [debouncedSearch, source, value]);
 
-  const usesCongregantDirectory = source.type === 'cell-minister' || source.type === 'provincial';
+  const usesCongregantDirectory =
+    source.type === 'cell-minister' ||
+    source.type === 'provincial' ||
+    source.type === 'district' ||
+    source.type === 'zone';
 
   const usesWsfOrgDirectory =
     source.type === 'provincial' || source.type === 'district' || source.type === 'zone';
@@ -550,6 +554,48 @@ export function CellPersonPicker({
                           Eligible provincial ministers
                         </li>
                         {provincialResults.map((c) => (
+                          <li key={c.id} role="option" aria-selected={c.id === value}>
+                            <button
+                              type="button"
+                              className={cn(
+                                'w-full px-4 py-2.5 text-left text-sm hover:bg-muted',
+                                c.id === value && 'bg-muted/80 font-medium',
+                              )}
+                              onClick={() => pickProvincial(c)}
+                            >
+                              {formatProvincial(c)}
+                            </button>
+                          </li>
+                        ))}
+                      </>
+                    ) : null}
+                    {source.type === 'district' && districtResults.length > 0 ? (
+                      <>
+                        <li className="px-4 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          {wsfOrgDirectoryHeading}
+                        </li>
+                        {districtResults.map((c) => (
+                          <li key={c.id} role="option" aria-selected={c.id === value}>
+                            <button
+                              type="button"
+                              className={cn(
+                                'w-full px-4 py-2.5 text-left text-sm hover:bg-muted',
+                                c.id === value && 'bg-muted/80 font-medium',
+                              )}
+                              onClick={() => pickProvincial(c)}
+                            >
+                              {formatProvincial(c)}
+                            </button>
+                          </li>
+                        ))}
+                      </>
+                    ) : null}
+                    {source.type === 'zone' && zonalResults.length > 0 ? (
+                      <>
+                        <li className="px-4 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          {wsfOrgDirectoryHeading}
+                        </li>
+                        {zonalResults.map((c) => (
                           <li key={c.id} role="option" aria-selected={c.id === value}>
                             <button
                               type="button"

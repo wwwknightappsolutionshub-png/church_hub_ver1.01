@@ -1001,6 +1001,10 @@ export function CongregantEditorForm({
                 </div>
                 <label>
                   <FieldLabel>Friend Date</FieldLabel>
+                  <p className="mb-1 text-xs text-muted-foreground">
+                    When this person first connected with your church as a friend or guest (before
+                    full membership).
+                  </p>
                   <Input
                     type="date"
                     value={form.friendDate ?? ''}
