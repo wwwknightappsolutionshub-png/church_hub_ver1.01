@@ -152,6 +152,7 @@
     -webkit-overflow-scrolling: touch;
   }
 
+  /* Tab strips: pair with TabStripWheelChain on #main-content (vertical wheel → page scroll). */
   .tab-scroll-pan-x {
     touch-action: pan-x pinch-zoom;
     overscroll-behavior-x: auto;

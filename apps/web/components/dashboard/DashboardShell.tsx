@@ -67,6 +67,7 @@ import {
 } from 'lucide-react';
 import { BrandIcon, BrandMark } from '@/components/brand/BrandMark';
 import { SkipToMain } from '@/components/accessibility/SkipToMain';
+import { TabStripWheelChain } from '@/components/layout/TabStripWheelChain';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -1353,6 +1354,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
           </header>
 
           <SkipToMain />
+          <TabStripWheelChain />
           {!isPlatformOperator ? <WhatsNewBanner /> : null}
           <main
             id="main-content"
