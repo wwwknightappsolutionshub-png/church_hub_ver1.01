@@ -106,7 +106,7 @@ Reload Nginx after editing. The API disables Express `X-Powered-By`; Next uses `
 
 Follow **[PRODUCTION.md](./PRODUCTION.md)** end-to-end. Summary:
 
-The deploy script **stops web, rebuilds standalone, delete+starts web, and exits with an error** if `:3003/login` is not healthy — do not run extra `pm2 start` afterward.
+The deploy script **stops web, rebuilds standalone, delete+starts web, and exits with an error** if `:3003/shortpush` is not healthy — do not run extra `pm2 start` afterward. `/login` is a branded 404.
 
 **Standard — deploy a release tag** (after CI green on `main`):
 

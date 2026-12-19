@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
 } from '@nestjs/common';
+import { isReleasedUserEmail } from '../released-identity.util';
 import {
   CONTACT_IDENTITY_EXISTS_MESSAGE,
   optionalEmailSchema,
@@ -128,9 +129,10 @@ export async function findChurchContactConflicts(
         email,
         ...(input.excludeUserId ? { id: { not: input.excludeUserId } } : {}),
       },
-      select: { id: true, firstName: true, lastName: true },
+      select: { id: true, email: true, firstName: true, lastName: true },
     });
     if (user) {
+      if (isReleasedUserEmail(user.email)) continue;
       conflicts.push({
         field: 'email',
         value: email,
@@ -146,9 +148,16 @@ export async function findChurchContactConflicts(
         churchId,
         deletedAt: null,
         ...(input.excludeMemberId ? { id: { not: input.excludeMemberId } } : {}),
-        OR: [
-          { email: { equals: email, mode: 'insensitive' } },
-          { workEmail: { equals: email, mode: 'insensitive' } },
+        AND: [
+          {
+            OR: [
+              { email: { equals: email, mode: 'insensitive' } },
+              { workEmail: { equals: email, mode: 'insensitive' } },
+            ],
+          },
+          ...(input.excludeUserId
+            ? [{ OR: [{ userId: null }, { userId: { not: input.excludeUserId } }] }]
+            : []),
         ],
       },
       select: { id: true, firstName: true, lastName: true },
@@ -220,6 +229,9 @@ export async function findChurchContactConflicts(
         member: {
           deletedAt: null,
           ...(input.excludeMemberId ? { id: { not: input.excludeMemberId } } : {}),
+          ...(input.excludeUserId
+            ? { OR: [{ userId: null }, { userId: { not: input.excludeUserId } }] }
+            : {}),
         },
       },
       include: {
@@ -255,6 +267,9 @@ export async function findChurchContactConflicts(
           churchId,
           deletedAt: null,
           ...(input.excludeMemberId ? { id: { not: input.excludeMemberId } } : {}),
+          ...(input.excludeUserId
+            ? { OR: [{ userId: null }, { userId: { not: input.excludeUserId } }] }
+            : {}),
           OR: [
             { phone },
             { cellPhone: phone },
@@ -282,6 +297,9 @@ export async function findChurchContactConflicts(
           churchId,
           deletedAt: null,
           ...(input.excludeMemberId ? { id: { not: input.excludeMemberId } } : {}),
+          ...(input.excludeUserId
+            ? { OR: [{ userId: null }, { userId: { not: input.excludeUserId } }] }
+            : {}),
           OR: [
             { phone: { not: null } },
             { cellPhone: { not: null } },

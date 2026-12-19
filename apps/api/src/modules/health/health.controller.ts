@@ -3,7 +3,7 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { ApiTags } from '@nestjs/swagger';
 import { PrismaService } from '../../prisma/prisma.module';
 import { MigrationHealthService } from '../../prisma/migration-health.service';
-import { Public } from '../auth/decorators';
+import { Public, Roles } from '../auth/decorators';
 
 @ApiTags('health')
 @SkipThrottle()
@@ -26,8 +26,8 @@ export class HealthController {
     };
   }
 
-  @Public()
   @Get('migrations')
+  @Roles('PLATFORM_ADMIN')
   async migrationStatus() {
     const report = await this.migrations.check();
     return {

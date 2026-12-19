@@ -341,6 +341,50 @@ export class PipelineDefinitionService {
     return this.resolve.resolveForChurch(churchId);
   }
 
+  /** Reorder enabled stages on the church definition (presentation order on Establishment). */
+  async reorderStages(
+    churchId: string,
+    stageKeys: string[],
+  ): Promise<ResolvedPipeline> {
+    const def = await this.requireActiveDefinition(churchId);
+    if (!Array.isArray(stageKeys) || stageKeys.length === 0) {
+      throw new BadRequestException('stageKeys must be a non-empty array');
+    }
+
+    const existing = await this.prisma.pipelineStage.findMany({
+      where: { definitionId: def.id, isEnabled: true },
+      select: { key: true },
+    });
+    const enabledKeys = existing.map((s) => s.key);
+    if (stageKeys.length !== enabledKeys.length) {
+      throw new BadRequestException(
+        'stageKeys must include every enabled stage exactly once',
+      );
+    }
+    const seen = new Set<string>();
+    for (const raw of stageKeys) {
+      const key = assertStageKey(raw);
+      if (!enabledKeys.includes(key)) {
+        throw new BadRequestException(`Unknown or disabled stage: ${key}`);
+      }
+      if (seen.has(key)) {
+        throw new BadRequestException(`Duplicate stage key: ${key}`);
+      }
+      seen.add(key);
+    }
+
+    await this.prisma.$transaction(
+      stageKeys.map((key, index) =>
+        this.prisma.pipelineStage.update({
+          where: { definitionId_key: { definitionId: def.id, key } },
+          data: { sortOrder: index + 1 },
+        }),
+      ),
+    );
+
+    return this.resolve.resolveForChurch(churchId);
+  }
+
   private async requireActiveDefinition(churchId: string) {
     const def = await this.prisma.pipelineDefinition.findFirst({
       where: { churchId, isActive: true },

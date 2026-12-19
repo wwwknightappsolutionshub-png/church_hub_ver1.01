@@ -24,12 +24,12 @@ describeE2e('Phase 4 — Follow-up automation & pastoral care E2E', () => {
     await app.init();
 
     const adminLogin = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
+      .post('/api/v1/auth/shortpush')
       .send({ email: 'admin@demo.church', password: 'ChurchHub123!' });
     adminToken = adminLogin.body.accessToken;
 
     const pastorLogin = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
+      .post('/api/v1/auth/shortpush')
       .send({ email: 'pastor@demo.church', password: 'ChurchHub123!' });
     pastorToken = pastorLogin.body.accessToken;
   }, 120_000);

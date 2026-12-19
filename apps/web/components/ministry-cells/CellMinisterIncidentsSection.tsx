@@ -1,71 +1,81 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
-import { api } from '@/lib/api';
-import { apiErrorMessage } from '@/lib/api-errors';
+import { Loader2, Plus } from 'lucide-react';
+import { useApiQuery } from '@/lib/hooks/use-api-query';
+import { CellIncidentReportModal } from '@/components/ministry-cells/CellIncidentReportModal';
 import { useCellMinisterBranch } from '@/components/ministry-cells/use-cell-minister-branch';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+
+type IncidentRow = {
+  id: string;
+  kind: 'EVENT' | 'WELFARE';
+  title: string;
+  severity: string;
+  status: string;
+  createdAt: string;
+  reportedBy: { firstName: string; lastName: string };
+};
 
 export function CellMinisterIncidentsSection() {
   const dash = useCellMinisterBranch();
-  const [incident, setIncident] = useState({ title: '', description: '', severity: 'MEDIUM' });
-  const [busy, setBusy] = useState(false);
+  const branchId = dash.data?.branchId ?? '';
+  const [modalOpen, setModalOpen] = useState(false);
 
-  const submit = async () => {
-    if (!dash.data?.branchId || !incident.title.trim() || !incident.description.trim()) {
-      toast.error('Add a title and description');
-      return;
-    }
-    setBusy(true);
-    try {
-      await api.post(`/ministry-cells/branches/${dash.data.branchId}/incidents`, incident);
-      toast.success('Incidence submitted');
-      setIncident({ title: '', description: '', severity: 'MEDIUM' });
-    } catch (err) {
-      toast.error(apiErrorMessage(err, 'Incidence was not submitted'));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { data: incidents = [], isLoading, refetch } = useApiQuery<IncidentRow[]>(
+    ['ministry-cells', 'branch-incidents', branchId],
+    `/ministry-cells/branches/${branchId}/incidents`,
+    { enabled: !!branchId },
+  );
 
   if (dash.isLoading) return <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />;
 
+  if (!branchId) {
+    return <p className="text-sm text-muted-foreground">No cell branch is linked to your account.</p>;
+  }
+
   return (
-    <div className="max-w-lg space-y-3">
-      <Label htmlFor="cm-incident-title">Title</Label>
-      <Input
-        id="cm-incident-title"
-        value={incident.title}
-        maxLength={160}
-        onChange={(e) => setIncident({ ...incident, title: e.target.value })}
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground max-w-md">
+          Report an event or request welfare support for your cell leadership team.
+        </p>
+        <Button type="button" size="sm" onClick={() => setModalOpen(true)}>
+          <Plus className="mr-1 h-4 w-4" />
+          New report
+        </Button>
+      </div>
+      <CellIncidentReportModal
+        open={modalOpen}
+        onOpenChange={setModalOpen}
+        branchId={branchId}
+        onSubmitted={() => void refetch()}
       />
-      <Label htmlFor="cm-incident-body">Description</Label>
-      <textarea
-        id="cm-incident-body"
-        className="min-h-28 w-full rounded-md border bg-background px-3 py-2 text-sm"
-        value={incident.description}
-        maxLength={4000}
-        onChange={(e) => setIncident({ ...incident, description: e.target.value })}
-      />
-      <Label htmlFor="cm-incident-severity">Severity</Label>
-      <select
-        id="cm-incident-severity"
-        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-        value={incident.severity}
-        onChange={(e) => setIncident({ ...incident, severity: e.target.value })}
-      >
-        <option value="LOW">Low</option>
-        <option value="MEDIUM">Medium</option>
-        <option value="HIGH">High</option>
-        <option value="CRITICAL">Critical</option>
-      </select>
-      <Button type="button" disabled={busy} onClick={() => void submit()}>
-        Submit incidence
-      </Button>
+      {isLoading ? (
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      ) : incidents.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No reports yet for this cell.</p>
+      ) : (
+        <ul className="divide-y divide-border rounded-md border border-border">
+          {incidents.map((row) => (
+            <li key={row.id} className="space-y-1 px-3 py-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">{row.title}</span>
+                <Badge variant={row.kind === 'WELFARE' ? 'destructive' : 'secondary'}>
+                  {row.kind === 'WELFARE' ? 'Welfare' : 'Event'}
+                </Badge>
+                <Badge variant="outline">{row.status}</Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {row.kind === 'WELFARE' ? `Priority: ${row.severity}` : 'Event report'}
+                {' · '}
+                {new Date(row.createdAt).toLocaleString()}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

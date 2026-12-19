@@ -3,9 +3,11 @@
 import dynamic from 'next/dynamic';
 import { Loader2, MapPin } from 'lucide-react';
 import type { MembershipFamilyMapDto } from '@church-hub/shared-types';
-import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { MapPreviewImage } from '@/components/maps/MapPreviewImage';
+import { useMapData } from '@/lib/hooks/use-map-data';
+import { mapQueryKeys } from '@/lib/map-query-keys';
 
 const FamilyMapCanvas = dynamic(
   () => import('@/components/membership/FamilyMapCanvas').then((m) => m.FamilyMapCanvas),
@@ -20,10 +22,12 @@ const FamilyMapCanvas = dynamic(
 );
 
 export function CongregantsFamilyMapView() {
-  const { data, isLoading, error, refetch } = useApiQuery<MembershipFamilyMapDto>(
-    ['membership-family-map'],
-    '/membership/family-map',
-  );
+  const { data, dataLoading, dataError, refetchData, revision: revisionDto } = useMapData<MembershipFamilyMapDto>({
+    revisionKey: mapQueryKeys.familyRevision(),
+    dataKey: mapQueryKeys.familyData,
+    revisionUrl: '/membership/family-map/revision',
+    dataUrl: '/membership/family-map',
+  });
 
   const pins = data?.pins ?? [];
 
@@ -47,7 +51,7 @@ export function CongregantsFamilyMapView() {
               Add a post code on each family record to appear on the map.
             </CardDescription>
           </div>
-          {!isLoading && data ? (
+          {!dataLoading && data ? (
             <div className="flex gap-2 sm:justify-end">
               <Badge variant="secondary">{pins.length} pinned</Badge>
               {data.skipped > 0 ? (
@@ -57,20 +61,17 @@ export function CongregantsFamilyMapView() {
           ) : null}
         </CardHeader>
         <CardContent>
-          {isLoading ? (
+          {dataLoading ? (
             <div className="flex h-[min(70vh,520px)] items-center justify-center">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
-          ) : error ? (
+          ) : dataError ? (
             <div className="py-12 text-center text-sm">
               <p className="text-destructive">Could not load family map data.</p>
-              <p className="mt-2 text-muted-foreground">
-                Restart the API server if you recently added this module, then refresh.
-              </p>
               <button
                 type="button"
                 className="mt-3 font-semibold text-primary underline"
-                onClick={() => refetch()}
+                onClick={() => void refetchData()}
               >
                 Retry
               </button>
@@ -80,7 +81,16 @@ export function CongregantsFamilyMapView() {
               No families with a post code yet. Edit a family and add a post code to see pins here.
             </p>
           ) : (
-            <FamilyMapCanvas pins={pins} />
+            <FamilyMapCanvas
+              pins={pins}
+              previewSlot={
+                <MapPreviewImage
+                  previewUrl="/membership/family-map/preview"
+                  revision={revisionDto?.revision}
+                  testId="family-map-preview"
+                />
+              }
+            />
           )}
         </CardContent>
       </Card>

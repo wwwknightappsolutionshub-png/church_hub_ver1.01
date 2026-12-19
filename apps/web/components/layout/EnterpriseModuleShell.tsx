@@ -1,7 +1,9 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import type { ModuleTourId } from '@church-hub/shared-types';
 import { useModuleHeroStickyTitle } from '@/components/layout/useStickyModuleTitle';
+import { ModuleTourButton } from '@/components/module-tours/ModuleTourButton';
 import { SectionTabNav } from '@/components/ui/section-tab-nav';
 import { cn } from '@/lib/utils';
 
@@ -33,12 +35,14 @@ export function EnterpriseHero({
   description,
   badge,
   actions,
+  moduleTourId,
 }: {
   eyebrow?: string;
   title: string;
   description: string;
   badge?: ReactNode;
   actions?: ReactNode;
+  moduleTourId?: ModuleTourId;
 }) {
   const headerRef = useModuleHeroStickyTitle(title);
   const showEyebrow =
@@ -47,8 +51,9 @@ export function EnterpriseHero({
   return (
     <header
       ref={headerRef}
-      className="relative overflow-hidden border-b border-white/10 bg-[#0b1220] text-white"
+      className="relative z-30 overflow-x-hidden overflow-y-visible border-b border-white/10 bg-[#0b1220] text-white"
       data-module-hero
+      data-tour="module-hero"
     >
       <div
         className="pointer-events-none absolute inset-0"
@@ -90,13 +95,18 @@ export function EnterpriseHero({
           )}
         >
           <div className="min-w-0 flex-1">
-            <h1 className="font-heading text-xl font-bold tracking-tight text-white sm:text-2xl">
+            <h1 className="whitespace-nowrap font-heading text-xl font-bold tracking-tight text-white sm:text-2xl">
               {title}
             </h1>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-200/85 line-clamp-2 sm:text-sm">
               {description}
             </p>
-            {actions && <div className="mt-2.5 flex flex-wrap gap-2">{actions}</div>}
+            {(moduleTourId || actions) && (
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                {moduleTourId ? <ModuleTourButton tourId={moduleTourId} /> : null}
+                {actions}
+              </div>
+            )}
           </div>
           {badge ? (
             <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end sm:pt-0.5">

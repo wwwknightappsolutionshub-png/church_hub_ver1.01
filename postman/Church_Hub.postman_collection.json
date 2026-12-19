@@ -38,7 +38,7 @@
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": "{{baseUrl}}/auth/login",
+            "url": "{{baseUrl}}/auth/shortpush",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"admin@demo.church\",\n  \"password\": \"ChurchHub123!\"\n}"

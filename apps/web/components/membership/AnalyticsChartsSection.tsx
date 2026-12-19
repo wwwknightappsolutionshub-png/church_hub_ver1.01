@@ -17,7 +17,7 @@ import {
 } from 'recharts';
 import { AnalyticsEmptyState, AnalyticsPanel } from '@/components/membership/AnalyticsPanel';
 
-const chartTick = { fontSize: 11, fontFamily: 'Montserrat', fill: '#64748b' };
+const chartTick = { fontSize: 11, fontFamily: 'Anek Latin', fill: '#64748b' };
 const gridStroke = '#e2e8f0';
 const primaryStroke = 'hsl(var(--primary))';
 const goldStroke = 'hsl(var(--gold))';
@@ -100,7 +100,7 @@ export function AnalyticsGrowthCharts({ dash }: { dash: MembershipAnalyticsDashb
                 <XAxis dataKey="period" tick={chartTick} axisLine={false} tickLine={false} />
                 <YAxis tick={chartTick} axisLine={false} tickLine={false} width={36} />
                 <Tooltip />
-                <Legend wrapperStyle={{ fontSize: 11, fontFamily: 'Montserrat' }} />
+                <Legend wrapperStyle={{ fontSize: 11, fontFamily: 'Anek Latin' }} />
                 <Area
                   type="monotone"
                   dataKey="total"
@@ -127,7 +127,7 @@ export function AnalyticsGrowthCharts({ dash }: { dash: MembershipAnalyticsDashb
                 <XAxis dataKey="period" tick={chartTick} axisLine={false} tickLine={false} />
                 <YAxis tick={chartTick} axisLine={false} tickLine={false} width={36} />
                 <Tooltip />
-                <Legend wrapperStyle={{ fontSize: 11, fontFamily: 'Montserrat' }} />
+                <Legend wrapperStyle={{ fontSize: 11, fontFamily: 'Anek Latin' }} />
                 <Bar dataKey="outreach" name="Outreach" fill={goldStroke} radius={[3, 3, 0, 0]} />
                 <Bar dataKey="members" name="Members" fill={primaryStroke} radius={[3, 3, 0, 0]} />
               </BarChart>
@@ -156,7 +156,7 @@ export function AnalyticsGrowthCharts({ dash }: { dash: MembershipAnalyticsDashb
                   width={40}
                 />
                 <Tooltip />
-                <Legend wrapperStyle={{ fontSize: 11, fontFamily: 'Montserrat' }} />
+                <Legend wrapperStyle={{ fontSize: 11, fontFamily: 'Anek Latin' }} />
                 <Bar yAxisId="left" dataKey="visitors" name="Visitors" fill={mutedFill} radius={[3, 3, 0, 0]} />
                 <Bar yAxisId="left" dataKey="retained" name="Retained" fill={primaryStroke} radius={[3, 3, 0, 0]} />
                 <Line
@@ -253,7 +253,7 @@ export function AnalyticsOpsCharts({ dash }: { dash: MembershipAnalyticsDashboar
                 <XAxis dataKey="period" tick={chartTick} axisLine={false} tickLine={false} />
                 <YAxis tick={chartTick} axisLine={false} tickLine={false} width={36} />
                 <Tooltip />
-                <Legend wrapperStyle={{ fontSize: 11, fontFamily: 'Montserrat' }} />
+                <Legend wrapperStyle={{ fontSize: 11, fontFamily: 'Anek Latin' }} />
                 <Bar dataKey="created" name="Created" fill={mutedFill} radius={[3, 3, 0, 0]} />
                 <Bar dataKey="completed" name="Completed" fill={primaryStroke} radius={[3, 3, 0, 0]} />
               </BarChart>

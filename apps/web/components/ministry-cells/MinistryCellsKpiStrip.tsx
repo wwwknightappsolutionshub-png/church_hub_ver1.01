@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Network, UserCircle, Users } from 'lucide-react';
 import type { BranchRow } from '@/components/ministry-cells/types';
+import { ScrollableTabStrip } from '@/components/ui/scrollable-tab-strip';
 import { cn } from '@/lib/utils';
 
 export function MinistryCellsKpiStrip({
@@ -16,7 +17,7 @@ export function MinistryCellsKpiStrip({
   const unassigned = branches.filter((b) => !b.leader).length;
 
   const items = [
-    { label: 'Branches', value: branches.length, icon: Network },
+    { label: 'Cells', value: branches.length, icon: Network },
     { label: 'Members', value: totalMembers, icon: Users },
     { label: 'Incidents', value: totalIncidents, icon: AlertTriangle, alert: totalIncidents > 0 },
     {
@@ -28,16 +29,17 @@ export function MinistryCellsKpiStrip({
   ];
 
   return (
+    <ScrollableTabStrip scrollerClassName="min-w-0" ariaLabel="Ministry cells summary">
     <div
       className={cn(
-        'flex min-w-0 flex-wrap items-stretch divide-x divide-slate-200',
+        'flex min-w-max flex-nowrap items-stretch divide-x divide-slate-200',
         className,
       )}
       role="group"
       aria-label="Ministry cells summary"
     >
       {items.map(({ label, value, icon: Icon, alert, muted }) => (
-        <div key={label} className="min-w-0 px-4 first:pl-0 last:pr-0">
+        <div key={label} className="min-w-0 shrink-0 px-2 first:pl-0 last:pr-0 sm:px-4">
           <div className="flex items-center gap-1.5">
             <Icon
               className={cn(
@@ -46,7 +48,7 @@ export function MinistryCellsKpiStrip({
               )}
               aria-hidden
             />
-            <p className="truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+            <p className="whitespace-nowrap text-[9px] font-semibold uppercase tracking-[0.08em] text-slate-500 sm:text-[10px] sm:tracking-[0.12em]">
               {label}
             </p>
           </div>
@@ -62,5 +64,6 @@ export function MinistryCellsKpiStrip({
         </div>
       ))}
     </div>
+    </ScrollableTabStrip>
   );
 }

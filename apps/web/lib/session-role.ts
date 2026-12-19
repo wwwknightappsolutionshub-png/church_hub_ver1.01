@@ -1,3 +1,8 @@
+import {
+  buildMinistryCellsHatOptions,
+  defaultMinistryCellsHat,
+} from '@church-hub/shared-types';
+
 /** Persisted role bucket for login/logout routing (survives failed /auth/me on sign-out). */
 export type SessionRoleBucket = 'platform' | 'church_admin' | 'pastor' | 'member';
 
@@ -118,20 +123,31 @@ export function unitAdminHomePath(
 
 /** Home for ordinary members — Establishment workers land on their pipeline, not Lounge. */
 export function memberHomePath(opts?: {
+  userRoles?: string[];
   unitAdminUnitIds?: string[];
   unitDeputyUnitIds?: string[];
   establishmentLeaderUnitIds?: string[];
   canAccessFollowUp?: boolean;
   establishmentMode?: string | null;
   isCellBranchWorkspaceUser?: boolean;
+  isWsfCommandCentreUser?: boolean;
+  canAccessMinistryCells?: boolean;
+  isChurchStaff?: boolean;
   workforceLeaderUnitIds?: string[];
 }): string {
   if ((opts?.establishmentLeaderUnitIds ?? []).length > 0 && opts?.establishmentMode === 'manager') {
     return '/dashboard/establishment';
   }
-  if (opts?.isCellBranchWorkspaceUser) {
-    return '/dashboard/cell-minister';
-  }
+  const ministryHat = defaultMinistryCellsHat(
+    buildMinistryCellsHatOptions({
+      userRoles: opts?.userRoles,
+      isWsfCommandCentreUser: opts?.isWsfCommandCentreUser,
+      isCellBranchWorkspaceUser: opts?.isCellBranchWorkspaceUser,
+      canAccessMinistryCells: opts?.canAccessMinistryCells,
+      isChurchStaff: opts?.isChurchStaff,
+    }),
+  );
+  if (ministryHat) return ministryHat.href;
   if ((opts?.workforceLeaderUnitIds ?? []).length > 0) {
     return '/dashboard/workforce/overview';
   }
@@ -154,18 +170,22 @@ export function memberHomePath(opts?: {
 export function postLoginPath(
   bucket: SessionRoleBucket,
   opts?: {
+    userRoles?: string[];
     unitAdminUnitIds?: string[];
     unitDeputyUnitIds?: string[];
     establishmentLeaderUnitIds?: string[];
     canAccessFollowUp?: boolean;
     establishmentMode?: string | null;
     isCellBranchWorkspaceUser?: boolean;
+    isWsfCommandCentreUser?: boolean;
+    canAccessMinistryCells?: boolean;
+    isChurchStaff?: boolean;
     workforceLeaderUnitIds?: string[];
   },
 ): string {
   switch (bucket) {
     case 'platform':
-      return '/dashboard/platform';
+      return '/dashboard/ops';
     case 'church_admin':
     case 'pastor':
       return '/dashboard';
@@ -184,6 +204,6 @@ export function postLogoutPath(
     case 'church_admin':
     case 'pastor':
     default:
-      return '/login';
+      return '/shortpush';
   }
 }

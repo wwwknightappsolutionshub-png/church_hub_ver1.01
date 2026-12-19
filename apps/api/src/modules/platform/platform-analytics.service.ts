@@ -37,6 +37,8 @@ export class PlatformAnalyticsService {
       churchActive,
       churchesNew7,
       churchesNew30,
+      usersActive7d,
+      moduleGrantTotal,
       userTotal,
       memberTotal,
       sermonTotal,
@@ -58,6 +60,15 @@ export class PlatformAnalyticsService {
       this.safe('church.active', () => this.prisma.church.count({ where: { isActive: true } }), 0),
       this.safe('church.new7', () => this.prisma.church.count({ where: { createdAt: { gte: d7 } } }), 0),
       this.safe('church.new30', () => this.prisma.church.count({ where: { createdAt: { gte: d30 } } }), 0),
+      this.safe(
+        'users.active7d',
+        () =>
+          this.prisma.user.count({
+            where: { churchId: { not: null }, isActive: true, lastLoginAt: { gte: d7 } },
+          }),
+        0,
+      ),
+      this.safe('moduleGrants', () => this.prisma.moduleAccessGrant.count(), 0),
       this.safe('users', () => this.prisma.user.count({ where: { churchId: { not: null } } }), 0),
       this.safe('members', () => this.prisma.member.count(), 0),
       this.safe('sermons', () => this.prisma.sermon.count(), 0),
@@ -177,8 +188,15 @@ export class PlatformAnalyticsService {
         newLast7Days: churchesNew7,
         newLast30Days: churchesNew30,
       },
-      users: { total: userTotal },
+      users: { total: userTotal, activeLast7Days: usersActive7d },
       members: { total: memberTotal },
+      accessControl: { moduleGrantRules: moduleGrantTotal },
+      performance: {
+        activeUserRate7d:
+          userTotal > 0 ? Math.round((usersActive7d / userTotal) * 100) : 0,
+        avgMembersPerTenant: churchTotal > 0 ? Math.round(memberTotal / churchTotal) : 0,
+        avgUsersPerTenant: churchTotal > 0 ? Math.round(userTotal / churchTotal) : 0,
+      },
       wisdom365: {
         activeSubscriptions: w365ActiveSubs,
         pendingSubscriptions: w365PendingSubs,
@@ -230,11 +248,6 @@ export class PlatformAnalyticsService {
       churchesEnabled: counts.get(id) ?? 0,
       percent: Math.round(((counts.get(id) ?? 0) / denom) * 100),
     }))
-      .filter((m) =>
-        ['wisdom365Plus', 'spirify', 'sermonNote', 'communicationsHub', 'devotionalHub'].includes(
-          m.module,
-        ),
-      )
       .sort((a, b) => b.percent - a.percent);
   }
 

@@ -9,6 +9,7 @@ import {
   Post,
   Query,
   Req,
+  Res,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { clientIpFromRequest } from '../auth/auth-client-ip.util';
@@ -36,6 +37,7 @@ import {
 import { resolveOutreachCaptureBaseUrl } from './outreach-capture-url.util';
 import type { z } from 'zod';
 import { formatDuplicateMatchesForClient } from './outreach-dedupe.present';
+import { ModuleAccessService } from '../access/module-access.service';
 
 const LEADER_ROLES = ['ADMIN', 'PASTOR', 'LEADER'] as const;
 
@@ -54,6 +56,7 @@ export class OutreachController {
     private readonly dedupe: OutreachDedupeService,
     private readonly intelligence: OutreachIntelligenceService,
     private readonly config: ConfigService,
+    private readonly moduleAccess: ModuleAccessService,
   ) {}
 
   private appBaseUrl(requestOrigin?: string) {
@@ -68,8 +71,9 @@ export class OutreachController {
 
   @Get('stats')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Outreach stats (all church users)' })
-  getStats(@ChurchId() churchId: string) {
+  @ApiOperation({ summary: 'Outreach stats (evangelism / leadership roles)' })
+  async getStats(@ChurchId() churchId: string, @CurrentUser() user: AuthUser) {
+    await this.moduleAccess.assertOutreachManagerInsights(user.userId, churchId);
     return this.outreachService.getStats(churchId);
   }
 
@@ -158,6 +162,44 @@ export class OutreachController {
     @Query('campaignId') campaignId?: string,
   ) {
     return this.intelligence.teamScorecard(churchId, from, to, campaignId);
+  }
+
+  @Get('map-points/preview')
+  @ApiBearerAuth()
+  @Roles(...LEADER_ROLES)
+  @ModuleGate('followUp')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Static SVG outreach map preview (no CARTO tiles)' })
+  async mapPointsPreview(
+    @ChurchId() churchId: string,
+    @Res({ passthrough: false }) res: import('express').Response,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('campaignId') campaignId?: string,
+  ) {
+    const { svg, revision } = await this.intelligence.mapPointsPreviewSvg(
+      churchId,
+      from,
+      to,
+      campaignId,
+    );
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('ETag', `"${revision}"`);
+    res.send(svg);
+  }
+
+  @Get('map-points/revision')
+  @ApiBearerAuth()
+  @Roles(...LEADER_ROLES)
+  @ModuleGate('followUp')
+  mapPointsRevision(
+    @ChurchId() churchId: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('campaignId') campaignId?: string,
+  ) {
+    return this.intelligence.mapPointsRevision(churchId, from, to, campaignId);
   }
 
   @Get('map-points')
@@ -354,7 +396,7 @@ export class OutreachController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Throttle({ default: { limit: 12, ttl: 60_000 } })
   @Get('register/:code/check-email')
   @ApiOperation({ summary: 'Check if email already exists for this church (public)' })
   checkRegisterEmail(@Param('code') code: string, @Query('email') email?: string) {
@@ -362,7 +404,7 @@ export class OutreachController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Throttle({ default: { limit: 12, ttl: 60_000 } })
   @Get('register/:code/check-contact')
   @ApiOperation({ summary: 'Public check: member/user email or phone already on file' })
   checkRegisterContact(
@@ -378,6 +420,7 @@ export class OutreachController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Post('register/:code')
   @ApiOperation({ summary: 'Self-registration via team QR or NFC tap' })
   publicRegister(

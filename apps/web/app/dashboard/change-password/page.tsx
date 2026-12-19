@@ -40,7 +40,7 @@ export default function ChangePasswordPage() {
       clearAuthTokens();
       queryClient.clear();
       toast.success('Password updated. Sign in again. Other devices have been signed out.');
-      router.replace('/login');
+      router.replace('/shortpush');
     } catch (err) {
       toast.error(apiErrorMessage(err, 'Could not update password'));
     } finally {

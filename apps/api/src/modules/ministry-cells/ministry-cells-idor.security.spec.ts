@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { MinistryCellsAccessService } from './ministry-cells-access.service';
+import { MinistryCellsMapService } from './ministry-cells-map.service';
 import { MinistryCellsService } from './ministry-cells.service';
 
 describe('Ministry cells cross-tenant IDOR', () => {
@@ -13,6 +14,11 @@ describe('Ministry cells cross-tenant IDOR', () => {
     const prisma = {
       church: {
         findUnique: jest.fn().mockResolvedValue({ settings: {} }),
+      },
+      user: {
+        findFirst: jest.fn().mockImplementation(({ where }: { where: { id?: string } }) =>
+          Promise.resolve(where?.id ? { id: where.id } : null),
+        ),
       },
       userRole: { findMany: jest.fn().mockResolvedValue([]) },
       cellProvince: { findFirst: jest.fn().mockResolvedValue(null) },
@@ -51,6 +57,9 @@ describe('Ministry cells cross-tenant IDOR', () => {
     const otherBranch = 'branch-other';
     const prisma = {
       church: { findUnique: jest.fn().mockResolvedValue({ settings: {} }) },
+      user: {
+        findFirst: jest.fn().mockResolvedValue({ id: ministerA.userId }),
+      },
       userRole: { findMany: jest.fn().mockResolvedValue([]) },
       cellProvince: { findFirst: jest.fn().mockResolvedValue(null) },
       cellBranch: {
@@ -109,6 +118,8 @@ describe('Ministry cells cross-tenant IDOR', () => {
       {} as never,
       {} as never,
       { append: jest.fn() } as never,
+      {} as never,
+      {} as never,
     );
     await expect(
       service.assignBranchMinister(
@@ -118,5 +129,130 @@ describe('Ministry cells cross-tenant IDOR', () => {
         { leaderUserId: 'leader-1' },
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  function ministryCellsEnabledPrisma() {
+    return {
+      church: {
+        findUnique: jest.fn().mockResolvedValue({
+          settings: { tenantModules: { ministryCells: true } },
+        }),
+      },
+      user: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'user-a' }),
+      },
+      userRole: { findMany: jest.fn().mockResolvedValue([{ role: { name: 'ADMIN' } }]) },
+      cellProvince: { findFirst: jest.fn().mockResolvedValue(null) },
+      cellBranch: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      cellLeadershipDeputy: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+  }
+
+  it('cell map denies cross-tenant churchId before loading branches (IDOR)', async () => {
+    const prisma = ministryCellsEnabledPrisma();
+    const access = new MinistryCellsAccessService(prisma as never);
+    const cache = { get: jest.fn(), set: jest.fn() };
+    const map = new MinistryCellsMapService(
+      prisma as never,
+      access,
+      { lookupPostcode: jest.fn() } as never,
+      cache as never,
+    );
+  const adminA = { userId: 'user-a', churchId: churchA, roles: ['ADMIN'] };
+
+    await expect(map.getCellMapPins(adminA as never, churchB)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(prisma.cellBranch.findMany).not.toHaveBeenCalled();
+  });
+
+  it('cell map branch query is scoped to route churchId (IDOR contract)', async () => {
+    const prisma = ministryCellsEnabledPrisma();
+    const access = new MinistryCellsAccessService(prisma as never);
+    const cache = { get: jest.fn().mockResolvedValue(null), set: jest.fn() };
+    const map = new MinistryCellsMapService(
+      prisma as never,
+      access,
+      { lookupPostcode: jest.fn() } as never,
+      cache as never,
+    );
+    const adminA = { userId: 'user-a', churchId: churchA, roles: ['ADMIN'] };
+
+    await map.getCellMapPins(adminA as never, churchA);
+
+    expect(prisma.cellBranch.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ churchId: churchA }),
+      }),
+    );
+    expect(prisma.cellBranch.findMany.mock.calls[0][0].where.churchId).not.toBe(churchB);
+  });
+
+  it('provision leadership login scopes member by churchId (IDOR contract)', async () => {
+    const memberId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const prisma = {
+      member: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: memberId,
+          userId: 'leader-user',
+          email: 'lead@example.com',
+          workEmail: null,
+          firstName: 'Lead',
+          lastName: 'Er',
+          phone: null,
+        }),
+      },
+      user: {
+        findFirst: jest.fn().mockImplementation(({ where }: { where: Record<string, unknown> }) => {
+          if (where.id === 'leader-user') {
+            return Promise.resolve({
+              id: 'leader-user',
+              mustChangePassword: false,
+              lastLoginAt: new Date(),
+              member: { id: memberId },
+            });
+          }
+          return Promise.resolve(null);
+        }),
+      },
+      cellBranch: { findFirst: jest.fn().mockResolvedValue(null) },
+      cellLeadershipDeputy: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const access = { assertLeadership: jest.fn() };
+    const service = new MinistryCellsService(
+      prisma as never,
+      access as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { append: jest.fn() } as never,
+      {} as never,
+      {} as never,
+    );
+    await service.provisionCellLeadershipMemberLogin(
+      { userId: 'admin', churchId: churchA, roles: ['ADMIN'] } as never,
+      churchA,
+      memberId,
+    );
+    expect(prisma.member.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: memberId, churchId: churchA } }),
+    );
+  });
+
+  it('denies cell membership leads hub when JWT church does not match route church', async () => {
+    const access = accessWithBranch('branch-a', churchA);
+    await expect(
+      access.assertCellMembershipLeadsHub(
+        { userId: 'admin-a', churchId: churchA, roles: ['ADMIN'] } as never,
+        churchB,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

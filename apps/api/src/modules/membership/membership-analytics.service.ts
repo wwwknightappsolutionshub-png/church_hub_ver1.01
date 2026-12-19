@@ -85,6 +85,7 @@ export class MembershipAnalyticsService {
           }
         : periodMonthsOrQuery;
 
+    await this.assertAnalyticsFilterScope(churchId, query);
     const range = resolveAnalyticsRange(query);
     const core = await this.buildCoreDashboard(churchId, query, range);
 
@@ -155,6 +156,58 @@ export class MembershipAnalyticsService {
       data: { settings: settings as Prisma.InputJsonValue },
     });
     return next;
+  }
+
+  async exportDashboardCsv(
+    churchId: string,
+    actorId: string,
+    query: MembershipAnalyticsQuery,
+    ip?: string | null,
+  ): Promise<string> {
+    const dashboard = await this.getDashboard(churchId, query);
+    await this.audit.append({
+      churchId,
+      actorId,
+      action: 'MEMBERSHIP_ANALYTICS_EXPORTED',
+      targetType: 'Church',
+      targetId: churchId,
+      ip: ip ?? undefined,
+      metadata: { appliedFilters: serializeAppliedFilters(query) },
+    });
+    return this.buildExportCsv(dashboard);
+  }
+
+  private async assertAnalyticsFilterScope(
+    churchId: string,
+    query: MembershipAnalyticsQuery,
+  ): Promise<void> {
+    if (query.serviceUnitId) {
+      const unit = await this.prisma.serviceUnit.findFirst({
+        where: { id: query.serviceUnitId, churchId },
+        select: { id: true },
+      });
+      if (!unit) {
+        throw new BadRequestException('Invalid filter: service unit');
+      }
+    }
+    if (query.provinceId) {
+      const province = await this.prisma.cellProvince.findFirst({
+        where: { id: query.provinceId, churchId },
+        select: { id: true },
+      });
+      if (!province) {
+        throw new BadRequestException('Invalid filter: province');
+      }
+    }
+    if (query.branchId) {
+      const branch = await this.prisma.cellBranch.findFirst({
+        where: { id: query.branchId, churchId },
+        select: { id: true },
+      });
+      if (!branch) {
+        throw new BadRequestException('Invalid filter: branch');
+      }
+    }
   }
 
   buildExportCsv(dashboard: Awaited<ReturnType<MembershipAnalyticsService['getDashboard']>>): string {

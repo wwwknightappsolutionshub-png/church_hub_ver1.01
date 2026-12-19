@@ -1,6 +1,7 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
+import { signInUrl } from '@church-hub/shared-types';
 import {
   parseTenantModulesFromSettings,
   type ChurchTenantModulesMap,
@@ -52,7 +53,7 @@ export class PlatformProvisioningService {
     churchId: string;
     email: string;
     roleName: 'ADMIN' | 'PASTOR';
-    roleLabel: 'Church Administrator' | 'Pastor';
+    roleLabel: 'Church Administrator' | 'Church Pastor & Administrator';
     churchName: string;
     churchSlug: string;
     enabledModules: ChurchTenantModulesMap;
@@ -67,6 +68,11 @@ export class PlatformProvisioningService {
     const passwordHash = await bcrypt.hash(tempPassword, 12);
     const { firstName, lastName } = this.namesFromEmail(email, params.roleLabel);
     const roleId = await this.roleId(params.roleName);
+    // Lead PASTOR from platform setup also gets ADMIN (ops: RTP, pastoral-officers, admin reports).
+    const roleCreates: { roleId: string }[] = [{ roleId }];
+    if (params.roleName === 'PASTOR') {
+      roleCreates.push({ roleId: await this.roleId('ADMIN') });
+    }
 
     const user = await this.prisma.user.create({
       data: {
@@ -76,7 +82,7 @@ export class PlatformProvisioningService {
         firstName,
         lastName,
         mustChangePassword: true,
-        roles: { create: { roleId } },
+        roles: { create: roleCreates },
       },
     });
 
@@ -88,14 +94,19 @@ export class PlatformProvisioningService {
         firstName,
         lastName,
         status: 'ACTIVE_MEMBER',
-        roles: params.roleName === 'ADMIN' ? ['ADMIN', 'ADULT'] : ['ADULT', 'LEADER'],
+        roles:
+          params.roleName === 'PASTOR'
+            ? ['ADMIN', 'PASTOR', 'ADULT']
+            : params.roleName === 'ADMIN'
+              ? ['ADMIN', 'ADULT']
+              : ['ADULT', 'LEADER'],
         gamification: { create: {} },
       },
     });
 
     const appUrl =
       process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3001';
-    const loginUrl = `${appUrl}/login?church=${encodeURIComponent(params.churchSlug)}`;
+    const loginUrl = signInUrl(appUrl, { church: params.churchSlug });
 
     let subject: string;
     let body: string;
@@ -166,6 +177,14 @@ export class PlatformProvisioningService {
     adminEmail?: string;
     pastorEmail?: string;
   }) {
+    const adminNorm = params.adminEmail?.trim().toLowerCase();
+    const pastorNorm = params.pastorEmail?.trim().toLowerCase();
+    if (adminNorm && pastorNorm && adminNorm === pastorNorm) {
+      throw new BadRequestException(
+        'Pastor email must differ from admin email, or leave pastor email empty to provision one admin only',
+      );
+    }
+
     const enabledModules = parseTenantModulesFromSettings(params.settings);
     const results: {
       admin?: ProvisionedStaffResult;
@@ -189,7 +208,7 @@ export class PlatformProvisioningService {
         churchId: params.churchId,
         email: params.pastorEmail,
         roleName: 'PASTOR',
-        roleLabel: 'Pastor',
+        roleLabel: 'Church Pastor & Administrator',
         churchName: params.churchName,
         churchSlug: params.churchSlug,
         enabledModules,
@@ -197,5 +216,41 @@ export class PlatformProvisioningService {
     }
 
     return results;
+  }
+
+  /** Platform or create-church: add admin or lead pastor to an existing tenant. */
+  async provisionAdditionalStaff(params: {
+    churchId: string;
+    email: string;
+    kind: 'ADMIN' | 'LEAD_PASTOR';
+  }): Promise<ProvisionedStaffResult> {
+    const church = await this.prisma.church.findUnique({
+      where: { id: params.churchId },
+      select: { id: true, name: true, slug: true, settings: true },
+    });
+    if (!church) throw new NotFoundException('Church not found');
+
+    const enabledModules = parseTenantModulesFromSettings(church.settings);
+    if (params.kind === 'ADMIN') {
+      return this.createStaffUser({
+        churchId: church.id,
+        email: params.email,
+        roleName: 'ADMIN',
+        roleLabel: 'Church Administrator',
+        churchName: church.name,
+        churchSlug: church.slug,
+        enabledModules,
+      });
+    }
+
+    return this.createStaffUser({
+      churchId: church.id,
+      email: params.email,
+      roleName: 'PASTOR',
+      roleLabel: 'Church Pastor & Administrator',
+      churchName: church.name,
+      churchSlug: church.slug,
+      enabledModules,
+    });
   }
 }

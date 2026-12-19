@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PlatformService } from './platform.service';
 import { Roles, RequirePlatformPermission } from '../auth/decorators';
@@ -9,6 +10,7 @@ import { ResetTenantUserPasswordDto } from './dto/reset-tenant-user-password.dto
 import { PurgeChurchDto } from './dto/purge-church.dto';
 import { UpdateTenantUserEmailDto } from './dto/update-tenant-user-email.dto';
 import { UpdateOperationalEmailSchedulesDto } from './dto/operational-email-schedule.dto';
+import { PlatformProvisionTenantStaffDto } from './dto/platform-provision-tenant-staff.dto';
 
 @ApiTags('platform')
 @ApiBearerAuth()
@@ -55,8 +57,9 @@ export class PlatformController {
 
   @Post('churches')
   @RequirePlatformPermission('platform.tenants:write')
-  createChurch(@Body() body: CreateChurchDto) {
-    return this.platform.createChurch(body);
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  createChurch(@Body() body: CreateChurchDto, @CurrentUser() actor: AuthUser) {
+    return this.platform.createChurch(body, actor.userId);
   }
 
   @Patch('churches/:id')
@@ -99,6 +102,36 @@ export class PlatformController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.platform.updateTenantUserEmail(churchId, userId, body, {
+      userId: actor.userId,
+      email: actor.email,
+    });
+  }
+
+  @Post('churches/:churchId/staff')
+  @RequirePlatformPermission('platform.tenants.staff:write')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Provision a church administrator or lead pastor for a tenant' })
+  provisionTenantStaff(
+    @Param('churchId', ParseUUIDPipe) churchId: string,
+    @Body() body: PlatformProvisionTenantStaffDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.platform.provisionTenantStaff(churchId, body, {
+      userId: actor.userId,
+      email: actor.email,
+    });
+  }
+
+  @Post('churches/:churchId/users/:userId/deactivate')
+  @RequirePlatformPermission('platform.tenants.staff:write')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Deactivate a tenant pastor or church admin (revokes login)' })
+  deactivateTenantStaff(
+    @Param('churchId', ParseUUIDPipe) churchId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.platform.deactivateTenantStaffUser(churchId, userId, {
       userId: actor.userId,
       email: actor.email,
     });

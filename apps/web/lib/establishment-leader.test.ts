@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { isEstablishmentVolunteerManager } from '@/lib/establishment-leader';
 import { ESTABLISHMENT_ACCESS_NONE, type EstablishmentAccess } from '@/lib/establishment-access';
 

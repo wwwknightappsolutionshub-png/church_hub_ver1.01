@@ -1,15 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Eye, Loader2, MoreHorizontal, Plus, StickyNote, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { CreateProvinceModal } from '@/components/ministry-cells/CreateProvinceModal';
 import { ProvinceDetailPanel } from '@/components/ministry-cells/ProvinceDetailPanel';
 import { ProvinceEditPanel } from '@/components/ministry-cells/ProvinceEditPanel';
 import type { CellProvinceRow } from '@/components/ministry-cells/types';
 import { Button } from '@/components/ui/button';
+import { ScrollableTabStrip } from '@/components/ui/scrollable-tab-strip';
 import { cn } from '@/lib/utils';
 
 export function ProvincesSetupPanel({
@@ -40,6 +43,35 @@ export function ProvincesSetupPanel({
   const [viewProvince, setViewProvince] = useState<CellProvinceRow | null>(null);
   const [editProvince, setEditProvince] = useState<CellProvinceRow | null>(null);
   const [menuProvinceId, setMenuProvinceId] = useState<string | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuProvinceId) return;
+    const close = (event: Event) => {
+      const target = event.target as Node | null;
+      if (menuRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('[data-province-menu-trigger]')) return;
+      setMenuProvinceId(null);
+      setMenuPos(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuProvinceId(null);
+        setMenuPos(null);
+      }
+    };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menuProvinceId]);
 
   const showCreate = createOpen ?? internalCreate;
   const setShowCreate = (open: boolean) => {
@@ -56,8 +88,8 @@ export function ProvincesSetupPanel({
       toast.success('Province deleted');
       if (selectedProvinceId === id) onSelectProvince?.(null);
       onChanged();
-    } catch {
-      toast.error('Failed to delete province');
+    } catch (err: unknown) {
+      toast.error(apiErrorMessage(err, 'Failed to delete province'));
     }
   };
 
@@ -92,7 +124,11 @@ export function ProvincesSetupPanel({
           <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
             Coverage
           </span>
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <ScrollableTabStrip
+            className="min-w-0 flex-1"
+            scrollerClassName="flex items-center gap-1.5 pb-0.5"
+            ariaLabel="Coverage areas"
+          >
             {onSelectProvince ? (
               <button
                 type="button"
@@ -153,48 +189,80 @@ export function ProvincesSetupPanel({
                       )}
                       aria-label={`${p.name} actions`}
                       aria-expanded={menuOpen}
-                      onClick={() => setMenuProvinceId(menuOpen ? null : p.id)}
+                      data-province-menu-trigger=""
+                      onClick={(event) => {
+                        if (menuOpen) {
+                          setMenuProvinceId(null);
+                          setMenuPos(null);
+                          return;
+                        }
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        const menuW = 152;
+                        const menuH = 118;
+                        const margin = 8;
+                        let left = Math.max(margin, Math.min(rect.left, window.innerWidth - menuW - margin));
+                        let top = rect.bottom + 4;
+                        if (top + menuH > window.innerHeight - margin) {
+                          top = Math.max(margin, rect.top - menuH - 4);
+                        }
+                        setMenuProvinceId(p.id);
+                        setMenuPos({ top, left });
+                      }}
                     >
                       <MoreHorizontal className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                  {menuOpen ? (
-                    <div className="absolute left-0 top-[calc(100%+4px)] z-20 min-w-[9.5rem] overflow-hidden rounded-lg border border-border/80 bg-background py-1 shadow-lg">
-                      <button
-                        type="button"
-                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-muted"
-                        onClick={() => {
-                          setMenuProvinceId(null);
-                          setViewProvince(p);
-                        }}
-                      >
-                        <Eye className="h-3.5 w-3.5 text-muted-foreground" />
-                        View
-                      </button>
-                      <button
-                        type="button"
-                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-muted"
-                        onClick={() => {
-                          setMenuProvinceId(null);
-                          setEditProvince(p);
-                        }}
-                      >
-                        <StickyNote className="h-3.5 w-3.5 text-muted-foreground" />
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-destructive hover:bg-muted"
-                        onClick={() => {
-                          setMenuProvinceId(null);
-                          void remove(p.id, p.name);
-                        }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Delete
-                      </button>
-                    </div>
-                  ) : null}
+                  {menuOpen && menuPos && typeof document !== 'undefined'
+                    ? createPortal(
+                        <div
+                          ref={menuRef}
+                          className="fixed z-[140] min-w-[9.5rem] overflow-hidden rounded-lg border border-border/80 bg-background py-1 shadow-lg"
+                          style={{ top: menuPos.top, left: menuPos.left }}
+                          role="menu"
+                        >
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-muted"
+                            onClick={() => {
+                              setMenuProvinceId(null);
+                              setMenuPos(null);
+                              setViewProvince(p);
+                            }}
+                          >
+                            <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+                            View
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-muted"
+                            onClick={() => {
+                              setMenuProvinceId(null);
+                              setMenuPos(null);
+                              setEditProvince(p);
+                            }}
+                          >
+                            <StickyNote className="h-3.5 w-3.5 text-muted-foreground" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-destructive hover:bg-muted"
+                            onClick={() => {
+                              setMenuProvinceId(null);
+                              setMenuPos(null);
+                              void remove(p.id, p.name);
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete
+                          </button>
+                        </div>,
+                        document.body,
+                      )
+                    : null}
                 </div>
               );
             })}
@@ -209,7 +277,7 @@ export function ProvincesSetupPanel({
                 Province
               </button>
             ) : null}
-          </div>
+          </ScrollableTabStrip>
         </div>
         {panels}
       </div>

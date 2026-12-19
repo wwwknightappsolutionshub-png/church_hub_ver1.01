@@ -8,11 +8,14 @@ import axios from 'axios';
 import { BrandMark } from '@/components/brand/BrandMark';
 import { SpeakableField } from '@/components/outreach/SpeakableField';
 import { Button } from '@/components/ui/button';
+import { ResponsiveDashboardModal } from '@/components/ui/responsive-dashboard-modal';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   emailFormatError,
   filterPhoneTyping,
   parseOptionalFlexiblePhone,
+  isValidUkPhone,
+  looksLikeUkPhone,
   phoneFormatError,
   PublicOutreachRegisterSchema,
   sanitizeEmail,
@@ -98,6 +101,7 @@ function CaptureForm() {
     email: '',
     referredBy: '',
     notes: '',
+    postcode: '',
     gdprConsent: false,
   });
 
@@ -172,6 +176,7 @@ function CaptureForm() {
       email: form.email.trim() || undefined,
       referredBy: form.referredBy.trim() || undefined,
       notes: form.notes.trim() || undefined,
+      postcode: form.postcode.trim() || undefined,
       gdprConsent: form.gdprConsent,
     });
     if (!parsed.success) {
@@ -328,6 +333,23 @@ function CaptureForm() {
                   </p>
                 )}
               </div>
+              {(isValidUkPhone(form.phone) || looksLikeUkPhone(form.phone)) && (
+                <div>
+                  <SpeakableField
+                    placeholder="Post code (optional)"
+                    value={form.postcode}
+                    onChange={(postcode) => setForm((f) => ({ ...f, postcode }))}
+                    autoComplete="postal-code"
+                    mode="replace"
+                  />
+                  <p
+                    className="mt-1 text-[10px] text-muted-foreground"
+                    title="Encourage the contact to give his postcode"
+                  >
+                    Encourage the contact to give his postcode
+                  </p>
+                </div>
+              )}
               <div>
                 <SpeakableField
                   ref={emailInputRef}
@@ -417,17 +439,13 @@ function CaptureForm() {
       </div>
 
       {contactExistsOpen ? (
-        <div
-          className="fixed inset-0 z-[120] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
+        <ResponsiveDashboardModal
+          open
+          onClose={closeContactExistsModal}
+          panelClassName="max-w-md bg-card p-5"
           aria-labelledby="contact-exists-title"
-          onClick={closeContactExistsModal}
         >
-          <div
-            className="w-full rounded-t-2xl border border-border bg-card p-5 shadow-xl sm:max-w-md sm:rounded-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div>
             <div className="mb-3 flex items-start justify-between gap-3">
               <h2 id="contact-exists-title" className="font-heading text-lg font-bold text-foreground">
                 {CONTACT_IDENTITY_EXISTS_MESSAGE}
@@ -452,7 +470,7 @@ function CaptureForm() {
               </Button>
             </div>
           </div>
-        </div>
+        </ResponsiveDashboardModal>
       ) : null}
     </div>
   );

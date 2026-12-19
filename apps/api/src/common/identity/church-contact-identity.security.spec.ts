@@ -14,6 +14,30 @@ describe('church contact identity policy', () => {
   const churchB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   const actorId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 
+  it('ignores inactive users with released placeholder email', async () => {
+    const prisma = {
+      user: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'u-released',
+          email: 'released.u-released@churchhub.invalid',
+          firstName: 'Old',
+          lastName: 'Account',
+        }),
+      },
+      member: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      memberContactPhone: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    await expect(
+      assertChurchContactUnique(prisma as never, churchId, {
+        emails: ['released.u-released@churchhub.invalid'],
+      }),
+    ).resolves.toBeUndefined();
+    expect(prisma.user.findFirst).toHaveBeenCalled();
+  });
+
   it('rejects duplicate email on another member', async () => {
     const prisma = {
       user: { findFirst: jest.fn().mockResolvedValue(null) },
@@ -119,6 +143,27 @@ describe('church contact identity policy', () => {
         excludeMemberId: 'member-other',
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('allows staff edit email when member row is linked to excludeUserId', async () => {
+    const prisma = {
+      user: { findFirst: jest.fn().mockResolvedValue(null) },
+      member: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
+      memberContactPhone: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const conflicts = await findChurchContactConflicts(prisma as never, churchId, {
+      emails: ['pastor@test.com'],
+      excludeUserId: actorId,
+    });
+    expect(conflicts).toEqual([]);
+    const memberQuery = prisma.member.findFirst.mock.calls[0]?.[0]?.where;
+    expect(memberQuery?.AND).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          OR: [{ userId: null }, { userId: { not: actorId } }],
+        }),
+      ]),
+    );
   });
 
   it('rejects exclude user outside tenant', async () => {

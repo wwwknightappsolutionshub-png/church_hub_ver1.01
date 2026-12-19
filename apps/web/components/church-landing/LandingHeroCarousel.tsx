@@ -166,7 +166,7 @@ export function LandingHeroCarousel({
               type="button"
               className={cn(
                 landingTouchControl,
-                'absolute left-2 top-1/2 z-30 -translate-y-1/2 bg-black/40 text-white backdrop-blur-sm transition hover:bg-black/60 sm:left-6',
+                'absolute left-6 top-1/2 z-30 hidden -translate-y-1/2 bg-black/40 text-white backdrop-blur-sm transition hover:bg-black/60 lg:left-8 lg:flex',
               )}
               onClick={() => go(-1)}
               aria-label="Previous slide"
@@ -177,7 +177,7 @@ export function LandingHeroCarousel({
               type="button"
               className={cn(
                 landingTouchControl,
-                'absolute right-2 top-1/2 z-30 -translate-y-1/2 bg-black/40 text-white backdrop-blur-sm transition hover:bg-black/60 sm:right-6',
+                'absolute right-6 top-1/2 z-30 hidden -translate-y-1/2 bg-black/40 text-white backdrop-blur-sm transition hover:bg-black/60 lg:right-8 lg:flex',
               )}
               onClick={() => go(1)}
               aria-label="Next slide"

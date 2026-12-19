@@ -31,7 +31,7 @@ export function attachAuthRefreshInterceptor(): void {
         !config ||
         config._retry ||
         config.url?.includes('/auth/refresh') ||
-        config.url?.includes('/auth/login') ||
+        config.url?.includes('/auth/shortpush') ||
         config.url?.includes('/auth/logout')
       ) {
         return Promise.reject(error);

@@ -24,7 +24,7 @@ export function createDefaultChurchLanding(
       subheadline:
         'Join us in worship, fellowship, and the transforming power of God’s Word.',
       ctaLabel: 'Member sign in',
-      ctaHref: '/login',
+      ctaHref: '/shortpush',
       secondaryCtaLabel: "I'm new here",
       secondaryCtaHref: '#visit',
     },

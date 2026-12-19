@@ -42,8 +42,11 @@ function isNavigation(request) {
 /** Auth + CMS pages must always hit the network (no stale login/demo UI). */
 function isNeverCacheNavigation(url) {
   return (
-    url.pathname === '/login' ||
-    url.pathname === '/register' ||
+    url.pathname === '/shortpush' ||
+    url.pathname.startsWith('/shortpush/') ||
+    url.pathname === '/comein' ||
+    url.pathname === '/thanksforhelp' ||
+    url.pathname === '/letsnotforget' ||
     url.pathname.startsWith('/c/')
   );
 }

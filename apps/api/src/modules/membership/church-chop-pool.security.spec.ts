@@ -1,4 +1,11 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import { ChurchChopPoolSubmissionStatus } from '@prisma/client';
+import { todayDateOnlyInTimeZone } from '../../common/church-chop-date';
 import { ChurchChopPoolService } from './church-chop-pool.service';
 
 describe('ChurchChopPoolService security', () => {
@@ -16,7 +23,12 @@ describe('ChurchChopPoolService security', () => {
       create: jest.fn(),
       updateMany: jest.fn(),
     },
-    churchChopAttendance: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+    churchChopAttendance: {
+      findFirst: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+    },
     notification: { create: jest.fn() },
   };
   const securityAudit = { append: jest.fn() };
@@ -37,6 +49,7 @@ describe('ChurchChopPoolService security', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.church.findUnique.mockResolvedValue({ timezone: 'UTC' });
     prisma.user.findFirst.mockImplementation(({ where }: { where: { id: string } }) => {
       if (where.id === memberId) {
         return Promise.resolve({
@@ -68,6 +81,26 @@ describe('ChurchChopPoolService security', () => {
     await expect(service.list(churchId, memberId, {}, undefined)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
+  });
+
+  it('accept rejects non-pending submissions (no replay overwrite)', async () => {
+    const inWindowMeetingDate = new Date(`${todayDateOnlyInTimeZone('UTC')}T12:00:00.000Z`);
+    prisma.churchChopAttendancePoolSubmission.findFirst.mockResolvedValue({
+      id: submissionId,
+      churchId,
+      status: ChurchChopPoolSubmissionStatus.ACCEPTED,
+      meetingDate: inWindowMeetingDate,
+      maleCount: 1,
+      femaleCount: 1,
+      childrenCount: 0,
+      testifiersCount: 0,
+      firstTimersCount: 0,
+    });
+    prisma.churchChopAttendancePoolSubmission.updateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      service.accept(churchId, pastorId, submissionId, {}, undefined),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.churchChopAttendance.updateMany).not.toHaveBeenCalled();
   });
 
   it('blocks church staff from submitting to the pool', async () => {

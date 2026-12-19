@@ -6,6 +6,8 @@ export const MODULE_DESCRIPTIONS = {
   dashboard: 'Here’s a snapshot of your church today.',
   admin: 'Church leadership home for day-to-day ministry oversight.',
   analytics: 'See how attendance, membership, and outreach are trending.',
+  serviceUnitReporting:
+    'Workforce reports: Sunday roll call, monthly unit meetings, growth, and aggregate attendance.',
   automation: 'Set reminders and scheduled messages so follow-up happens on time.',
   congregants: 'Add and update member records, households, and celebrations.',
   pastoralCare: 'Track counseling, prayer needs, and confidential pastoral care.',

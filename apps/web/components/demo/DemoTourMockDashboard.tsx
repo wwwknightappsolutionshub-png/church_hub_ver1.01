@@ -469,7 +469,7 @@ export function DemoTourMockDashboard({ onExit, reduceMotion }: Props) {
             )}
           </Button>
           <Button type="button" variant="secondary" size="sm" asChild>
-            <Link href="/register">SignUP NOW</Link>
+            <Link href="/contact">SignUP NOW</Link>
           </Button>
         </div>
         <div className="mt-3 h-1 overflow-hidden rounded-full bg-muted">
@@ -490,7 +490,7 @@ export function DemoTourMockDashboard({ onExit, reduceMotion }: Props) {
           </p>
           <div className="mt-6 flex flex-col gap-2">
             <Button asChild>
-              <Link href="/register">SignUP NOW</Link>
+              <Link href="/contact">SignUP NOW</Link>
             </Button>
             <Button variant="outline" onClick={onExit}>
               Exit tour

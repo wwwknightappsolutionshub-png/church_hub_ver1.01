@@ -22,6 +22,8 @@ export type LoginResult =
       clearPassword?: boolean;
       resetLinkSent?: boolean;
       failedAttempts?: number;
+      workspaceRequired?: boolean;
+      workspaces?: Array<{ slug: string; name: string }>;
     };
 
 export function isLogin2faChallenge(
@@ -70,6 +72,8 @@ function parseLoginErrorBody(data: unknown): {
   clearPassword?: boolean;
   resetLinkSent?: boolean;
   failedAttempts?: number;
+  workspaceRequired?: boolean;
+  workspaces?: Array<{ slug: string; name: string }>;
 } {
   if (!data || typeof data !== 'object') {
     return { message: 'Invalid email or password' };
@@ -91,7 +95,26 @@ function parseLoginErrorBody(data: unknown): {
   const failedAttempts =
     typeof failedAttemptsRaw === 'number' ? failedAttemptsRaw : undefined;
 
-  return { message, clearPassword, resetLinkSent, failedAttempts };
+  const code = nested?.code ?? body.code;
+  const workspacesRaw = nested?.workspaces ?? body.workspaces;
+  const workspaces = Array.isArray(workspacesRaw)
+    ? workspacesRaw.filter(
+        (w): w is { slug: string; name: string } =>
+          !!w &&
+          typeof w === 'object' &&
+          typeof (w as { slug?: string }).slug === 'string' &&
+          typeof (w as { name?: string }).name === 'string',
+      )
+    : undefined;
+
+  return {
+    message,
+    clearPassword,
+    resetLinkSent,
+    failedAttempts,
+    workspaceRequired: code === 'LOGIN_WORKSPACE_REQUIRED' && !!workspaces?.length,
+    workspaces,
+  };
 }
 
 async function finishTokenLogin(data: TokenLoginResponse): Promise<LoginResult> {
@@ -110,11 +133,13 @@ async function finishTokenLogin(data: TokenLoginResponse): Promise<LoginResult> 
 export async function loginWithCredentials(
   email: string,
   password: string,
+  churchSlug?: string | null,
 ): Promise<LoginResult> {
   try {
-    const res = await api.post<TokenLoginResponse | TwoFaChallengeResponse>('/auth/login', {
+    const res = await api.post<TokenLoginResponse | TwoFaChallengeResponse>('/auth/shortpush', {
       email,
       password,
+      ...(churchSlug?.trim() ? { churchSlug: churchSlug.trim().toLowerCase() } : {}),
     });
     if (isTwoFaChallenge(res.data)) {
       return {
@@ -136,7 +161,12 @@ export async function loginWithCredentials(
         };
       }
       const parsed = parseLoginErrorBody(err.response.data);
-      return { ok: false, ...parsed };
+      return {
+        ok: false,
+        ...parsed,
+        workspaceRequired: parsed.workspaceRequired,
+        workspaces: parsed.workspaces,
+      };
     }
     return { ok: false, message: 'Sign in failed. Please try again.' };
   }
@@ -147,7 +177,7 @@ export async function verifyLogin2fa(
   otp: string,
 ): Promise<LoginResult> {
   try {
-    const res = await api.post<TokenLoginResponse>('/auth/login/2fa', {
+    const res = await api.post<TokenLoginResponse>('/auth/shortpush/2fa', {
       challengeId,
       otp,
     });

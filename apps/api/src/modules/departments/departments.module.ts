@@ -18,7 +18,7 @@ import { MedicalDepartmentService } from './medical-department.service';
 @Module({
   imports: [
     AccessModule,
-    MembershipModule,
+    forwardRef(() => MembershipModule),
     forwardRef(() => CommunicationsModule),
     PastoralCareModule,
     UploadsModule,

@@ -166,7 +166,12 @@ export function MemberDetailPanel({
 
   const deleteMember = async () => {
     if (!canDeleteMember) return;
-    if (!window.confirm(`Remove ${formatMemberName(member)} from membership?`)) return;
+    if (
+      !window.confirm(
+        `Remove ${formatMemberName(member)} from the active membership list?\n\nTheir login email and phone will be released so you can add the same person again with a new role. The record stays in trash for recovery (contact details are not restored automatically).`,
+      )
+    )
+      return;
     setBusy(true);
     try {
       await api.delete(`/membership/members/${member.id}`);
@@ -235,7 +240,7 @@ export function MemberDetailPanel({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-0 sm:items-start sm:justify-center sm:px-4 sm:pb-8 sm:pt-10 md:pt-14"
+      className="fixed inset-0 z-[200] flex items-end justify-center bg-black/50 p-0 sm:items-start sm:justify-center sm:px-4 sm:pb-8 sm:pt-10 md:pt-14"
       role="dialog"
       aria-modal
       aria-labelledby="member-detail-title"

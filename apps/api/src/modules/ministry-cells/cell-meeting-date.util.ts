@@ -32,3 +32,25 @@ export function normalizeCellMeetingDateUtc(value: string | Date): Date {
   const iso = d.toISOString().slice(0, 10);
   return new Date(`${iso}T00:00:00.000Z`);
 }
+
+const dayMs = 24 * 60 * 60 * 1000;
+
+function calendarUtcDay(date: Date): number {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+/** Roll call: no future dates; at most 7 calendar days in the past (matches mobile minister UX). */
+export function assertRollCallMeetingDateWindow(value: string | Date): Date {
+  const d = assertCellMeetingSaturday(value);
+  const selected = calendarUtcDay(d);
+  const today = calendarUtcDay(new Date());
+  if (selected > today) {
+    throw new BadRequestException('Date is in future, try later');
+  }
+  if (Math.floor((today - selected) / dayMs) > 7) {
+    throw new BadRequestException(
+      'Selected date is far behind than allowed, please message the church admin for support',
+    );
+  }
+  return normalizeCellMeetingDateUtc(d);
+}

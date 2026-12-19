@@ -2,6 +2,8 @@
  * Client types + UI helpers for GET /follow-up/pipeline (Option C Phase 3).
  */
 
+import { cn } from '@/lib/utils';
+
 export type ResolvedPipelineStage = {
   key: string;
   label: string;
@@ -165,6 +167,38 @@ export function stageFilterTabActiveClass(
   const stage = enabledStages(pipeline).find((s) => s.key === stageKey);
   if (!stage) return 'ring-2 ring-primary/50';
   return stylesForStage(stage).tabActive;
+}
+
+/** Colorful pipeline stage tabs (pill + token styles). */
+export function stageJourneyTabClass(
+  pipeline: ResolvedPipeline | null | undefined,
+  stageKey: string,
+  active: boolean,
+): string {
+  const stage = enabledStages(pipeline).find((s) => s.key === stageKey);
+  if (!stage) {
+    return active
+      ? 'rounded-lg border border-primary bg-primary/10 px-3 py-2.5 text-xs font-semibold text-foreground shadow-sm sm:px-4'
+      : 'rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-xs font-medium text-muted-foreground hover:bg-muted sm:px-4';
+  }
+  const styles = stylesForStage(stage);
+  return cn(
+    'rounded-lg border px-3 py-2.5 text-xs sm:px-4',
+    styles.tab,
+    active
+      ? cn('font-semibold shadow-md', styles.tabActive)
+      : 'font-medium opacity-90 hover:opacity-100',
+  );
+}
+
+/** Vertical separator between journey tabs — uses stage accent color. */
+export function stageJourneySeparatorClass(
+  pipeline: ResolvedPipeline | null | undefined,
+  stageKey: string,
+): string {
+  const stage = enabledStages(pipeline).find((s) => s.key === stageKey);
+  if (!stage) return 'bg-border';
+  return stylesForStage(stage).dot;
 }
 
 export function stageBadgeClass(

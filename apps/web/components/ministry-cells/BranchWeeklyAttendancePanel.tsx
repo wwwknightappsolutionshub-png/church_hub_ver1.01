@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DateField } from '@/components/ui/date-field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 
 export type AttendanceRecord = {
@@ -24,6 +25,7 @@ export type AttendanceRecord = {
   girlsCount: number;
   testifiersCount: number;
   firstTimersCount: number;
+  notes?: string | null;
   createdAt: string;
 };
 
@@ -34,6 +36,7 @@ type WeeklyForm = {
   childrenCount: string;
   testifiersCount: string;
   firstTimersCount: string;
+  notes: string;
 };
 
 function nearestSaturdayIso(): string {
@@ -51,6 +54,7 @@ const emptyForm = (): WeeklyForm => ({
   childrenCount: '',
   testifiersCount: '',
   firstTimersCount: '',
+  notes: '',
 });
 
 const FIELDS: {
@@ -144,6 +148,15 @@ export function BranchWeeklyAttendancePanel({
     return Math.round((sum / sample.length) * 10) / 10;
   }, [records]);
 
+  const duplicateForSelectedDate = useMemo(() => {
+    if (!form.meetingDate || editingId) return null;
+    return (
+      records.find(
+        (r) => toDateInput(r.meetingDate ?? r.weekStart) === form.meetingDate,
+      ) ?? null
+    );
+  }, [records, form.meetingDate, editingId]);
+
   const patchCount = (key: keyof Omit<WeeklyForm, 'meetingDate'>, raw: string) => {
     const next = sanitizeWholeNumberInput(raw);
     setForm((prev) => ({ ...prev, [key]: next }));
@@ -165,6 +178,9 @@ export function BranchWeeklyAttendancePanel({
         next[key] = `${label} must be a whole number`;
       }
     }
+    if (counts.testifiers > counts.present) {
+      next.testifiersCount = 'Cannot exceed total present';
+    }
     setFieldErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -179,6 +195,7 @@ export function BranchWeeklyAttendancePanel({
       childrenCount: String(childrenTotal(row)),
       testifiersCount: String(row.testifiersCount ?? 0),
       firstTimersCount: String(row.firstTimersCount ?? 0),
+      notes: row.notes?.trim() ?? '',
     });
   };
 
@@ -207,12 +224,18 @@ export function BranchWeeklyAttendancePanel({
       testifiersCount: parseWholeOrEmpty(form.testifiersCount) ?? 0,
       firstTimersCount: parseWholeOrEmpty(form.firstTimersCount) ?? 0,
       presentCount: counts.present,
+      notes: form.notes.trim() || undefined,
     };
   };
 
   const save = async () => {
     if (!validateForm()) {
       toast.error('Fix the highlighted fields — counts must be whole numbers');
+      return;
+    }
+    if (duplicateForSelectedDate) {
+      toast.error('Attendance for this date already exists — use Edit in the history table');
+      startEdit(duplicateForSelectedDate);
       return;
     }
     setBusy(true);
@@ -311,6 +334,18 @@ export function BranchWeeklyAttendancePanel({
             {fieldErrors.meetingDate ? (
               <p className="mt-1 text-xs text-destructive">{fieldErrors.meetingDate}</p>
             ) : null}
+            {duplicateForSelectedDate ? (
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                Attendance for this Saturday is already saved.{' '}
+                <button
+                  type="button"
+                  className="font-medium underline"
+                  onClick={() => startEdit(duplicateForSelectedDate)}
+                >
+                  Edit existing entry
+                </button>
+              </p>
+            ) : null}
           </div>
 
           <div>
@@ -356,6 +391,21 @@ export function BranchWeeklyAttendancePanel({
             </div>
           </div>
 
+          <div>
+            <Label htmlFor="attendance-notes" className="text-xs text-slate-600">
+              Comments for WSF Secretary
+            </Label>
+            <Textarea
+              id="attendance-notes"
+              className="mt-1 min-h-[4.5rem] resize-y text-sm"
+              placeholder="Optional — context for this attendance report (notifies WSF Admin only)"
+              maxLength={2000}
+              disabled={!canManage}
+              value={form.notes}
+              onChange={(e) => setForm((prev) => ({ ...prev, notes: e.target.value }))}
+            />
+          </div>
+
           {canManage ? (
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
               <div className="text-sm text-muted-foreground">
@@ -373,7 +423,12 @@ export function BranchWeeklyAttendancePanel({
                     Cancel
                   </Button>
                 ) : null}
-                <Button type="button" className="h-10" onClick={() => void save()} disabled={busy}>
+                <Button
+                  type="button"
+                  className="h-10"
+                  onClick={() => void save()}
+                  disabled={busy || Boolean(duplicateForSelectedDate)}
+                >
                   {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                   {editingId ? 'Save changes' : 'Record attendance'}
                 </Button>
@@ -412,6 +467,7 @@ export function BranchWeeklyAttendancePanel({
                     <th className="px-3 py-2.5 text-center">T</th>
                     <th className="px-3 py-2.5 text-center">FT</th>
                     <th className="px-3 py-2.5 text-center">Total</th>
+                    <th className="min-w-[8rem] px-3 py-2.5">Comment</th>
                     <th className="px-4 py-2.5" />
                   </tr>
                 </thead>
@@ -439,6 +495,9 @@ export function BranchWeeklyAttendancePanel({
                         </td>
                         <td className="px-3 py-2.5 text-center font-semibold tabular-nums">
                           {row.presentCount}
+                        </td>
+                        <td className="max-w-[12rem] truncate px-3 py-2.5 text-xs text-muted-foreground">
+                          {row.notes?.trim() ? row.notes.trim() : '—'}
                         </td>
                         <td className="px-4 py-2.5 text-right">
                           {canManage ? (

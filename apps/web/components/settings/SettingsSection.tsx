@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { ScrollableTabStrip } from '@/components/ui/scrollable-tab-strip';
 
 /** Detail pane for a single settings topic. */
 export function SettingsSection({
@@ -87,9 +88,10 @@ export function SettingsSideNav({
 
   return (
     <>
-      <nav
-        className="mb-5 flex gap-2 overflow-x-auto pb-1 lg:hidden"
-        aria-label="Settings sections"
+      <ScrollableTabStrip
+        className="mb-5 lg:hidden"
+        scrollerClassName="flex gap-2 pb-1"
+        ariaLabel="Settings sections"
       >
         {items.map((item, i) => {
           const active = item.id === activeId;
@@ -113,7 +115,7 @@ export function SettingsSideNav({
             </button>
           );
         })}
-      </nav>
+      </ScrollableTabStrip>
 
       <aside className="hidden lg:block">
         <nav

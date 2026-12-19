@@ -287,10 +287,14 @@ export default function SettingsPage() {
     <EnterpriseShell>
       <EnterpriseHero
         title="Settings"
+        moduleTourId="settings"
         description={MODULE_DESCRIPTIONS.settings}
       />
       <EnterpriseContent bare className="pb-24 md:pb-10">
-        <div className="lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-10 xl:grid-cols-[15.5rem_minmax(0,1fr)] xl:gap-12">
+        <div
+          className="lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-10 xl:grid-cols-[15.5rem_minmax(0,1fr)] xl:gap-12"
+          data-tour="settings-main"
+        >
           <SettingsSideNav items={navItems} activeId={activeId} onSelect={setActiveId} />
 
           <div className="min-w-0">
@@ -475,7 +479,7 @@ export default function SettingsPage() {
                         );
                         if (executeNow) {
                           clearAuthTokens();
-                          window.location.href = '/login';
+                          window.location.href = '/shortpush';
                         }
                       } catch (err) {
                         toast.error(apiErrorMessage(err));
@@ -495,7 +499,7 @@ export default function SettingsPage() {
                 id="settings-field-access"
                 index={sectionIndex['settings-field-access']}
                 title="Member field access"
-                description="Tighten what Cell Ministers, deputies, and Leaders can see. Hardcoded privacy floor cannot be loosened."
+                description="Choose what Cell Ministers, deputies, and Leaders can view or edit on member profiles. You can restrict access further, not grant more than Church Hub allows."
                 icon={<Shield className="h-4 w-4" aria-hidden />}
               >
                 <MemberFieldAccessEditor
@@ -512,7 +516,7 @@ export default function SettingsPage() {
                 id="settings-module-access"
                 index={sectionIndex['settings-module-access']}
                 title="Module access"
-                description="Show or hide modules for members, units, or leader roles. Outreach always stays on; role checks still apply on APIs."
+                description="Show or hide modules for members, units, or leader roles. Outreach stays available where your church needs it."
                 icon={<Shield className="h-4 w-4" aria-hidden />}
               >
                 <Button variant="outline" asChild>

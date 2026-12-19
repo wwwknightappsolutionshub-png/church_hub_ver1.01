@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Inject, forwardRef } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { MemberGender, MemberRoleType, MemberStatus, Prisma } from '@prisma/client';
 import { optionalPhoneSchema } from '@church-hub/shared-types';
 import { PrismaService } from '../../prisma/prisma.module';
@@ -19,6 +20,7 @@ import { MembershipRegistryService } from './membership-registry.service';
 import { AuthService } from '../auth/auth.service';
 import { detachMemberAssignments } from '../../common/detach-member-assignments';
 import { ChurchContactIdentityService } from '../../common/identity/church-contact-identity.service';
+import { MinistryCellsSuggestService } from '../ministry-cells/ministry-cells-suggest.service';
 
 function normalizeOptionalUkPhone(value?: string | null): string | null {
   if (value == null || !String(value).trim()) return null;
@@ -53,6 +55,8 @@ export class MembershipService {
     private readonly memberPrivacy: MemberPrivacyService,
     @Inject(forwardRef(() => AuthService)) private readonly auth: AuthService,
     private readonly contactIdentity: ChurchContactIdentityService,
+    @Inject(forwardRef(() => MinistryCellsSuggestService))
+    private readonly cellSuggest: MinistryCellsSuggestService,
   ) {}
 
   getCatalog() {
@@ -308,10 +312,19 @@ export class MembershipService {
     if (data.propertyIds) {
       await this.registry.syncMemberProperties(churchId, created.id, data.propertyIds);
     }
-    if (data.serviceUnitIds !== undefined || data.cellBranchId !== undefined) {
+    let cellBranchId = data.cellBranchId;
+    const zip = data.zip?.trim();
+    if (
+      (cellBranchId === undefined || cellBranchId === null || cellBranchId === '') &&
+      zip
+    ) {
+      const resolved = await this.cellSuggest.resolveBestBranchId(churchId, zip);
+      if (resolved) cellBranchId = resolved;
+    }
+    if (data.serviceUnitIds !== undefined || cellBranchId !== undefined) {
       await this.registry.syncCongregantServiceGroups(churchId, created.id, {
         serviceUnitIds: data.serviceUnitIds,
-        cellBranchId: data.cellBranchId,
+        cellBranchId,
       });
     }
 
@@ -389,6 +402,7 @@ export class MembershipService {
         phone: true,
         address: true,
         zip: true,
+        cellBranchMembership: { select: { branchId: true } },
       },
     });
     if (!existing) throw new NotFoundException('Member not found');
@@ -485,10 +499,21 @@ export class MembershipService {
     if (propertyIds) {
       await this.registry.syncMemberProperties(churchId, id, propertyIds);
     }
-    if (serviceUnitIds !== undefined || cellBranchId !== undefined) {
+    let resolvedCellBranchId = cellBranchId;
+    const nextZip =
+      data.zip !== undefined ? data.zip?.trim() || '' : existing.zip?.trim() || '';
+    if (
+      (cellBranchId === undefined || cellBranchId === null || cellBranchId === '') &&
+      !existing.cellBranchMembership?.branchId &&
+      nextZip
+    ) {
+      const auto = await this.cellSuggest.resolveBestBranchId(churchId, nextZip);
+      if (auto) resolvedCellBranchId = auto;
+    }
+    if (serviceUnitIds !== undefined || resolvedCellBranchId !== undefined) {
       await this.registry.syncCongregantServiceGroups(churchId, id, {
         serviceUnitIds,
-        cellBranchId,
+        cellBranchId: resolvedCellBranchId,
       });
     }
     await this.contactIdentity.syncMemberPhones(id);
@@ -501,7 +526,10 @@ export class MembershipService {
     await this.activity.log(churchId, id, 'MEMBER_UPDATED', 'Congregant profile updated', {
       actorUserId,
     });
-    return customFields || propertyIds || serviceUnitIds !== undefined || cellBranchId !== undefined
+    return customFields ||
+      propertyIds ||
+      serviceUnitIds !== undefined ||
+      resolvedCellBranchId !== undefined
       ? this.getMember(churchId, id)
       : updated;
   }
@@ -921,9 +949,21 @@ export class MembershipService {
       action: 'SOFT_DELETE_MEMBER',
       targetType: 'Member',
       targetId: id,
-      metadata: { rolesRevoked: true, assignmentsCleared: true },
+      metadata: {
+        rolesRevoked: true,
+        assignmentsCleared: true,
+        identityReleased: true,
+        priorUserId: member.userId ?? null,
+        priorEmailFingerprint: member.email
+          ? this.hashForAudit(member.email.trim().toLowerCase())
+          : null,
+      },
     });
     return { success: true, softDeleted: true, rolesRevoked: true };
+  }
+
+  private hashForAudit(value: string): string {
+    return createHash('sha256').update(value, 'utf8').digest('hex').slice(0, 16);
   }
 
   async restoreMember(churchId: string, id: string, actorUserId?: string) {
@@ -932,6 +972,11 @@ export class MembershipService {
         where: { id, churchId, deletedAt: { not: null } },
       });
       if (!member) throw new NotFoundException('Deleted member not found');
+      if (!member.email?.trim() && !member.phone?.trim() && !member.userId) {
+        throw new BadRequestException(
+          'This member was removed with contact identity released. Re-add them as a new member instead of restoring.',
+        );
+      }
       await this.prisma.member.update({
         where: { id },
         data: { deletedAt: null },
@@ -1013,6 +1058,116 @@ export class MembershipService {
         absent: 0,
         rate: r.totalAttendees > 0 ? 1 : 0,
       })),
+    };
+  }
+
+  async lookupMemberByContact(
+    actor: AuthUser,
+    churchId: string,
+    input: { email?: string; phone?: string },
+    ip?: string | null,
+  ) {
+    const email = input.email?.trim().toLowerCase() || null;
+    const phoneNorm = normalizeOptionalUkPhone(input.phone);
+    if (!email && !phoneNorm) {
+      throw new BadRequestException('Provide email or phone to look up');
+    }
+
+    let member: {
+      id: string;
+      firstName: string;
+      lastName: string;
+      email: string | null;
+      workEmail: string | null;
+      phone: string | null;
+      cellPhone: string | null;
+      homePhone: string | null;
+      workPhone: string | null;
+      userId: string | null;
+    } | null = null;
+
+    if (email) {
+      member = await this.prisma.member.findFirst({
+        where: {
+          churchId,
+          deletedAt: null,
+          OR: [
+            { email: { equals: email, mode: 'insensitive' } },
+            { workEmail: { equals: email, mode: 'insensitive' } },
+          ],
+        },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+          workEmail: true,
+          phone: true,
+          cellPhone: true,
+          homePhone: true,
+          workPhone: true,
+          userId: true,
+        },
+      });
+    }
+    if (!member && phoneNorm) {
+      const conflicts = await this.contactIdentity.findConflicts(churchId, {
+        phones: [phoneNorm],
+      });
+      const hit = conflicts.find((c) => c.kind === 'member');
+      if (hit) {
+        member = await this.prisma.member.findFirst({
+          where: { id: hit.id, churchId, deletedAt: null },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            workEmail: true,
+            phone: true,
+            cellPhone: true,
+            homePhone: true,
+            workPhone: true,
+            userId: true,
+          },
+        });
+      }
+    }
+
+    await this.securityAudit.append({
+      churchId,
+      actorId: actor.userId,
+      action: 'MEMBER_CONTACT_LOOKUP',
+      targetType: 'Member',
+      targetId: member?.id ?? null,
+      ip: ip ?? undefined,
+      metadata: {
+        found: Boolean(member),
+        hadEmail: Boolean(email),
+        hadPhone: Boolean(phoneNorm),
+      },
+    });
+
+    if (!member) {
+      return { found: false as const };
+    }
+
+    const phones = [
+      member.phone,
+      member.cellPhone,
+      member.homePhone,
+      member.workPhone,
+    ].filter((p): p is string => Boolean(p?.trim()));
+
+    return {
+      found: true as const,
+      memberId: member.id,
+      firstName: member.firstName,
+      lastName: member.lastName,
+      email: (member.email ?? member.workEmail)?.trim() ?? null,
+      phones,
+      userId: member.userId,
+      hasLogin: Boolean(member.userId),
     };
   }
 }

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { FormSelect } from '@/components/ui/form-select';
+import { ScrollableTabStrip } from '@/components/ui/scrollable-tab-strip';
 
 export type SectionTabItem = {
   id: string;
@@ -128,11 +129,69 @@ export function SectionTabNav({
           selectBreakpoint === 'lg' && 'hidden lg:flex',
         )}
       >
+        {singleRow ? (
+          <ScrollableTabStrip
+            className="min-w-0 flex-1"
+            scrollerClassName="flex flex-nowrap gap-1.5"
+            ariaLabel={ariaLabel}
+          >
+            <div className="flex flex-nowrap gap-1.5" role="tablist" aria-label={ariaLabel}>
+              {items.map((item) => {
+                const active = item.id === activeId;
+                const Icon = item.icon;
+                const content = (
+                  <>
+                    {Icon ? <Icon className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden /> : null}
+                    <span className="truncate">{itemLabel(item, size === 'sm')}</span>
+                    {item.badge != null && Number(item.badge) > 0 ? (
+                      <span
+                        className={cn(
+                          'rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums',
+                          active ? 'bg-background/20 text-background' : 'bg-foreground/10 text-foreground',
+                        )}
+                      >
+                        {Number(item.badge) > 99 ? '99+' : item.badge}
+                      </span>
+                    ) : null}
+                  </>
+                );
+
+                if (item.href) {
+                  return (
+                    <Link
+                      key={item.id}
+                      href={item.href}
+                      role="tab"
+                      aria-selected={active}
+                      aria-current={active ? 'page' : undefined}
+                      data-testid={item.testId}
+                      className={chipClass(active, size, item.disabled)}
+                    >
+                      {content}
+                    </Link>
+                  );
+                }
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    disabled={item.disabled}
+                    data-testid={item.testId}
+                    onClick={() => onChange?.(item.id)}
+                    className={chipClass(active, size, item.disabled)}
+                  >
+                    {content}
+                  </button>
+                );
+              })}
+            </div>
+          </ScrollableTabStrip>
+        ) : (
         <nav
-          className={cn(
-            'flex min-w-0 flex-1 gap-1.5',
-            singleRow ? 'flex-nowrap overflow-x-auto overscroll-x-contain' : 'flex-wrap',
-          )}
+          className="flex min-w-0 flex-1 flex-wrap gap-1.5"
           role="tablist"
           aria-label={ariaLabel}
         >
@@ -188,6 +247,7 @@ export function SectionTabNav({
             );
           })}
         </nav>
+        )}
         {actions ? <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
     </div>

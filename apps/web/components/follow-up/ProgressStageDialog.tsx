@@ -5,6 +5,7 @@ import { Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ResponsiveDashboardModal } from '@/components/ui/responsive-dashboard-modal';
 import { STAGE_LABELS, STAGE_SHORT } from '@/lib/follow-up';
 
 export interface ProgressFormValues {
@@ -59,17 +60,13 @@ export function ProgressStageDialog({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[120] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
+    <ResponsiveDashboardModal
+      open={open}
+      onClose={onClose}
+      panelClassName="max-w-md overflow-y-auto bg-card p-5"
       aria-labelledby="progress-stage-title"
-      onClick={onClose}
     >
-      <div
-        className="max-h-[90dvh] w-full overflow-y-auto rounded-t-2xl border border-border bg-card p-5 shadow-xl sm:max-w-md sm:rounded-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div>
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h2 id="progress-stage-title" className="font-heading text-lg font-bold">
@@ -137,6 +134,6 @@ export function ProgressStageDialog({
           </div>
         </form>
       </div>
-    </div>
+    </ResponsiveDashboardModal>
   );
 }

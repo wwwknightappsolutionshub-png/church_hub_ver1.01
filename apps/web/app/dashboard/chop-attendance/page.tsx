@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import { Loader2, Sunrise, Inbox } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
@@ -14,14 +15,40 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { isChurchAdminRole, isPastorRole } from '@/lib/session-role';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
+import { isTenantModuleEnabled } from '@/lib/tenant-modules';
 import { getChopDeviceKey } from '@/lib/chop-device-id';
 
 type ChopDefaults = {
   today: string;
+  minDate?: string;
+  maxDate?: string;
   meetingDate: string;
   alreadyRecorded: boolean;
   existingId: string | null;
 };
+
+const CHOP_DATE_DENIED = 'Sorry, this is not allowed';
+
+function sanitizeChopCountInput(raw: string): string {
+  return raw.replace(/\D/g, '');
+}
+
+function pickChopDate(
+  value: string,
+  bounds: { minDate?: string; maxDate?: string },
+  onDenied: () => void,
+): string | null {
+  if (!value) return value;
+  if (bounds.minDate && value < bounds.minDate) {
+    onDenied();
+    return null;
+  }
+  if (bounds.maxDate && value > bounds.maxDate) {
+    onDenied();
+    return null;
+  }
+  return value;
+}
 
 type ChopRecord = {
   id: string;
@@ -67,14 +94,22 @@ const emptyCounts = () => ({
 });
 
 export default function ChopAttendancePage() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const {
     userRoles,
     isPlatformOperator,
+    isLoading: accessLoading,
+    enabledModules,
     canViewChopAttendanceAnalytics,
     canAccessChopAttendance,
     canReviewChopPool,
   } = useModuleAccess();
+  const moduleOn = isTenantModuleEnabled(enabledModules, 'chopAttendance');
+  useEffect(() => {
+    if (accessLoading || isPlatformOperator) return;
+    if (!moduleOn) router.replace('/dashboard');
+  }, [accessLoading, isPlatformOperator, moduleOn, router]);
   const canCorrect = isPastorRole(userRoles) || isChurchAdminRole(userRoles);
   const canViewRegister = canCorrect || canViewChopAttendanceAnalytics;
   const canSubmitPool = canAccessChopAttendance && !canCorrect;
@@ -87,32 +122,32 @@ export default function ChopAttendancePage() {
   const { data: defaults, isLoading: defaultsLoading } = useApiQuery<ChopDefaults>(
     ['chop-attendance-defaults', 'today'],
     '/membership/chop-attendance/defaults',
-    { enabled: !isPlatformOperator && (canSubmitPool || canCorrect) },
+    { enabled: moduleOn && !isPlatformOperator && (canSubmitPool || canCorrect) },
   );
 
   const dateStatusKey = meetingDate || defaults?.today || '';
   const { data: dateStatus, isLoading: dateStatusLoading } = useApiQuery<ChopDefaults>(
     ['chop-attendance-defaults', dateStatusKey],
     `/membership/chop-attendance/defaults?meetingDate=${encodeURIComponent(dateStatusKey)}`,
-    { enabled: !isPlatformOperator && Boolean(dateStatusKey) && canCorrect },
+    { enabled: moduleOn && !isPlatformOperator && Boolean(dateStatusKey) && canCorrect },
   );
 
   const { data: history = [], isLoading: historyLoading } = useApiQuery<ChopRecord[]>(
     ['chop-attendance-list', '30'],
     '/membership/chop-attendance?limit=30',
-    { enabled: !isPlatformOperator && canViewRegister, retry: false },
+    { enabled: moduleOn && !isPlatformOperator && canViewRegister, retry: false },
   );
 
   const { data: poolSummary } = useApiQuery<PoolSummary>(
     ['chop-pool-summary'],
     '/membership/chop-attendance/pool/summary',
-    { enabled: !isPlatformOperator && canReviewChopPool, refetchInterval: 60_000 },
+    { enabled: moduleOn && !isPlatformOperator && canReviewChopPool, refetchInterval: 60_000 },
   );
 
   const { data: poolRows = [], isLoading: poolLoading } = useApiQuery<PoolRow[]>(
     ['chop-pool-list', 'PENDING'],
     '/membership/chop-attendance/pool?status=PENDING&limit=80',
-    { enabled: !isPlatformOperator && canReviewChopPool },
+    { enabled: moduleOn && !isPlatformOperator && canReviewChopPool },
   );
 
   useEffect(() => {
@@ -125,6 +160,18 @@ export default function ChopAttendancePage() {
     (Number(counts.maleCount) || 0) +
     (Number(counts.femaleCount) || 0) +
     (Number(counts.childrenCount) || 0);
+  const testifiers = Number(counts.testifiersCount) || 0;
+  const countsInvalid = testifiers > total;
+
+  const dateBounds = {
+    minDate: dateStatus?.minDate ?? defaults?.minDate,
+    maxDate: dateStatus?.maxDate ?? defaults?.maxDate,
+  };
+
+  const onMeetingDateChange = (value: string) => {
+    const next = pickChopDate(value, dateBounds, () => toast.error(CHOP_DATE_DENIED));
+    if (next != null) setMeetingDate(next);
+  };
 
   const staffDirectBlocked = Boolean(canCorrect && dateStatus?.alreadyRecorded && !editingId);
 
@@ -146,6 +193,10 @@ export default function ChopAttendancePage() {
   };
 
   const saveMemberProposal = async () => {
+    if (countsInvalid) {
+      toast.error('Testifiers cannot exceed total present.');
+      return;
+    }
     setBusy(true);
     try {
       await api.post('/membership/chop-attendance/pool', {
@@ -168,6 +219,10 @@ export default function ChopAttendancePage() {
   };
 
   const saveStaffOfficial = async () => {
+    if (countsInvalid) {
+      toast.error('Testifiers cannot exceed total present.');
+      return;
+    }
     setBusy(true);
     try {
       if (editingId) {
@@ -221,6 +276,18 @@ export default function ChopAttendancePage() {
 
   const acceptPool = async () => {
     if (!reviewId) return;
+    if (countsInvalid) {
+      toast.error('Testifiers cannot exceed total present.');
+      return;
+    }
+    if (
+      meetingDate &&
+      ((dateBounds.minDate && meetingDate < dateBounds.minDate) ||
+        (dateBounds.maxDate && meetingDate > dateBounds.maxDate))
+    ) {
+      toast.error(CHOP_DATE_DENIED);
+      return;
+    }
     setBusy(true);
     try {
       await api.post(`/membership/chop-attendance/pool/${reviewId}/accept`, buildPayload());
@@ -301,7 +368,9 @@ export default function ChopAttendancePage() {
                 type="date"
                 className="mt-1 max-w-xs"
                 value={meetingDate}
-                onChange={(e) => setMeetingDate(e.target.value)}
+                min={dateBounds.minDate}
+                max={dateBounds.maxDate}
+                onChange={(e) => onMeetingDateChange(e.target.value)}
                 disabled={busy}
               />
             </div>
@@ -310,6 +379,7 @@ export default function ChopAttendancePage() {
               total={total}
               busy={busy}
               meetingDate={meetingDate}
+              disabled={countsInvalid}
               primaryLabel="Send for verification"
               onPrimary={saveMemberProposal}
             />
@@ -343,7 +413,9 @@ export default function ChopAttendancePage() {
                     type="date"
                     className="mt-1 max-w-xs"
                     value={meetingDate}
-                    onChange={(e) => setMeetingDate(e.target.value)}
+                    min={dateBounds.minDate}
+                max={dateBounds.maxDate}
+                onChange={(e) => onMeetingDateChange(e.target.value)}
                     disabled={busy}
                   />
                 </div>
@@ -442,7 +514,9 @@ export default function ChopAttendancePage() {
                 type="date"
                 className="mt-1 max-w-xs"
                 value={meetingDate}
-                onChange={(e) => setMeetingDate(e.target.value)}
+                min={dateBounds.minDate}
+                max={dateBounds.maxDate}
+                onChange={(e) => onMeetingDateChange(e.target.value)}
                 disabled={busy || Boolean(reviewId)}
               />
             </div>
@@ -456,7 +530,7 @@ export default function ChopAttendancePage() {
               total={total}
               busy={busy}
               meetingDate={meetingDate}
-              disabled={staffDirectBlocked && !editingId}
+              disabled={(staffDirectBlocked && !editingId) || countsInvalid}
               primaryLabel={editingId ? 'Save corrections' : 'Record official'}
               onPrimary={saveStaffOfficial}
               extra={
@@ -566,7 +640,9 @@ function ChopCountFields({
             inputMode="numeric"
             className="mt-1"
             value={counts[key]}
-            onChange={(e) => setCounts((prev) => ({ ...prev, [key]: e.target.value }))}
+            onChange={(e) =>
+              setCounts((prev) => ({ ...prev, [key]: sanitizeChopCountInput(e.target.value) }))
+            }
             disabled={busy || disabled}
           />
         </div>

@@ -68,6 +68,17 @@ export class YouthGamificationService {
     return member;
   }
 
+  /** Prevents cross-tenant memberId abuse on manual awards. */
+  private async assertMemberInChurch(churchId: string, memberId: string): Promise<void> {
+    const member = await this.prisma.member.findFirst({
+      where: { id: memberId, churchId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!member) {
+      throw new NotFoundException('Member not found');
+    }
+  }
+
   private async syncUserLevel(memberId: string, xp: number) {
     const level = levelFromXp(xp);
     const xpToNextLevel = Math.max(0, xpForLevel(level + 1) - xp);
@@ -98,6 +109,7 @@ export class YouthGamificationService {
     sourceId?: string,
     skipLedger = false,
   ) {
+    await this.assertMemberInChurch(churchId, memberId);
     const g = await this.prisma.memberGamification.upsert({
       where: { memberId },
       create: {
@@ -260,7 +272,8 @@ export class YouthGamificationService {
     return ach;
   }
 
-  async issueBadge(memberId: string, badgeId: string) {
+  async issueBadge(churchId: string, memberId: string, badgeId: string) {
+    await this.assertMemberInChurch(churchId, memberId);
     const badge = await this.prisma.badge.findUnique({ where: { id: badgeId } });
     if (!badge) throw new NotFoundException('Badge not found');
     const g = await this.prisma.memberGamification.findUnique({
@@ -555,14 +568,12 @@ export class YouthGamificationService {
   }
 
   /** Legacy: award points without source typing */
-  async awardPoints(memberId: string, points: number, churchId?: string) {
-    const member = await this.prisma.member.findUnique({
-      where: { id: memberId },
-      select: { churchId: true },
-    });
-    const cid = churchId ?? member?.churchId;
-    if (!cid) throw new NotFoundException('Member not found');
-    return this.scoreEvent(cid, memberId, YouthPointSource.MANUAL, {
+  async awardPoints(memberId: string, points: number, churchId: string) {
+    if (!churchId?.trim()) {
+      throw new BadRequestException('Workspace scope required');
+    }
+    await this.assertMemberInChurch(churchId, memberId);
+    return this.scoreEvent(churchId, memberId, YouthPointSource.MANUAL, {
       delta: points,
       reason: 'Manual award',
     });

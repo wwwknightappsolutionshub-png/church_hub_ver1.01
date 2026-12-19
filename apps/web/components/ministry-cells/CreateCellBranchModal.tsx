@@ -9,6 +9,11 @@ import { apiErrorMessage } from '@/lib/api-errors';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  DashboardOverlayPortal,
+  dashboardModalPanelClassName,
+  dashboardOverlayCenterClassName,
+} from '@/components/ui/dashboard-overlay-portal';
 
 export function CreateCellBranchModal({
   open,
@@ -23,8 +28,6 @@ export function CreateCellBranchModal({
   const [location, setLocation] = useState('');
   const [postcode, setPostcode] = useState('');
   const [busy, setBusy] = useState(false);
-
-  if (!open) return null;
 
   const handleClose = () => {
     setName('');
@@ -58,12 +61,10 @@ export function CreateCellBranchModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[130] flex items-center justify-center bg-black/40 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
-      onClick={handleClose}
-    >
+    <DashboardOverlayPortal open={open} lockScroll>
+      <div className={dashboardOverlayCenterClassName('bg-black/40')} onClick={handleClose}>
       <div
-        className="flex max-h-[min(85dvh,calc(100dvh-5rem))] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-background shadow-xl"
+        className={dashboardModalPanelClassName()}
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-cell-branch-title"
@@ -129,5 +130,6 @@ export function CreateCellBranchModal({
         </form>
       </div>
     </div>
+    </DashboardOverlayPortal>
   );
 }

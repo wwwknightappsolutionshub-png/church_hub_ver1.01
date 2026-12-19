@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { DASHBOARD_MODAL_OVERLAY_CN, dashboardModalPanelCn } from '@/components/ui/responsive-dashboard-modal';
 import { cn } from '@/lib/utils';
 
 export interface MultiStepDefinition {
@@ -138,7 +139,7 @@ export function MultiStepFormDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
+      className={DASHBOARD_MODAL_OVERLAY_CN}
       role="dialog"
       aria-modal
       data-testid={testId}
@@ -147,14 +148,11 @@ export function MultiStepFormDialog({
       }}
     >
       <div
-        className={cn(
-          'flex max-h-[100dvh] min-h-0 w-full flex-col overflow-hidden sm:max-h-[min(92dvh,920px)] sm:rounded-xl sm:shadow-2xl',
-          corporate
-            ? 'border-0 sm:border sm:border-slate-200/80'
-            : 'rounded-t-2xl border-0 border-border bg-background sm:rounded-xl sm:border sm:shadow-xl',
+        className={dashboardModalPanelCn(
+          corporate ? 'border-slate-200/80' : undefined,
           size === 'wide'
-            ? 'sm:max-w-[min(100%,42rem)] md:max-w-4xl lg:max-w-5xl'
-            : 'sm:max-w-lg md:max-w-2xl',
+            ? 'max-w-[min(100%,42rem)] md:max-w-4xl lg:max-w-5xl sm:max-h-[min(92dvh,920px)]'
+            : 'max-w-lg md:max-w-2xl',
         )}
         onClick={(e) => e.stopPropagation()}
       >

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Delete,
   Get,
   Param,
@@ -37,6 +38,7 @@ import { MemberAdmin, MemberCreate, Roles } from '../auth/decorators';
 import { ChurchChopAttendanceService } from './church-chop-attendance.service';
 import { ChurchChopPoolService } from './church-chop-pool.service';
 import { ChurchContactIdentityService } from '../../common/identity/church-contact-identity.service';
+import { ContactIdentityProbeService } from '../../common/identity/contact-identity-probe.service';
 import { CONTACT_IDENTITY_EXISTS_MESSAGE } from '@church-hub/shared-types';
 import {
   assertContactIdentityExcludeAllowed,
@@ -73,6 +75,7 @@ export class MembershipController {
     private readonly churchChopPool: ChurchChopPoolService,
     private readonly contactIdentity: ChurchContactIdentityService,
     private readonly membershipAccess: MembershipAccessService,
+    private readonly contactProbes: ContactIdentityProbeService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -131,8 +134,44 @@ export class MembershipController {
   }
 
   @Get('stats')
+  @Roles('ADMIN', 'PASTOR', 'LEADER')
+  @ApiOperation({ summary: 'Membership counts by status (leadership)' })
   getStats(@ChurchId() churchId: string) {
     return this.membershipService.getStats(churchId);
+  }
+
+  @Get('members/lookup')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Look up a congregant by email or phone (Pastor / Admin)' })
+  async lookupMemberByContact(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Req() req: Request,
+    @Query('email') email?: string,
+    @Query('phone') phone?: string,
+  ) {
+    const canView = await this.membershipAccess.canViewMembershipDirectory(user.userId, churchId);
+    if (!canView) {
+      throw new ForbiddenException('Church admin or pastor access required');
+    }
+    const emailNorm = email ? normalizeChurchContactEmail(email) : undefined;
+    const phoneNorm = phone ? normalizeChurchContactPhone(phone) : undefined;
+    if (!emailNorm && !phoneNorm) {
+      throw new BadRequestException('Provide a valid email or phone to look up');
+    }
+    const ip = clientIpFromRequest(req);
+    this.contactProbes.recordProbe({
+      churchId,
+      ip,
+      route: 'membership/members/lookup',
+    });
+    return this.membershipService.lookupMemberByContact(
+      user,
+      churchId,
+      { email: emailNorm ?? undefined, phone: phoneNorm ?? undefined },
+      ip,
+    );
   }
 
   @Get('members')
@@ -669,6 +708,28 @@ export class MembershipController {
     };
   }
 
+  @Get('family-map/preview')
+  @Roles('ADMIN', 'PASTOR')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Static SVG family map preview (no CARTO tiles)' })
+  async getFamilyMapPreview(
+    @ChurchId() churchId: string,
+    @Res({ passthrough: false }) res: import('express').Response,
+  ) {
+    const { svg, revision } = await this.membershipFamilyMap.getFamilyMapPreviewSvg(churchId);
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('ETag', `"${revision}"`);
+    res.send(svg);
+  }
+
+  @Get('family-map/revision')
+  @Roles('ADMIN', 'PASTOR')
+  @ApiOperation({ summary: 'Revision hash for family map (no geocode)' })
+  getFamilyMapRevision(@ChurchId() churchId: string) {
+    return this.membershipFamilyMap.getFamilyMapRevision(churchId);
+  }
+
   @Get('family-map')
   @Roles('ADMIN', 'PASTOR')
   @ApiOperation({ summary: 'Geocoded family locations (Church Admin / Pastor only)' })
@@ -848,6 +909,7 @@ export class MembershipController {
   }
 
   @Get('analytics')
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
   @Roles('ADMIN', 'PASTOR', 'LEADER')
   @ApiOperation({
     summary:
@@ -862,6 +924,7 @@ export class MembershipController {
   }
 
   @Get('analytics/growth-trends')
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
   @Roles('ADMIN', 'PASTOR', 'LEADER')
   @ApiOperation({ summary: 'Growth trend series (module 9)' })
   async getGrowthTrends(
@@ -921,16 +984,23 @@ export class MembershipController {
   }
 
   @Get('analytics/export')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Roles('ADMIN', 'PASTOR', 'LEADER')
   @ApiOperation({ summary: 'Export filtered analytics as CSV' })
   async exportAnalytics(
     @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
     @Query() query: Record<string, string | undefined>,
+    @Req() req: Request,
     @Res() res: Response,
   ) {
     const parsed = parseMembershipAnalyticsQuery(query ?? {});
-    const dashboard = await this.membershipAnalytics.getDashboard(churchId, parsed);
-    const csv = this.membershipAnalytics.buildExportCsv(dashboard);
+    const csv = await this.membershipAnalytics.exportDashboardCsv(
+      churchId,
+      user.userId,
+      parsed,
+      clientIpFromRequest(req),
+    );
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader(
       'Content-Disposition',

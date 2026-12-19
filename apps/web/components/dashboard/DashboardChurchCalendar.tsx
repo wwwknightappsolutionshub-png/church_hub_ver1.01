@@ -13,6 +13,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import {
+  DashboardOverlayPortal,
+  dashboardOverlaySheetClassName,
+  dashboardSheetPanelClassName,
+  DASHBOARD_OVERLAY_SCROLL_CN,
+} from '@/components/ui/dashboard-overlay-portal';
 
 interface CalendarItem {
   id: string;
@@ -303,12 +309,13 @@ export function DashboardChurchCalendar() {
         )}
 
         {dayModalOpen && selectedDay != null ? (
+          <DashboardOverlayPortal open lockScroll>
           <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4"
+            className={dashboardOverlaySheetClassName('bg-black/40')}
             onClick={closeDayModal}
           >
             <div
-              className="flex max-h-[min(94vh,36rem)] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-background shadow-xl sm:rounded-2xl"
+              className={dashboardSheetPanelClassName('relative z-10 max-w-lg max-h-[min(94vh,36rem)] shadow-xl')}
               role="dialog"
               aria-modal="true"
               aria-labelledby="calendar-day-modal-title"
@@ -338,7 +345,7 @@ export function DashboardChurchCalendar() {
                 </Button>
               </div>
 
-              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+              <div className={cn('min-h-0 flex-1 space-y-3 p-4', DASHBOARD_OVERLAY_SCROLL_CN)}>
                 {selectedDayItems.length === 0 ? (
                   <p className="rounded-lg bg-muted/30 px-3 py-8 text-center text-sm text-muted-foreground">
                     Nothing scheduled
@@ -441,6 +448,7 @@ export function DashboardChurchCalendar() {
               </div>
             </div>
           </div>
+          </DashboardOverlayPortal>
         ) : null}
 
         <div className="flex flex-wrap gap-2">

@@ -1,10 +1,13 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
+  forwardRef,
 } from '@nestjs/common';
+import { MinistryCellsSuggestService } from '../ministry-cells/ministry-cells-suggest.service';
 import { Prisma } from '@prisma/client';
 import {
   CreateFollowUpSchema,
@@ -43,6 +46,7 @@ import {
 } from './follow-up-assignment-sla';
 import { PipelineResolveService } from './pipeline-resolve.service';
 import { DiscipleshipService } from '../discipleship/discipleship.service';
+import { GeoService } from '../geo/geo.service';
 import {
   entryStageKey,
   graduatedStageKeys,
@@ -75,7 +79,19 @@ export class FollowUpService {
     private readonly securityAudit: SecurityAuditService,
     private readonly discipleship: DiscipleshipService,
     private readonly contactIdentity: ChurchContactIdentityService,
+    @Inject(forwardRef(() => MinistryCellsSuggestService))
+    private readonly cellSuggest: MinistryCellsSuggestService,
+    private readonly geo: GeoService,
   ) {}
+
+  async enrichAddressFromPostcode(churchId: string, followUpId: string, postcode: string) {
+    const line = await this.geo.resolveAddressLine(postcode);
+    if (!line) return;
+    await this.prisma.followUp.updateMany({
+      where: { id: followUpId, churchId, contactAddressSource: { not: 'manual' } },
+      data: { contactAddressLine: line, contactAddressSource: 'geocode' },
+    });
+  }
 
   private async pipelineFlags(churchId: string): Promise<StageFlagRow[]> {
     const pipeline = await this.pipelineResolve.resolveForChurch(churchId);
@@ -369,6 +385,7 @@ export class FollowUpService {
       scheduleReminder?: boolean;
       reminderChannel?: string;
       wsfCellBranchId?: string | null;
+      contactPostcode?: string | null;
     },
     actorUserId?: string,
   ) {
@@ -389,6 +406,7 @@ export class FollowUpService {
       contactName: data.contactName,
       contactPhone: data.contactPhone || undefined,
       contactEmail: data.contactEmail || undefined,
+      contactPostcode: data.contactPostcode || undefined,
       stage: data.stage,
       assignedToId: data.assignedToId || undefined,
       dueAt: data.dueAt || undefined,
@@ -398,9 +416,23 @@ export class FollowUpService {
       throw new BadRequestException(contact.error.issues[0]?.message ?? 'Invalid follow-up details');
     }
 
-    if (data.wsfCellBranchId) {
+    let wsfCellBranchId = data.wsfCellBranchId ?? undefined;
+    const contactPostcode = contact.data.contactPostcode;
+    if (!wsfCellBranchId && contactPostcode) {
+      let mayAutoAssignWsf = !actorUserId;
+      if (actorUserId) {
+        const accessForWsf = await this.requireAccess(churchId, actorUserId);
+        mayAutoAssignWsf = accessForWsf.canAssignWsf;
+      }
+      if (mayAutoAssignWsf) {
+        wsfCellBranchId =
+          (await this.cellSuggest.resolveBestBranchId(churchId, contactPostcode)) ?? undefined;
+      }
+    }
+
+    if (wsfCellBranchId) {
       const branch = await this.prisma.cellBranch.findFirst({
-        where: { id: data.wsfCellBranchId, churchId },
+        where: { id: wsfCellBranchId, churchId },
         select: { id: true },
       });
       if (!branch) throw new BadRequestException('WSF cell branch not found');
@@ -435,7 +467,8 @@ export class FollowUpService {
         stageAtAssignment: assignedToId ? stage : null,
         assignmentStaleNotifiedAt: null,
         lastProgressAt: assignedNow,
-        wsfCellBranchId: data.wsfCellBranchId ?? undefined,
+        contactPostcode: contactPostcode ?? null,
+        wsfCellBranchId: wsfCellBranchId ?? undefined,
         dueAt:
           explicitDue ??
           (assignedNow ? dueAtFromProgress(assignedNow) : undefined),
@@ -574,18 +607,40 @@ export class FollowUpService {
               lastProgressAt: null,
             };
 
-    const updated = await this.prisma.followUp.update({
-      where: { id },
-      data: {
-        ...(data.contactName !== undefined ? { contactName: data.contactName } : {}),
-        ...(data.contactPhone !== undefined ? { contactPhone: data.contactPhone ?? null } : {}),
-        ...(data.contactEmail !== undefined ? { contactEmail: data.contactEmail ?? null } : {}),
-        ...assignmentClock,
-        ...(data.wsfCellBranchId !== undefined ? { wsfCellBranchId: data.wsfCellBranchId } : {}),
-        ...(data.notes !== undefined ? { notes: data.notes } : {}),
-        ...(data.nextAction !== undefined ? { nextAction: data.nextAction } : {}),
-        ...(dueAt !== undefined ? { dueAt } : {}),
-      },
+    let wsfCellBranchId = data.wsfCellBranchId;
+    if (
+      access.canAssignWsf &&
+      data.contactPostcode !== undefined &&
+      data.wsfCellBranchId === undefined &&
+      !existing.wsfCellBranchId &&
+      data.contactPostcode
+    ) {
+      wsfCellBranchId =
+        (await this.cellSuggest.resolveBestBranchId(churchId, data.contactPostcode)) ?? null;
+    }
+
+    const patch = {
+      ...(data.contactName !== undefined ? { contactName: data.contactName } : {}),
+      ...(data.contactPhone !== undefined ? { contactPhone: data.contactPhone ?? null } : {}),
+      ...(data.contactEmail !== undefined ? { contactEmail: data.contactEmail ?? null } : {}),
+      ...(data.contactPostcode !== undefined
+        ? { contactPostcode: data.contactPostcode ?? null }
+        : {}),
+      ...assignmentClock,
+      ...(wsfCellBranchId !== undefined ? { wsfCellBranchId } : {}),
+      ...(data.notes !== undefined ? { notes: data.notes } : {}),
+      ...(data.nextAction !== undefined ? { nextAction: data.nextAction } : {}),
+      ...(dueAt !== undefined ? { dueAt } : {}),
+    };
+    const scoped = await this.prisma.followUp.updateMany({
+      where: { id, churchId },
+      data: patch,
+    });
+    if (scoped.count !== 1) {
+      throw new NotFoundException('Follow-up not found');
+    }
+    const updated = await this.prisma.followUp.findFirstOrThrow({
+      where: { id, churchId },
       include: followUpInclude,
     });
 
@@ -620,9 +675,13 @@ export class FollowUpService {
     });
     if (!member) throw new NotFoundException('Member not found');
 
-    const updated = await this.prisma.followUp.update({
-      where: { id: followUpId },
+    const linked = await this.prisma.followUp.updateMany({
+      where: { id: followUpId, churchId },
       data: { memberId: member.id },
+    });
+    if (linked.count !== 1) throw new NotFoundException('Follow-up not found');
+    const updated = await this.prisma.followUp.findFirstOrThrow({
+      where: { id: followUpId, churchId },
       include: followUpInclude,
     });
 
@@ -648,6 +707,12 @@ export class FollowUpService {
       phones: [followUp.contactPhone],
     });
 
+    let cellBranchId =
+      followUp.wsfCellBranchId ??
+      (followUp.contactPostcode
+        ? await this.cellSuggest.resolveBestBranchId(churchId, followUp.contactPostcode)
+        : null);
+
     const member = await this.prisma.member.create({
       data: {
         churchId,
@@ -655,6 +720,7 @@ export class FollowUpService {
         lastName,
         email: followUp.contactEmail,
         phone: followUp.contactPhone,
+        zip: followUp.contactPostcode ?? undefined,
         status: 'VISITOR',
         roles: ['ADULT'],
         ministryInterests: ['Follow-up & Discipleship'],
@@ -664,9 +730,27 @@ export class FollowUpService {
       },
     });
 
-    const updated = await this.prisma.followUp.update({
-      where: { id: followUpId },
+    if (cellBranchId) {
+      const branch = await this.prisma.cellBranch.findFirst({
+        where: { id: cellBranchId, churchId },
+        select: { id: true },
+      });
+      if (branch) {
+        await this.prisma.cellBranchMember.create({
+          data: { churchId, branchId: cellBranchId, memberId: member.id },
+        });
+      } else {
+        cellBranchId = null;
+      }
+    }
+
+    const linkedLead = await this.prisma.followUp.updateMany({
+      where: { id: followUpId, churchId },
       data: { memberId: member.id },
+    });
+    if (linkedLead.count !== 1) throw new NotFoundException('Follow-up not found');
+    const updated = await this.prisma.followUp.findFirstOrThrow({
+      where: { id: followUpId, churchId },
       include: followUpInclude,
     });
 
@@ -991,6 +1075,7 @@ export class FollowUpService {
       phone?: string;
       email?: string;
       notes?: string;
+      contactPostcode?: string | null;
       outreachContactId?: string;
       evangelistMemberId?: string | null;
       capturedByUserId?: string | null;
@@ -1015,10 +1100,13 @@ export class FollowUpService {
         // Duplicate match: link capture only — do not append capturer-supplied notes
         // onto pipeline contacts the capturer may not be allowed to edit.
         if (data.outreachContactId) {
-          await this.prisma.outreachContact.update({
-            where: { id: data.outreachContactId },
+          const linked = await this.prisma.outreachContact.updateMany({
+            where: { id: data.outreachContactId, churchId },
             data: { followUpId: existing.id },
           });
+          if (linked.count !== 1) {
+            throw new NotFoundException('Outreach contact not found');
+          }
         }
         return this.prisma.followUp.findFirstOrThrow({
           where: { id: existing.id, churchId },
@@ -1048,12 +1136,19 @@ export class FollowUpService {
       contactName,
       contactPhone: phone,
       contactEmail: email,
+      contactPostcode: data.contactPostcode ?? undefined,
       stage: entryStageKey(flags),
       assignedToId,
       notes: noteParts.join(' '),
       referredBy: data.referredBy,
       scheduleReminder: false,
     });
+
+    if (data.contactPostcode?.trim()) {
+      void this.enrichAddressFromPostcode(churchId, followUp.id, data.contactPostcode).catch(
+        () => undefined,
+      );
+    }
 
     try {
       await this.teamNotify.notifyTeamOnNewLead({
@@ -1083,10 +1178,13 @@ export class FollowUpService {
       );
     }
     if (data.outreachContactId) {
-      await this.prisma.outreachContact.update({
-        where: { id: data.outreachContactId },
+      const linked = await this.prisma.outreachContact.updateMany({
+        where: { id: data.outreachContactId, churchId },
         data: { followUpId: followUp.id },
       });
+      if (linked.count !== 1) {
+        throw new NotFoundException('Outreach contact not found');
+      }
     }
 
     return followUp;

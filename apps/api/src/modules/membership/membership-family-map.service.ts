@@ -1,4 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { MapRevisionDto } from '@church-hub/shared-types';
+import { mapRevisionDigest } from '../../common/maps/map-revision-hash.util';
+import { buildMapPreviewSvg } from '../../common/maps/map-preview-svg.util';
+import { RedisCacheService } from '../../common/cache/redis-cache.service';
 import { PrismaService } from '../../prisma/prisma.module';
 
 export interface FamilyMapPinDto {
@@ -23,7 +27,10 @@ export class MembershipFamilyMapService {
   private readonly logger = new Logger(MembershipFamilyMapService.name);
   private readonly geocodeCache = new Map<string, GeocodeResult | null>();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cache: RedisCacheService,
+  ) {}
 
   async getFamilyMapPins(churchId: string): Promise<{ pins: FamilyMapPinDto[]; skipped: number }> {
     const families = await this.prisma.family.findMany({
@@ -75,6 +82,37 @@ export class MembershipFamilyMapService {
     }
 
     return { pins, skipped };
+  }
+
+  async getFamilyMapRevision(churchId: string): Promise<MapRevisionDto> {
+    const families = await this.prisma.family.findMany({
+      where: { churchId, isActive: true, zip: { not: null } },
+      select: { id: true, zip: true, updatedAt: true },
+    });
+    const withZip = families.filter((f) => f.zip?.trim());
+    const revision = mapRevisionDigest(
+      withZip.map(
+        (f) => `${f.id}:${f.zip!.trim().toUpperCase()}:${f.updatedAt.toISOString()}`,
+      ),
+    );
+    return {
+      revision,
+      pinCount: withZip.length,
+      skipped: 0,
+    };
+  }
+
+  async getFamilyMapPreviewSvg(churchId: string): Promise<{ revision: string; svg: string }> {
+    const { revision } = await this.getFamilyMapRevision(churchId);
+    const cacheKey = `map-preview:family:${churchId}:${revision}`;
+    const cached = await this.cache.get<string>(cacheKey);
+    if (cached) {
+      return { revision, svg: cached };
+    }
+    const { pins } = await this.getFamilyMapPins(churchId);
+    const svg = buildMapPreviewSvg(pins);
+    await this.cache.set(cacheKey, svg, 7 * 24 * 60 * 60);
+    return { revision, svg };
   }
 
   private cacheKey(parts: { zip: string; city?: string | null; country?: string | null }): string {

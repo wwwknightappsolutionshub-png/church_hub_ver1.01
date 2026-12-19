@@ -106,7 +106,7 @@ export function AuthSideVisual({ variant, className }: AuthSideVisualProps) {
   return (
     <aside
       className={cn(
-        'auth-side-visual relative hidden min-h-[280px] w-full overflow-hidden md:flex md:w-2/5 lg:w-1/2 lg:min-h-[100dvh]',
+        'auth-side-visual relative hidden min-h-[280px] w-full overflow-hidden lg:flex lg:w-1/2 lg:min-h-[100dvh]',
         className,
       )}
       aria-label="Church Hub platform highlights"

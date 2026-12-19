@@ -41,10 +41,8 @@ const STEP_CAPTIONS: Record<string, string> = {
     'Automations — email templates, triggers, and workflow rules for your church.',
   '/dashboard/analytics':
     'Analytics — membership demographics, growth targets, and cross-module insights.',
-  '/dashboard/admin-reports':
-    'Admin reports — urgency inbox for prayer, testimony, and pastoral escalations.',
-  '/dashboard/pastor-reports':
-    'Pastor reports — leadership digest and congregation health signals.',
+  '/dashboard/church-reports':
+    'Church reports — leadership inbox for prayer, testimony, escalations, and congregation health signals.',
   '/dashboard/staff':
     'Church Officers — roles, permissions, and team invitations.',
   '/dashboard/communications':

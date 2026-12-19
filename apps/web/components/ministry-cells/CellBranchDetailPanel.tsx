@@ -11,13 +11,16 @@ import {
   Users,
 } from 'lucide-react';
 import { BranchAnalyticsPanel } from '@/components/ministry-cells/BranchAnalyticsPanel';
-import { BranchLeaderSelect } from '@/components/ministry-cells/BranchLeaderSelect';
+import { CellPersonPicker } from '@/components/ministry-cells/CellPersonPicker';
 import { BranchMembersPanel } from '@/components/ministry-cells/BranchMembersPanel';
 import { BranchWeeklyAttendancePanel } from '@/components/ministry-cells/BranchWeeklyAttendancePanel';
 import { CellBranchMembersSheet } from '@/components/ministry-cells/CellBranchMembersSheet';
 import { CellDeputyAssignPanel } from '@/components/ministry-cells/CellDeputyAssignPanel';
 import { CellPrayerPanel } from '@/components/ministry-cells/CellPrayerPanel';
+import { CellIncidentReportModal } from '@/components/ministry-cells/CellIncidentReportModal';
+import type { CellOrgUnitDto, CellOrgZoneSuggestionDto } from '@church-hub/shared-types';
 import type { BranchDetail, FormDef, MinistryCellsContext, TeachingResource } from '@/components/ministry-cells/types';
+import { CELL_ORG_ZONE_REASON_LABEL } from '@/lib/cell-org-zone-suggestions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -51,6 +54,12 @@ export function CellBranchDetailPanel({
   editLocation,
   editPostcode,
   editLeaderId,
+  editZoneOrgUnitId,
+  zoneOrgOptions,
+  zoneSuggestions,
+  zoneSuggestLoading,
+  onEditZoneOrgUnitId,
+  orgHierarchyEnabled,
   branchSaving,
   reportFormId,
   messageBody,
@@ -86,6 +95,12 @@ export function CellBranchDetailPanel({
   editLocation: string;
   editPostcode: string;
   editLeaderId: string;
+  editZoneOrgUnitId?: string;
+  zoneOrgOptions?: CellOrgUnitDto[];
+  zoneSuggestions?: CellOrgZoneSuggestionDto[];
+  zoneSuggestLoading?: boolean;
+  onEditZoneOrgUnitId?: (id: string) => void;
+  orgHierarchyEnabled?: boolean;
   branchSaving: boolean;
   reportFormId: string;
   messageBody: string;
@@ -106,6 +121,7 @@ export function CellBranchDetailPanel({
   onSwitchBranch?: (id: string) => void;
 }) {
   const [rosterOpen, setRosterOpen] = useState(false);
+  const [incidentModalOpen, setIncidentModalOpen] = useState(false);
   const [section, setSection] = useState<WorkspaceSection>('overview');
 
   const createdLabel = branchDetail.createdAt
@@ -265,14 +281,63 @@ export function CellBranchDetailPanel({
                 <Input id="edit-location" value={editLocation} onChange={(e) => onEditLocation(e.target.value)} />
               </div>
               <div className="sm:col-span-2">
-                <BranchLeaderSelect
-                  id="edit-leader"
+                <CellPersonPicker
+                  idPrefix="edit-branch-leader"
+                  label="Cell leader"
                   value={editLeaderId}
                   onChange={onEditLeaderId}
                   enabled={ctx.canManage}
-                  excludeBranchId={selectedBranchId}
+                  source={{
+                    type: 'cell-minister',
+                    excludeBranchId: selectedBranchId ?? undefined,
+                  }}
                 />
               </div>
+              {orgHierarchyEnabled && onEditZoneOrgUnitId ? (
+                <div className="sm:col-span-2 space-y-2">
+                  <Label htmlFor="edit-zone-org">Org zone (override)</Label>
+                  <FormSelect
+                    id="edit-zone-org"
+                    value={editZoneOrgUnitId ?? ''}
+                    onChange={(e) => onEditZoneOrgUnitId(e.target.value)}
+                  >
+                    <option value="">Unmapped</option>
+                    {(zoneOrgOptions ?? []).map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.name}
+                        {z.referencePostcode ? ` · ${z.referencePostcode}` : ''}
+                      </option>
+                    ))}
+                  </FormSelect>
+                  {zoneSuggestLoading ? (
+                    <p className="text-xs text-muted-foreground">Finding suggested zone…</p>
+                  ) : null}
+                  {(zoneSuggestions ?? []).length > 0 ? (
+                    <ul className="space-y-1 rounded-md border border-sky-200 bg-sky-50/80 p-2 text-sm">
+                      {(zoneSuggestions ?? []).map((z) => (
+                        <li key={z.orgUnitId} className="flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            {z.orgUnitName}
+                            <span className="text-xs text-muted-foreground">
+                              {' '}
+                              · {CELL_ORG_ZONE_REASON_LABEL[z.reason]}
+                              {z.distanceKm != null ? ` · ${z.distanceKm} km` : ''}
+                            </span>
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => onEditZoneOrgUnitId(z.orgUnitId)}
+                          >
+                            Apply
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="sm:col-span-2">
                 <Button type="submit" size="sm" disabled={branchSaving}>
                   Save branch
@@ -438,7 +503,30 @@ export function CellBranchDetailPanel({
               />
             </CardContent>
           </Card>
+
+          {(ctx.role === 'cellLeader' || ctx.canManage) && (
+            <Card className="shadow-sm lg:col-span-2">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Events & welfare</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted-foreground">
+                  Report a cell event or request welfare support from leadership.
+                </p>
+                <Button type="button" size="sm" onClick={() => setIncidentModalOpen(true)}>
+                  New report
+                </Button>
+              </CardContent>
+            </Card>
+          )}
         </div>
+
+        <CellIncidentReportModal
+          open={incidentModalOpen}
+          onOpenChange={setIncidentModalOpen}
+          branchId={selectedBranchId}
+          onSubmitted={onChanged}
+        />
 
         {teaching.length > 0 && (
           <Card className="mt-4 shadow-sm">

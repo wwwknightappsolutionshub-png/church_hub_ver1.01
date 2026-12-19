@@ -12,6 +12,7 @@ export interface BranchRow {
   location: string | null;
   postcode: string | null;
   provinceId: string | null;
+  zoneOrgUnitId?: string | null;
   province: BranchProvinceSummary | null;
   createdAt: string;
   memberCount: number;
@@ -22,10 +23,24 @@ export interface BranchRow {
 }
 
 export interface MinistryCellsContext {
-  role: 'admin' | 'pastor' | 'provincialLeader' | 'cellLeader' | 'none';
+  role:
+    | 'admin'
+    | 'pastor'
+    | 'wsfAdmin'
+    | 'wsfLeadPastor'
+    | 'provincialLeader'
+    | 'districtLeader'
+    | 'zonalLeader'
+    | 'cellLeader'
+    | 'none';
   leaderBranchId: string | null;
   leaderProvinceId: string | null;
+  leaderOrgUnitId?: string | null;
+  hubOrgRole?: 'provincialLeader' | 'districtLeader' | 'zonalLeader' | null;
+  scopedZoneOrgUnitIds?: string[];
+  orgHierarchyEnabled?: boolean;
   isDeputy?: boolean;
+  isOrgAssistant?: boolean;
   deputyRole?: 'ASSISTANT' | 'SECRETARY' | null;
   deputyBranchIds?: string[];
   deputyProvinceIds?: string[];
@@ -34,6 +49,15 @@ export interface MinistryCellsContext {
   canRemoveDeputies?: boolean;
   canRequestDeputyRemoval?: boolean;
   canViewAnalytics: boolean;
+  canViewLeads?: boolean;
+  canViewOrgRollups?: boolean;
+  canViewReportPackages?: boolean;
+  canComposeReportPackages?: boolean;
+  canViewOrgStructure?: boolean;
+  canConfigureOrgLadder?: boolean;
+  canRunOrgSetupWizard?: boolean;
+  /** True when an active user already has WSF_ADMIN (one secretary per church). */
+  wsfSecretaryAssigned?: boolean;
 }
 
 export type CellDeputyRow = {
@@ -47,6 +71,8 @@ export interface BranchDetail {
   name: string;
   location: string | null;
   postcode: string | null;
+  zoneOrgUnitId?: string | null;
+  zoneOrgUnit?: { id: string; name: string } | null;
   provinceId: string | null;
   province: BranchProvinceSummary | null;
   createdAt?: string;
@@ -92,4 +118,12 @@ export interface CellProvinceRow {
   deputies?: CellDeputyRow[];
 }
 
-export type MinistryCellsTab = 'branches' | 'analytics' | 'province';
+export type MinistryCellsTab =
+  | 'branches'
+  | 'map'
+  | 'analytics'
+  | 'rollups'
+  | 'reports'
+  | 'province'
+  | 'leads'
+  | 'org';

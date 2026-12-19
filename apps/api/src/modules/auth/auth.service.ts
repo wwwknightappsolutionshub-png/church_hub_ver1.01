@@ -17,6 +17,9 @@ import {
   createDefaultChurchLanding,
   DEFAULT_LANDING_MEMBERSHIP_FORM,
   passwordFormatError,
+  magicConsumeUrl,
+  resetPasswordUrl,
+  signInUrl,
 } from '@church-hub/shared-types';
 import { PlatformMarketingDripService } from '../platform/platform-marketing-drip.service';
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
@@ -26,7 +29,9 @@ import { RedisCacheService } from '../../common/cache/redis-cache.service';
 import { buildAuthLinkEmail } from './auth-link-email';
 import { userRequiresLogin2fa } from './login-2fa.constants';
 import { AuthAccessLimitService } from './auth-access-limit.service';
+import { AuthSecurityEventsService } from './auth-security-events.service';
 import type { AuthRequestContext } from './auth-request-context';
+import { resolveChurchIdForSlug } from './auth-church-slug.util';
 
 export interface JwtPayload {
   sub: string;
@@ -43,7 +48,7 @@ const MAGIC_LINK_TTL_MINUTES = 5;
 /** Access tokens cannot outlive this, even if JWT_ACCESS_EXPIRES_IN is longer. */
 const ACCESS_TOKEN_MAX_SEC = 15 * 60;
 /** Refresh tokens cannot outlive this, even if JWT_REFRESH_EXPIRES_IN is longer. */
-const REFRESH_TOKEN_MAX_MS = 12 * 60 * 60 * 1000;
+const REFRESH_TOKEN_MAX_MS = 4 * 60 * 60 * 1000;
 /** Staff + unit-leader set-password invites (same window as reset page countdown). */
 export const PASSWORD_SETUP_TTL_MINUTES = 45;
 const REGISTER_OTP_TTL_SEC = 15 * 60;
@@ -56,8 +61,8 @@ const GENERIC_LINK_SENT =
 const LOGIN_CLEAR_PASSWORD_AT = 3;
 /** Failed attempt that triggers an automatic password-reset email. */
 const LOGIN_AUTO_RESET_AT = 4;
-/** Account lockout after this many failures in the sliding window. */
-const LOGIN_ACCOUNT_LOCKOUT_AT = 8;
+/** Account lockout after this many failures in the sliding window (12h suspension). */
+const LOGIN_ACCOUNT_LOCKOUT_AT = 3;
 /** Sliding window for counting failed logins (30 minutes). */
 const LOGIN_FAILURE_WINDOW_MS = 30 * 60 * 1000;
 /** Max password-link resends per user within the cooldown window. */
@@ -101,6 +106,7 @@ export class AuthService {
     private readonly sms: SmsAdapter,
     private readonly cache: RedisCacheService,
     private readonly accessLimit: AuthAccessLimitService,
+    private readonly securityEvents: AuthSecurityEventsService,
   ) {}
 
   private assertStrongPassword(password: string) {
@@ -342,33 +348,75 @@ export class AuthService {
     return slug || 'church';
   }
 
-  async login(email: string, password: string, ctx?: AuthRequestContext) {
+  async login(
+    email: string,
+    password: string,
+    ctx?: AuthRequestContext,
+    churchSlug?: string,
+  ) {
     const emailKey = email.trim().toLowerCase();
     await this.accessLimit.assertAccountNotLocked(emailKey);
 
-    const user = await this.prisma.user.findFirst({
+    const churchId = churchSlug?.trim()
+      ? await resolveChurchIdForSlug(this.prisma, churchSlug)
+      : null;
+
+    const candidates = await this.prisma.user.findMany({
       where: { email: { equals: emailKey, mode: 'insensitive' }, isActive: true },
-      include: { roles: { include: { role: { select: { name: true } } } } },
+      take: 12,
+      include: {
+        roles: { include: { role: { select: { name: true, scope: true } } } },
+        church: { select: { id: true, name: true, slug: true } },
+      },
     });
 
-    if (!user) {
+    const pool = churchId
+      ? candidates.filter(
+          (u) =>
+            u.churchId === churchId ||
+            (u.churchId == null &&
+              u.roles.some(
+                (r) => r.role.name === 'PLATFORM_ADMIN' || r.role.scope === 'PLATFORM',
+              )),
+        )
+      : candidates;
+
+    const matched = [];
+    for (const user of pool) {
+      if (await bcrypt.compare(password, user.passwordHash)) {
+        matched.push(user);
+      }
+    }
+
+    if (matched.length === 0) {
       await this.rejectFailedLogin(emailKey, ctx?.clientIp);
     }
 
-    const valid = await bcrypt.compare(password, user!.passwordHash);
-    if (!valid) {
-      await this.rejectFailedLogin(emailKey, ctx?.clientIp);
+    if (matched.length > 1) {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'LOGIN_WORKSPACE_REQUIRED',
+        message: 'Choose your church workspace',
+        workspaces: matched
+          .filter((u) => u.church)
+          .map((u) => ({
+            slug: u.church!.slug,
+            name: u.church!.name,
+          })),
+      });
     }
+
+    const user = matched[0]!;
 
     await this.clearLoginFailures(emailKey);
     await this.accessLimit.recordSuccess(ctx?.clientIp, 'login', emailKey);
 
-    const roleNames = user!.roles.map((r) => r.role.name);
+    const roleNames = user.roles.map((r) => r.role.name);
     if (userRequiresLogin2fa(roleNames) && !this.shouldSkipLogin2fa()) {
-      return this.startLogin2faChallenge(user!);
+      return this.startLogin2faChallenge(user);
     }
 
-    return this.completeLoginSession(user!);
+    return this.completeLoginSession(user, { ip: ctx?.clientIp, method: 'password' });
   }
 
   /** Local/dev only — never honor in production even if env is mis-set. */
@@ -409,7 +457,7 @@ export class AuthService {
       throw new UnauthorizedException('Account is no longer available');
     }
 
-    return this.completeLoginSession(user);
+    return this.completeLoginSession(user, { ip: ctx?.clientIp, method: '2fa' });
   }
 
   /**
@@ -420,6 +468,7 @@ export class AuthService {
   private async rejectFailedLogin(emailKey: string, clientIp?: string): Promise<never> {
     const failedAttempts = await this.recordLoginFailure(emailKey);
     await this.accessLimit.recordFailure(clientIp, 'login', emailKey);
+    this.securityEvents.recordLoginFailed({ emailKey, ip: clientIp });
     const clearPassword = failedAttempts >= LOGIN_CLEAR_PASSWORD_AT;
 
     if (failedAttempts >= LOGIN_ACCOUNT_LOCKOUT_AT) {
@@ -493,7 +542,12 @@ export class AuthService {
     await this.prisma.loginFailureBucket.deleteMany({ where: { emailKey } });
   }
 
-  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+  async changePassword(
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+    ctx?: AuthRequestContext,
+  ) {
     const user = await this.prisma.user.findFirst({
       where: { id: userId, isActive: true },
     });
@@ -501,6 +555,7 @@ export class AuthService {
 
     const valid = await bcrypt.compare(currentPassword, user.passwordHash);
     if (!valid) {
+      await this.accessLimit.recordFailure(ctx?.clientIp, 'change-password', user.email);
       throw new UnauthorizedException('Current password is incorrect');
     }
 
@@ -526,6 +581,14 @@ export class AuthService {
         data: { consumedAt: now },
       }),
     ]);
+
+    const churchId = user.churchId;
+    this.securityEvents.recordPasswordChanged({
+      userId,
+      churchId,
+      ip: ctx?.clientIp,
+      via: 'change',
+    });
 
     return { success: true, mustChangePassword: false, sessionsRevoked: true };
   }
@@ -578,7 +641,7 @@ export class AuthService {
       this.config.get<string>('NEXT_PUBLIC_APP_URL') ??
       process.env.WEB_APP_URL ??
       'http://localhost:3001';
-    return `${appUrl.replace(/\/$/, '')}/reset-password?token=${rawToken}`;
+    return resetPasswordUrl(appUrl, rawToken);
   }
 
   /**
@@ -764,6 +827,24 @@ export class AuthService {
     }
 
     await this.accessLimit.recordSuccess(ctx?.clientIp, 'reset-password');
+    const link = await this.prisma.authLinkToken.findUnique({
+      where: { tokenHash },
+      select: { userId: true },
+    });
+    if (link) {
+      const userRow = await this.prisma.user.findFirst({
+        where: { id: link.userId },
+        select: { id: true, churchId: true },
+      });
+      if (userRow) {
+        this.securityEvents.recordPasswordChanged({
+          userId: userRow.id,
+          churchId: userRow.churchId,
+          ip: ctx?.clientIp,
+          via: 'reset',
+        });
+      }
+    }
     return { success: true, message: 'Password updated. You can sign in with your new password.' };
   }
 
@@ -788,7 +869,7 @@ export class AuthService {
       return this.startLogin2faChallenge(user);
     }
 
-    return this.completeLoginSession(user);
+    return this.completeLoginSession(user, { ip: ctx?.clientIp, method: 'magic_link' });
   }
 
   private async issueAuthLink(email: string, purpose: AuthLinkPurpose) {
@@ -829,8 +910,8 @@ export class AuthService {
       'http://localhost:3001';
     const actionUrl =
       purpose === AuthLinkPurpose.PASSWORD_RESET
-        ? `${appUrl.replace(/\/$/, '')}/reset-password?token=${rawToken}`
-        : `${appUrl.replace(/\/$/, '')}/login/magic?token=${rawToken}`;
+        ? resetPasswordUrl(appUrl, rawToken)
+        : magicConsumeUrl(appUrl, rawToken);
 
     const rendered = buildAuthLinkEmail({
       firstName: user.firstName || 'there',
@@ -940,10 +1021,15 @@ export class AuthService {
     });
   }
 
-  async logout(refreshToken: string, authorization?: string) {
+  async logout(refreshToken: string, authorization?: string, ctx?: AuthRequestContext) {
     const now = new Date();
+    const refreshHash = this.hashToken(refreshToken);
+    const session = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash: refreshHash },
+      select: { userId: true, user: { select: { churchId: true } } },
+    });
     await this.prisma.refreshToken.updateMany({
-      where: { tokenHash: this.hashToken(refreshToken), revokedAt: null },
+      where: { tokenHash: refreshHash, revokedAt: null },
       data: { revokedAt: now },
     });
     const sid = this.sessionIdFromAuthorization(authorization);
@@ -953,7 +1039,24 @@ export class AuthService {
         data: { revokedAt: now },
       });
     }
+    const userId = session?.userId ?? this.sessionUserIdFromAuthorization(authorization);
+    const churchId = session?.user.churchId ?? null;
+    if (userId) {
+      this.securityEvents.recordLogout({ userId, churchId, ip: ctx?.clientIp });
+    }
     return { success: true };
+  }
+
+  private sessionUserIdFromAuthorization(header?: string): string | null {
+    if (!header || !header.toLowerCase().startsWith('bearer ')) return null;
+    try {
+      const payload = this.jwt.verify<JwtPayload>(header.slice(7).trim(), {
+        secret: this.config.getOrThrow('JWT_ACCESS_SECRET'),
+      });
+      return payload.sub ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /** Verify the bearer access token and return its server session id. Invalid tokens yield null. */
@@ -1135,12 +1238,15 @@ export class AuthService {
     };
   }
 
-  private async completeLoginSession(user: {
-    id: string;
-    email: string;
-    churchId: string | null;
-    mustChangePassword: boolean;
-  }) {
+  private async completeLoginSession(
+    user: {
+      id: string;
+      email: string;
+      churchId: string | null;
+      mustChangePassword: boolean;
+    },
+    audit?: { ip?: string; method?: string },
+  ) {
     await this.prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
@@ -1148,6 +1254,13 @@ export class AuthService {
 
     const tokenChurchId = await this.tokenChurchIdForUser(user.id, user.churchId);
     const tokens = await this.issueTokens(user.id, tokenChurchId, user.email);
+    this.securityEvents.recordLoginSuccess({
+      userId: user.id,
+      churchId: tokenChurchId,
+      email: user.email,
+      ip: audit?.ip,
+      method: audit?.method,
+    });
     return { ...tokens, mustChangePassword: user.mustChangePassword };
   }
 

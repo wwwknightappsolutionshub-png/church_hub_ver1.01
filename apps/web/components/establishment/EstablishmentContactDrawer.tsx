@@ -38,6 +38,7 @@ export function EstablishmentContactDrawer({
   const readOnly = isEstablishmentReadOnly(establishmentAccess);
   const isManager = establishmentAccess.mode === 'manager';
   const canAssign = establishmentAccess.canAssign;
+  const canAssignWsf = establishmentAccess.canAssignWsf;
   const canMutate = establishmentAccess.canMutate;
   const [advancing, setAdvancing] = useState(false);
 
@@ -126,6 +127,7 @@ export function EstablishmentContactDrawer({
       }))}
       canManageMembers={canManageMembers && !readOnly}
       canAssign={canAssign}
+      canAssignWsf={canAssignWsf}
       canMutate={canMutate}
       readOnly={readOnly}
       showStageAudit={isManager}

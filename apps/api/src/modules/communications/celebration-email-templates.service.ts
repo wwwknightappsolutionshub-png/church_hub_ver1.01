@@ -3,9 +3,10 @@ import { PrismaService } from '../../prisma/prisma.module';
 import {
   BRANDED_ANNIVERSARY_BODY,
   BRANDED_BIRTHDAY_BODY,
+  BRANDED_CELL_WELCOME_BODY,
 } from './celebration-email-shell';
 
-export type CelebrationTemplateKind = 'BIRTHDAY' | 'ANNIVERSARY';
+export type CelebrationTemplateKind = 'BIRTHDAY' | 'ANNIVERSARY' | 'CELL_WELCOME';
 
 const DEFAULTS: Record<CelebrationTemplateKind, { subject: string; bodyHtml: string }> = {
   BIRTHDAY: {
@@ -15,6 +16,10 @@ const DEFAULTS: Record<CelebrationTemplateKind, { subject: string; bodyHtml: str
   ANNIVERSARY: {
     subject: 'Celebrating {{occasionName}} with you — {{churchName}}',
     bodyHtml: BRANDED_ANNIVERSARY_BODY,
+  },
+  CELL_WELCOME: {
+    subject: 'Welcome to {{cellName}} — {{churchName}}',
+    bodyHtml: BRANDED_CELL_WELCOME_BODY,
   },
 };
 
@@ -42,7 +47,7 @@ export class CelebrationEmailTemplatesService {
   }
 
   async ensureDefaults(churchId: string) {
-    for (const kind of ['BIRTHDAY', 'ANNIVERSARY'] as CelebrationTemplateKind[]) {
+    for (const kind of ['BIRTHDAY', 'ANNIVERSARY', 'CELL_WELCOME'] as CelebrationTemplateKind[]) {
       const existing = await this.templates().findUnique({
         where: { churchId_kind: { churchId, kind } },
       });
@@ -84,5 +89,12 @@ export class CelebrationEmailTemplatesService {
     return this.templates().findFirst({
       where: { churchId, kind, isActive: true, autoSend: true },
     }) as Promise<{ subject: string; bodyHtml: string } | null>;
+  }
+
+  async getTemplate(churchId: string, kind: CelebrationTemplateKind) {
+    await this.ensureDefaults(churchId);
+    return this.templates().findUnique({
+      where: { churchId_kind: { churchId, kind } },
+    }) as Promise<{ subject: string; bodyHtml: string; isActive: boolean } | null>;
   }
 }

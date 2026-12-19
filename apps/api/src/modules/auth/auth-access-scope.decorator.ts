@@ -15,7 +15,10 @@ export type AuthAccessScope =
   | 'magic-consume'
   | 'refresh'
   | 'logout'
-  | 'trial-redeem';
+  | 'change-password'
+  | 'trial-redeem'
+  | 'help-request'
+  | 'welcome-back-probe';
 
 export const AuthAccessScope = (scope: AuthAccessScope) =>
   SetMetadata(AUTH_ACCESS_SCOPE_KEY, scope);

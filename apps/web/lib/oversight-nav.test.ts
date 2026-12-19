@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MINISTRY_CELLS_HAT_CELL_MINISTER,
+  MINISTRY_CELLS_HAT_HUB,
+  MINISTRY_CELLS_HAT_WSF_COMMAND,
+} from '@church-hub/shared-types';
+import {
   resolveOversightMenu,
   WORKFORCE_PAGE_COPY,
   WSF_PAGE_COPY,
@@ -75,6 +80,17 @@ describe('resolveOversightMenu', () => {
     expect(member.mode).toBe('member-unit');
   });
 
+  it('shows WSF operations nav on command centre routes', () => {
+    const menu = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/wsf',
+      isWsfCommandCentreUser: true,
+    });
+    expect(menu.mode).toBe('wsf-command');
+    expect(menu.leadership?.map((item) => item.label)).toContain('Command Centre');
+    expect(menu.leadership?.map((item) => item.label)).toContain('Ministry/Cells');
+  });
+
   it('keeps church admin and pastor on their existing menu', () => {
     const menu = resolveOversightMenu({
       ...base,
@@ -143,8 +159,30 @@ describe('resolveOversightMenu', () => {
       isCellBranchWorkspaceUser: true,
       workforceLeaderUnitIds: ['elders'],
       unitAdminUnitIds: ['elders'],
+      activeUnitId: MINISTRY_CELLS_HAT_CELL_MINISTER,
     });
     expect(menu.mode).toBe('cell-minister');
+  });
+
+  it('uses org minister nav when the hub hat is active on lounge', () => {
+    const menu = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/lounge',
+      userRoles: ['WSF_ZONAL_MINISTER'],
+      activeUnitId: MINISTRY_CELLS_HAT_HUB,
+    });
+    expect(menu.leadership?.map((item) => item.label)).toContain('Ministry/Cells');
+    expect(menu.leadership?.map((item) => item.label)).not.toContain('Command Centre');
+  });
+
+  it('uses command nav when WSF command hat is active', () => {
+    const menu = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/lounge',
+      isWsfCommandCentreUser: true,
+      activeUnitId: MINISTRY_CELLS_HAT_WSF_COMMAND,
+    });
+    expect(menu.leadership?.map((item) => item.label)).toContain('Command Centre');
   });
 
   it('gives WSF cell leaders their menu and keeps other unit leaders unchanged', () => {

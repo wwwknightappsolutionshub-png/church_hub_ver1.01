@@ -1,3 +1,4 @@
+import { DEFAULT_DEPARTMENT_TABS as SHARED_DEPARTMENT_TABS } from '@church-hub/shared-types';
 import { DEPT_MODULE_CODES } from '../../prisma/dept-module-catalog';
 
 type SettingsObject = Record<string, unknown>;
@@ -9,18 +10,10 @@ export type DepartmentModuleSettings = {
   tabs: Partial<Record<DepartmentModuleCode, Record<string, boolean>>>;
 };
 
-export const DEFAULT_DEPARTMENT_TABS: Record<DepartmentModuleCode, string[]> = {
-  MEDICAL: ['dashboard', 'attendance', 'schedules', 'assignments', 'reports', 'feedbacks', 'inventory', 'resources', 'messages', 'special'],
-  MEDIA: ['dashboard', 'attendance', 'schedules', 'assignments', 'reports', 'feedbacks', 'inventory', 'resources', 'tasks', 'messages', 'special'],
-  CHILDREN: ['dashboard', 'children-list', 'children-parents', 'children-teachers', 'children-birthdays', 'children-roster', 'children-curriculum', 'children-reports', 'children-checkin', 'children-sunday-report', 'children-classes', 'reports', 'feedbacks', 'resources', 'messages'],
-  CHOIR: ['dashboard', 'choir-roster', 'choir-library', 'choir-planning', 'choir-attendance', 'choir-talent', 'reports', 'feedbacks', 'resources', 'messages'],
-  PRAYER: ['dashboard', 'prayer-assignments', 'prayer-schedule', 'prayer-intake', 'prayer-progress', 'prayer-scripture', 'reports', 'feedbacks', 'resources', 'messages'],
-  USHERING: ['dashboard', 'attendance', 'schedules', 'assignments', 'reports', 'feedbacks', 'resources', 'messages'],
-  EVANGELISM: ['dashboard', 'attendance', 'schedules', 'assignments', 'reports', 'feedbacks', 'resources', 'messages'],
-  YOUTH: ['dashboard', 'attendance', 'schedules', 'assignments', 'reports', 'feedbacks', 'resources', 'messages'],
-  TEENS: ['dashboard', 'attendance', 'schedules', 'assignments', 'reports', 'feedbacks', 'resources', 'messages'],
-  PROTOCOL: ['dashboard', 'attendance', 'schedules', 'assignments', 'reports', 'feedbacks', 'resources', 'messages'],
-};
+export const DEFAULT_DEPARTMENT_TABS = SHARED_DEPARTMENT_TABS as Record<
+  DepartmentModuleCode,
+  readonly string[]
+>;
 
 function asObject(value: unknown): SettingsObject {
   return value && typeof value === 'object' ? (value as SettingsObject) : {};
@@ -81,14 +74,21 @@ export function mergeDepartmentModuleSettingsIntoChurchSettings(
 
   const prev = parseDepartmentModuleSettings(current);
   const merged: DepartmentModuleSettings = {
-    enabledModules: { ...prev.enabledModules, ...(patch.enabledModules ?? {}) },
+    enabledModules: { ...prev.enabledModules },
     tabs: { ...prev.tabs },
   };
 
   for (const code of DEPT_MODULE_CODES) {
-    if (patch.tabs?.[code]) {
-      merged.tabs[code] = { ...(prev.tabs[code] ?? {}), ...patch.tabs[code] };
+    const enabled = patch.enabledModules?.[code];
+    if (typeof enabled === 'boolean') merged.enabledModules[code] = enabled;
+    const tabPatch = patch.tabs?.[code];
+    if (!tabPatch) continue;
+    const allowedTabs = new Set(DEFAULT_DEPARTMENT_TABS[code] ?? []);
+    const nextTabs = { ...(prev.tabs[code] ?? {}) };
+    for (const [tabId, value] of Object.entries(tabPatch)) {
+      if (allowedTabs.has(tabId) && typeof value === 'boolean') nextTabs[tabId] = value;
     }
+    merged.tabs[code] = nextTabs;
   }
 
   return {

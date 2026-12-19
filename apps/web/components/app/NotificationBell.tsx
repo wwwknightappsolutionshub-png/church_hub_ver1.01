@@ -132,7 +132,7 @@ export function NotificationBell() {
             ) : isPlatformOperator ? (
               <div className="space-y-1 p-2">
                 <Link
-                  href="/dashboard/platform/inbox"
+                  href="/dashboard/ops/inbox"
                   onClick={() => setOpen(false)}
                   className="flex items-start gap-2 rounded-lg px-2 py-2 hover:bg-muted"
                 >
@@ -147,7 +147,7 @@ export function NotificationBell() {
                   </div>
                 </Link>
                 <Link
-                  href="/dashboard/platform/inbox?tab=broadcasts"
+                  href="/dashboard/ops/inbox?tab=broadcasts"
                   onClick={() => setOpen(false)}
                   className="flex items-start gap-2 rounded-lg px-2 py-2 hover:bg-muted"
                 >

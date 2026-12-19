@@ -24,7 +24,7 @@ export type LeadershipOverviewData = {
   kpis?: Array<{ label: string; value: string }>;
 };
 
-const chartTick = { fontSize: 11, fontFamily: 'Montserrat', fill: '#64748b' };
+const chartTick = { fontSize: 11, fontFamily: 'Anek Latin', fill: '#64748b' };
 const gridStroke = '#e2e8f0';
 const CHART_COLORS = ['hsl(var(--primary))', 'hsl(var(--gold))', '#94a3b8', '#cbd5e1', '#e2e8f0'];
 
@@ -89,7 +89,7 @@ function GrowthCard({
               <XAxis dataKey="label" tick={chartTick} axisLine={false} tickLine={false} />
               <YAxis tick={chartTick} axisLine={false} tickLine={false} width={36} />
               <Tooltip
-                contentStyle={{ fontFamily: 'Montserrat', fontSize: 12, borderRadius: 8 }}
+                contentStyle={{ fontFamily: 'Anek Latin', fontSize: 12, borderRadius: 8 }}
                 formatter={(value: number) => [value.toLocaleString(), 'Members']}
               />
               <Line
@@ -126,7 +126,7 @@ function SliceChart({ title, slices }: { title: string; slices: OverviewSlice[] 
                   ))}
                 </Pie>
                 <Tooltip
-                  contentStyle={{ fontFamily: 'Montserrat', fontSize: 12, borderRadius: 8 }}
+                  contentStyle={{ fontFamily: 'Anek Latin', fontSize: 12, borderRadius: 8 }}
                   formatter={(value: number, _name, item) => [`${value}%`, item.payload.name]}
                 />
               </PieChart>

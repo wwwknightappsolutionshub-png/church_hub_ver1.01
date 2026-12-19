@@ -9,6 +9,7 @@ import { mkdir, writeFile, rm } from 'fs/promises';
 import { join, extname } from 'path';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.module';
+import { assertBufferMatchesMimePattern } from './upload-magic';
 
 export interface UploadResult {
   url: string;
@@ -58,6 +59,11 @@ export class UploadsService implements OnModuleInit {
     const buffer = Buffer.from(match[2], 'base64');
     if (buffer.length > 750_000) {
       throw new BadRequestException('Image is too large');
+    }
+    try {
+      assertBufferMatchesMimePattern(buffer, /^image\//, 'Avatar image');
+    } catch (e) {
+      throw new BadRequestException(e instanceof Error ? e.message : 'Invalid image');
     }
     const ext = mime.includes('png') ? '.png' : '.jpg';
     const name = `${randomUUID()}${ext}`;
@@ -187,6 +193,11 @@ export class UploadsService implements OnModuleInit {
     if (!pattern.test(mime)) {
       throw new BadRequestException(message);
     }
+    try {
+      assertBufferMatchesMimePattern(file.buffer, pattern, message);
+    } catch (e) {
+      throw new BadRequestException(e instanceof Error ? e.message : message);
+    }
   }
 
   private async saveFile(segments: string[], file: Express.Multer.File): Promise<UploadResult> {
@@ -198,7 +209,7 @@ export class UploadsService implements OnModuleInit {
       throw new BadRequestException('File too large (max 5MB)');
     }
     const ext = extname(file.originalname ?? '') || this.extFromMime(file.mimetype);
-    const allowed = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.pdf', '.svg']);
+    const allowed = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.pdf', '.mp3', '.wav', '.webm']);
     if (ext && !allowed.has(ext.toLowerCase())) {
       throw new BadRequestException('File type not allowed');
     }

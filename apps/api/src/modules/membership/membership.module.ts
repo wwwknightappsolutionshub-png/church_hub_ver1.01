@@ -3,6 +3,7 @@ import { AuthModule } from '../auth/auth.module';
 import { FollowUpModule } from '../follow-up/follow-up.module';
 import { MemberPrivacyModule } from '../member-privacy/member-privacy.module';
 import { SecurityAuditModule } from '../../common/security/security-audit.module';
+import { ChurchContactIdentityModule } from '../../common/identity/church-contact-identity.module';
 import { MembershipService } from './membership.service';
 import { MembershipController } from './membership.controller';
 import { MembershipImportController } from './membership-import.controller';
@@ -24,9 +25,19 @@ import { ChurchChopAttendanceService } from './church-chop-attendance.service';
 import { ChurchChopPoolService } from './church-chop-pool.service';
 import { ChurchChopPoolDigestScheduler } from './church-chop-pool-digest.scheduler';
 import { ChopSubmitAccessService } from './chop-submit-access.service';
+import { MinistryCellsSuggestModule } from '../ministry-cells/ministry-cells-suggest.module';
+import { CacheModule } from '../../common/cache/cache.module';
 
 @Module({
-  imports: [forwardRef(() => AuthModule), FollowUpModule, MemberPrivacyModule, SecurityAuditModule],
+  imports: [
+    CacheModule,
+    forwardRef(() => AuthModule),
+    forwardRef(() => MinistryCellsSuggestModule),
+    forwardRef(() => FollowUpModule),
+    MemberPrivacyModule,
+    SecurityAuditModule,
+    ChurchContactIdentityModule,
+  ],
   controllers: [MembershipController, MembershipImportController, MembershipRegistryController],
   providers: [
     MembershipImportService,

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { LayoutGrid, Loader2, Table2, X } from 'lucide-react';
 import {
   AttendanceExcelTable,
@@ -17,6 +17,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import {
+  DashboardOverlayPortal,
+  DASHBOARD_OVERLAY_SCROLL_CN,
+  dashboardOverlaySheetClassName,
+  dashboardSheetPanelClassName,
+} from '@/components/ui/dashboard-overlay-portal';
 import { toast } from 'sonner';
 
 type ProvinceAttendanceReport = {
@@ -97,7 +103,6 @@ export function ProvinceDetailPanel({
 }) {
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
-
   const { data, isLoading } = useApiQuery<ProvinceAttendanceReport>(
     ['ministry-cells', 'province-detail', province.id],
     `/ministry-cells/provinces/${province.id}/attendance-report`,
@@ -141,14 +146,16 @@ export function ProvinceDetailPanel({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
+    <DashboardOverlayPortal open lockScroll>
+      <div className={dashboardOverlaySheetClassName()}>
       <div
-        className="flex max-h-[min(94vh,56rem)] w-full max-w-5xl flex-col overflow-hidden rounded-t-2xl bg-background shadow-xl sm:rounded-2xl"
+        className={dashboardSheetPanelClassName('max-w-5xl sm:max-h-[min(94vh,56rem)]')}
         role="dialog"
         aria-modal="true"
         aria-labelledby="province-detail-title"
+        onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-4 py-3">
           <div className="min-w-0">
             <h2 id="province-detail-title" className="truncate text-base font-semibold">
               {province.name}
@@ -163,7 +170,7 @@ export function ProvinceDetailPanel({
           </Button>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+        <div className={cn('space-y-4 p-4', DASHBOARD_OVERLAY_SCROLL_CN)}>
           <Card className="shadow-sm">
             <CardHeader className="px-4 py-2.5">
               <CardTitle className="text-sm font-semibold">Provincial leader</CardTitle>
@@ -344,5 +351,6 @@ export function ProvinceDetailPanel({
         </div>
       </div>
     </div>
+    </DashboardOverlayPortal>
   );
 }

@@ -5,7 +5,7 @@ import { BrandMark } from '@/components/brand/BrandMark';
 /** Compact brand strip on auth pages (mobile / tablet). */
 export function AuthMobileBrand() {
   return (
-    <div className="relative flex shrink-0 flex-col items-center justify-center overflow-hidden px-6 py-8 md:hidden">
+    <div className="relative flex shrink-0 flex-col items-center justify-center overflow-hidden px-6 py-8 lg:hidden">
       <div
         className="absolute inset-0"
         style={{
@@ -24,7 +24,7 @@ export function AuthMobileBrand() {
         aria-hidden
       />
       <div className="relative flex flex-col items-center text-center">
-        <BrandMark variant="light" showTagline size="lg" />
+        <BrandMark variant="light" showTagline size="lg" stacked />
         <p className="mt-3 text-xs text-white/65">Sign in to your church workspace</p>
       </div>
     </div>

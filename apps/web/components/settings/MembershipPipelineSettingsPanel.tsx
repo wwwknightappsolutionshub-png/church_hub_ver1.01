@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Loader2, Plus, Save } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Loader2, Plus, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
@@ -166,6 +166,32 @@ export function MembershipPipelineSettingsPanel() {
         { label: draft.label, shortLabel: draft.shortLabel },
       );
       toast.success(`Updated ${draft.label}`);
+      await invalidate(data);
+    } catch (err) {
+      toast.error(axiosMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const moveStage = async (stageKey: string, direction: -1 | 1) => {
+    if (!pipeline) return;
+    const ordered = [...pipeline.stages]
+      .filter((s) => s.isEnabled)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    const index = ordered.findIndex((s) => s.key === stageKey);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= ordered.length) return;
+
+    const keys = ordered.map((s) => s.key);
+    [keys[index], keys[target]] = [keys[target], keys[index]];
+
+    setBusy(true);
+    try {
+      const { data } = await api.put<ResolvedPipeline>('/follow-up/pipeline/stages/order', {
+        stageKeys: keys,
+      });
+      toast.success('Journey order updated');
       await invalidate(data);
     } catch (err) {
       toast.error(axiosMessage(err));
@@ -380,11 +406,14 @@ export function MembershipPipelineSettingsPanel() {
         <div className="border-b border-border px-4 py-3">
           <p className="text-sm font-semibold">Stages</p>
           <p className="text-xs text-muted-foreground">
-            Rename labels shown on Establishment. Keys stay stable for contacts already in each stage.
+            Rename labels and reorder steps shown on Establishment. Keys stay stable for contacts already
+            in each stage.
           </p>
         </div>
         <ul className="divide-y divide-border">
           {stages.map((stage) => {
+            const enabledStages = stages.filter((s) => s.isEnabled);
+            const enabledIndex = enabledStages.findIndex((s) => s.key === stage.key);
             const draft = drafts[stage.key] ?? {
               label: stage.label,
               shortLabel: stage.shortLabel,
@@ -443,15 +472,44 @@ export function MembershipPipelineSettingsPanel() {
                   </div>
                 </div>
                 {customized ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={dirty ? 'default' : 'outline'}
-                    disabled={!dirty || busy}
-                    onClick={() => void saveStage(stage)}
-                  >
-                    Save
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-1.5 sm:flex-col sm:items-stretch">
+                    <div className="flex gap-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busy || !stage.isEnabled || enabledIndex <= 0}
+                        aria-label={`Move ${stage.label} earlier`}
+                        onClick={() => void moveStage(stage.key, -1)}
+                      >
+                        <ChevronUp className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={
+                          busy ||
+                          !stage.isEnabled ||
+                          enabledIndex < 0 ||
+                          enabledIndex >= enabledStages.length - 1
+                        }
+                        aria-label={`Move ${stage.label} later`}
+                        onClick={() => void moveStage(stage.key, 1)}
+                      >
+                        <ChevronDown className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={dirty ? 'default' : 'outline'}
+                      disabled={!dirty || busy}
+                      onClick={() => void saveStage(stage)}
+                    >
+                      Save
+                    </Button>
+                  </div>
                 ) : null}
               </li>
             );

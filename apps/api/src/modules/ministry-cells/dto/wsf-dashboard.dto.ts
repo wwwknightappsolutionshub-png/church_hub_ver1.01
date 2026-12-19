@@ -1,5 +1,6 @@
 import { CellIncidentSeverity } from '@prisma/client';
-import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
+import { SubmitCellIncidentSchema } from '@church-hub/shared-types';
+import { IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { Transform } from 'class-transformer';
 
 function trimString(value: unknown) {
@@ -7,6 +8,9 @@ function trimString(value: unknown) {
 }
 
 export class SubmitCellIncidentDto {
+  @IsIn(['EVENT', 'WELFARE'])
+  kind!: 'EVENT' | 'WELFARE';
+
   @Transform(({ value }) => trimString(value))
   @IsString()
   @MinLength(1)
@@ -19,6 +23,11 @@ export class SubmitCellIncidentDto {
   @MaxLength(4000)
   description!: string;
 
+  @ValidateIf((o: SubmitCellIncidentDto) => o.kind === 'WELFARE')
   @IsIn(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'])
-  severity!: CellIncidentSeverity;
+  severity?: CellIncidentSeverity;
+}
+
+export function parseSubmitCellIncident(body: unknown) {
+  return SubmitCellIncidentSchema.safeParse(body);
 }

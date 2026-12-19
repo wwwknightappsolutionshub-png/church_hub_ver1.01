@@ -17,6 +17,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FormSelect } from '@/components/ui/form-select';
+import {
+  DashboardOverlayPortal,
+  dashboardModalPanelClassName,
+  dashboardOverlayCenterClassName,
+} from '@/components/ui/dashboard-overlay-portal';
 
 export function CreateProvinceModal({
   open,
@@ -50,8 +55,6 @@ export function CreateProvinceModal({
     { enabled: open },
   );
 
-  if (!open) return null;
-
   const reset = () => {
     setName('');
     setPostcodes('');
@@ -84,7 +87,7 @@ export function CreateProvinceModal({
       lastName: regLast.trim(),
       email: regEmail.trim().toLowerCase(),
       phone: parseOptionalFlexiblePhone(regPhone),
-      roles: ['PROVINCIAL_LEADER'],
+      roles: ['WSF_PROVINCIAL_MINISTER'],
     });
     if (!parsed.success) {
       toast.error(parsed.error.errors[0]?.message || 'Check minister details');
@@ -140,12 +143,10 @@ export function CreateProvinceModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[130] flex items-center justify-center bg-black/40 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
-      onClick={handleClose}
-    >
+    <DashboardOverlayPortal open={open} lockScroll>
+      <div className={dashboardOverlayCenterClassName('bg-black/40')} onClick={handleClose}>
       <div
-        className="flex max-h-[min(85dvh,calc(100dvh-5rem))] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-background shadow-xl"
+        className={dashboardModalPanelClassName()}
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-province-title"
@@ -206,7 +207,7 @@ export function CreateProvinceModal({
               onChange={(e) => setLeaderUserId(e.target.value)}
               required
             >
-              <option value="">Select PROVINCIAL_LEADER user…</option>
+              <option value="">Select Provincial Minister…</option>
               {candidates.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} ({c.email})
@@ -293,5 +294,6 @@ export function CreateProvinceModal({
         </form>
       </div>
     </div>
+    </DashboardOverlayPortal>
   );
 }

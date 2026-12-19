@@ -1,4 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  DELEGABLE_DASHBOARD_MODULES,
+  parseTenantModulesFromSettings,
+  hasWsfOrgMinisterRole,
+  isWsfOperationsRole,
+  LEGACY_PROVINCIAL_LEADER_ROLE,
+  shouldDefaultToWsfCommandCentre,
+} from '@church-hub/shared-types';
 import { ModuleRef } from '@nestjs/core';
 import { MemberRoleType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.module';
@@ -58,6 +66,30 @@ export class ModuleAccessService {
     private readonly workforceReportingAssignments: WorkforceReportingAssignmentsService,
     private readonly moduleRef: ModuleRef,
   ) {}
+
+  /**
+   * Church-wide module flags apply to every role, including pastors.
+   * Unknown dashboard keys are not tenant-gated.
+   */
+  async isTenantModuleEnabledForDashboard(churchId: string, dashboardKey: string): Promise<boolean> {
+    const tenantModuleId = DELEGABLE_DASHBOARD_MODULES.find((row) => row.key === dashboardKey)?.tenantModuleId;
+    if (!tenantModuleId) return true;
+    const church = await this.prisma.church.findFirst({
+      where: { id: churchId },
+      select: { settings: true },
+    });
+    if (!church) return false;
+    return parseTenantModulesFromSettings(church.settings)[tenantModuleId] !== false;
+  }
+
+  /** Prayer vs testimony for shared community-hub post routes. Missing posts return null. */
+  async communityHubPostType(churchId: string, postId: string): Promise<string | null> {
+    const post = await this.prisma.communityHubPost.findFirst({
+      where: { id: postId, churchId },
+      select: { type: true },
+    });
+    return post?.type ?? null;
+  }
 
   /** Lazy lookup avoids circular import with ModuleGrantsService at module load time. */
   private moduleGrantsService(): ModuleGrantsService | undefined {
@@ -457,13 +489,25 @@ export class ModuleAccessService {
    */
   async canAccessMinistryCells(ctx: UserMemberContext): Promise<boolean> {
     if (this.isChurchStaff(ctx)) return true;
-    if (ctx.userRoles.includes('PROVINCIAL_LEADER')) {
+    if (isWsfOperationsRole(ctx.userRoles)) return true;
+    if (hasWsfOrgMinisterRole(ctx.userRoles)) return true;
+    if (ctx.userRoles.includes(LEGACY_PROVINCIAL_LEADER_ROLE)) {
       const province = await this.prisma.cellProvince.findFirst({
         where: { churchId: ctx.churchId, leaderUserId: ctx.userId },
         select: { id: true },
       });
       if (province) return true;
     }
+    const provinceSeat = await this.prisma.cellProvince.findFirst({
+      where: { churchId: ctx.churchId, leaderUserId: ctx.userId },
+      select: { id: true },
+    });
+    if (provinceSeat) return true;
+    const orgLead = await this.prisma.cellOrgUnit.findFirst({
+      where: { churchId: ctx.churchId, leaderUserId: ctx.userId },
+      select: { id: true },
+    });
+    if (orgLead) return true;
     const provinceDeputy = await this.prisma.cellLeadershipDeputy.findFirst({
       where: { churchId: ctx.churchId, userId: ctx.userId, scope: 'PROVINCE' },
       select: { id: true },
@@ -582,6 +626,13 @@ export class ModuleAccessService {
     return !!province;
   }
 
+  isWsfCommandCentreUser(ctx: UserMemberContext): boolean {
+    return shouldDefaultToWsfCommandCentre({
+      userRoles: ctx.userRoles,
+      isChurchStaff: this.isChurchStaff(ctx),
+    });
+  }
+
   private async userRoleNames(userId: string): Promise<string[]> {
     const user = await this.prisma.user.findFirst({
       where: { id: userId, isActive: true },
@@ -652,6 +703,7 @@ export class ModuleAccessService {
       canAccessMinistryCells: false,
       isCellBranchWorkspaceUser: false,
       isProvincialPastor: false,
+      isWsfCommandCentreUser: false,
       unitMembershipIds: [] as string[],
       unitAdminUnitIds: [] as string[],
       unitDeputyUnitIds: [] as string[],
@@ -699,6 +751,7 @@ export class ModuleAccessService {
         canAccessMinistryCells: false,
         isCellBranchWorkspaceUser: false,
       isProvincialPastor: false,
+        isWsfCommandCentreUser: false,
         unitMembershipIds: [] as string[],
         unitAdminUnitIds: [] as string[],
         unitDeputyUnitIds: [] as string[],
@@ -736,6 +789,7 @@ export class ModuleAccessService {
         canAccessMinistryCells: false,
         isCellBranchWorkspaceUser: false,
       isProvincialPastor: false,
+        isWsfCommandCentreUser: false,
         unitMembershipIds: [] as string[],
         unitAdminUnitIds: [] as string[],
         unitDeputyUnitIds: [] as string[],
@@ -794,6 +848,7 @@ export class ModuleAccessService {
       canAccessMinistryCells: await this.canAccessMinistryCells(ctx),
       isCellBranchWorkspaceUser,
       isProvincialPastor: await this.isProvincialPastor(ctx),
+      isWsfCommandCentreUser: this.isWsfCommandCentreUser(ctx),
       unitMembershipIds: ctx.unitMembershipIds,
       unitAdminUnitIds: ctx.unitAdminUnitIds,
       unitDeputyUnitIds: ctx.unitDeputyUnitIds,
@@ -814,6 +869,37 @@ export class ModuleAccessService {
       return false;
     }
     return true;
+  }
+
+  /** Outreach stats / command centre parity with mobile “manager” outreach layout. */
+  async canViewOutreachManagerInsights(userId: string, churchId: string): Promise<boolean> {
+    const ctx = await this.resolveContext(userId, churchId);
+    if (!ctx) return false;
+    if (this.isChurchStaff(ctx)) return true;
+    if (ctx.memberRoles.includes('EVANGELIST')) return true;
+    const establishmentAccess = await this.resolveEstablishmentAccess(ctx);
+    if (establishmentAccess.mode === 'manager' || establishmentAccess.mode === 'worker') {
+      return true;
+    }
+    if (ctx.establishmentLeaderUnitIds.length > 0) return true;
+    const oversight = await this.resolveOversightUnitIds(ctx);
+    if (oversight.workforceLeaderUnitIds.length > 0) return true;
+    if (ctx.memberId) {
+      const reporting = await this.workforceReportingAssignments.reportingUnitIds(
+        ctx.churchId,
+        ctx.memberId,
+      );
+      if (reporting.length > 0) return true;
+    }
+    return false;
+  }
+
+  async assertOutreachManagerInsights(userId: string, churchId: string): Promise<void> {
+    if (!(await this.canViewOutreachManagerInsights(userId, churchId))) {
+      throw new ForbiddenException(
+        'Outreach analytics are limited to evangelism, workforce, harvesters, and church leadership',
+      );
+    }
   }
 
   async assertServiceUnitView(userId: string, churchId: string, serviceUnitId: string) {

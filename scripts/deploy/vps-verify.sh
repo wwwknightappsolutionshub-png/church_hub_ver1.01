@@ -12,7 +12,8 @@ echo "$HEALTH"
 if echo "$HEALTH" | grep -q '"build"'; then
   echo "API build: $(echo "$HEALTH" | sed -n 's/.*"build":"\([^"]*\)".*/\1/p')"
 fi
-curl -sf -o /dev/null -w "GET /login -> %{http_code}\n" "$PUBLIC_BASE/login"
+curl -sf -o /dev/null -w "GET /shortpush -> %{http_code}\n" "$PUBLIC_BASE/shortpush"
+curl -s -o /dev/null -w "GET /login -> %{http_code} (expect 404)\n" "$PUBLIC_BASE/login"
 curl -sf -o /dev/null -w "GET /contact -> %{http_code}\n" "$PUBLIC_BASE/contact"
 curl -sf -o /dev/null -w "GET /images/auth-side-visual.svg -> %{http_code}\n" \
   "$PUBLIC_BASE/images/auth-side-visual.svg"
@@ -22,8 +23,8 @@ curl -s -o /dev/null -w "GET /images/og-image.png -> %{http_code}\n" \
   "$PUBLIC_BASE/images/og-image.png" || true
 curl -sf -o /dev/null -w "GET /c/demo-church -> %{http_code}\n" "$PUBLIC_BASE/c/demo-church"
 
-HTML_PUBLIC="$(curl -sf "$PUBLIC_BASE/login" | head -c 20000)"
-HTML_LOCAL="$(curl -sf "$LOCAL_WEB/login" | head -c 20000)"
+HTML_PUBLIC="$(curl -sf "$PUBLIC_BASE/shortpush" | head -c 20000)"
+HTML_LOCAL="$(curl -sf "$LOCAL_WEB/shortpush" | head -c 20000)"
 
 if echo "$HTML_PUBLIC" | grep -qiE 'Magic login|Shared password for all test'; then
   echo "WARN: public login HTML mentions demo credentials (stale proxy cache or old build)"
@@ -33,8 +34,8 @@ if echo "$HTML_LOCAL" | grep -qiE 'Magic login|Shared password for all test'; th
 fi
 echo "OK: checked public + local login HTML shells"
 
-CHUNK_PUBLIC="$(echo "$HTML_PUBLIC" | sed -n 's/.*\(app\/login\/page-[a-f0-9]*\.js\).*/\1/p' | head -1)"
-CHUNK_LOCAL="$(echo "$HTML_LOCAL" | sed -n 's/.*\(app\/login\/page-[a-f0-9]*\.js\).*/\1/p' | head -1)"
+CHUNK_PUBLIC="$(echo "$HTML_PUBLIC" | sed -n 's/.*\(app\/shortpush\/page-[a-f0-9]*\.js\).*/\1/p' | head -1)"
+CHUNK_LOCAL="$(echo "$HTML_LOCAL" | sed -n 's/.*\(app\/shortpush\/page-[a-f0-9]*\.js\).*/\1/p' | head -1)"
 
 if [[ -n "$CHUNK_LOCAL" ]]; then
   echo "Login chunk (PM2): $CHUNK_LOCAL"
@@ -54,7 +55,7 @@ fi
 
 if [[ -n "$CHUNK_PUBLIC" && "$CHUNK_PUBLIC" != "$CHUNK_LOCAL" ]]; then
   echo "WARN: public login HTML references stale chunk $CHUNK_PUBLIC (live: $CHUNK_LOCAL)"
-  echo "      Purge Nginx/proxy cache for /login or ensure location / has Cache-Control: no-store"
+  echo "      Purge Nginx/proxy cache for /shortpush or ensure location / has Cache-Control: no-store"
   PUB_CODE=$(curl -s -o /dev/null -w "%{http_code}" "$PUBLIC_BASE/_next/static/chunks/$CHUNK_PUBLIC" || true)
   echo "      stale public chunk -> ${PUB_CODE:-000}"
 elif [[ -n "$CHUNK_PUBLIC" ]]; then
@@ -65,7 +66,7 @@ fi
 echo ""
 echo "==> Local PM2"
 curl -sf "$LOCAL_API/api/v1/health" && echo ""
-curl -sf -o /dev/null -w "local web /login -> %{http_code}\n" "$LOCAL_WEB/login"
+curl -sf -o /dev/null -w "local web /shortpush -> %{http_code}\n" "$LOCAL_WEB/shortpush"
 curl -sf -o /dev/null -w "local auth image -> %{http_code}\n" "$LOCAL_WEB/images/auth-side-visual.svg"
 
 if command -v git >/dev/null 2>&1; then

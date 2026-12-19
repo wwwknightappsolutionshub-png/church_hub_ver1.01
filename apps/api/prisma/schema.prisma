@@ -108,6 +108,7 @@ model Church {
   familyPropertyDefinitions  FamilyPropertyDefinition[]
   memberActivityLogs       MemberActivityLog[]
   securityAuditLogs        SecurityAuditLog[]
+  userModuleTourProgress   UserModuleTourProgress[]
   memberFieldAccessPolicies MemberFieldAccessPolicy[]
   classEnrollments         ClassEnrollment[]
   attendanceRecords        AttendanceRecord[]
@@ -169,9 +170,14 @@ model Church {
   cellBranches              CellBranch[]
   cellBranchMembers         CellBranchMember[]
   cellProvinces             CellProvince[]
+  cellOrgUnits              CellOrgUnit[]
+  cellOrgUnitAssistants     CellOrgUnitAssistant[]
+  cellOrgMigrations         CellOrgMigration[]
   cellLeadershipDeputies    CellLeadershipDeputy[]
   cellFormDefinitions       CellFormDefinition[]
   cellReports               CellReport[]
+  cellReportPackages        CellReportPackage[]
+  cellReportPackageItems    CellReportPackageItem[]
   cellMeetings              CellMeeting[]
   cellAttendance            CellAttendance[]
   cellRollCallSessions      CellRollCallSession[]
@@ -297,6 +303,25 @@ model SecurityAuditLog {
   @@index([actorId, createdAt])
   @@index([ip, createdAt])
   @@map("security_audit_logs")
+}
+
+/// Per-user module walkthrough progress (dismiss / complete + version for re-show).
+model UserModuleTourProgress {
+  id          String   @id @default(uuid())
+  userId      String
+  churchId    String
+  tourId      String
+  seenVersion Int
+  status      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, churchId, tourId])
+  @@index([churchId, userId])
+  @@map("user_module_tour_progress")
 }
 
 enum MemberFieldPolicyScope {
@@ -477,6 +502,8 @@ model User {
   cmsPagesUpdated           PlatformCmsPage[]     @relation("PlatformCmsPageUpdater")
   cellBranchesLed           CellBranch[]       @relation("CellBranchLeader")
   cellProvincesLed          CellProvince[]     @relation("CellProvinceLeader")
+  cellOrgUnitsLed           CellOrgUnit[]      @relation("CellOrgUnitLeader")
+  cellOrgUnitAssistants     CellOrgUnitAssistant[] @relation("CellOrgUnitAssistantUser")
   cellLeadershipDeputies    CellLeadershipDeputy[] @relation("CellLeadershipDeputyUser")
   cellWorkforceContacts     CellWorkforceContact[] @relation("CellWorkforceContactUser")
   cellWorkforceContactsAssigned CellWorkforceContact[] @relation("CellWorkforceContactAssigner")
@@ -508,6 +535,7 @@ model User {
   backupRequestsReviewed         BackupRequest[]          @relation("BackupRequestReviewer")
   backupSchedulesUpdated         BackupSchedule[]         @relation("BackupScheduleUpdater")
   workforceReportingAssignments  WorkforceReportingAssignment[]
+  moduleTourProgress             UserModuleTourProgress[]
 
   @@unique([churchId, email])
   @@index([churchId, phoneNormalized])
@@ -975,6 +1003,7 @@ model OutreachImportJobRow {
 enum CelebrationEmailTemplateKind {
   BIRTHDAY
   ANNIVERSARY
+  CELL_WELCOME
 }
 
 model CelebrationEmailTemplate {
@@ -1025,6 +1054,7 @@ model ChurchCalendarEvent {
 enum AutomationEmailTemplateCode {
   STAFF_WELCOME
   UNIT_LEADER_WELCOME
+  CELL_MINISTER_WELCOME
   ABSENTEE_FOLLOWUP
   NEW_MEMBER_WELCOME
   WEEKLY_DIGEST
@@ -1353,6 +1383,13 @@ model FollowUp {
   contactName  String
   contactPhone String?
   contactEmail String?
+  /// UK postcode for cell/WSF routing suggestions (congregant zip mirror when linked).
+  contactPostcode String?
+  /// Formatted address (geocode or manual) for cell membership leads.
+  contactAddressLine String?
+  contactAddressSource String?
+  /// Set when assigned via Cell Membership Leads (Phase 1).
+  cellMembershipLeadAssignedAt DateTime?
   stage        String   @default("NEW_LEAD")
   assignedToId String?
   /// When the current assignee was set (72h stage-update SLA clock).
@@ -6181,8 +6218,15 @@ model Wisdom365MemberPrefs {
 
 enum CellFormKind {
   WEEKLY_REPORT
+  MONTHLY_CELL_REPORT
+  QUARTERLY_CELL_REPORT
   INCIDENT
   CUSTOM
+}
+
+enum CellIncidentKind {
+  EVENT
+  WELFARE
 }
 
 enum CellIncidentSeverity {
@@ -6212,6 +6256,101 @@ enum CellRollCallStatus {
   EXCUSED
 }
 
+enum CellOrgLevelKey {
+  PROVINCE
+  DISTRICT
+  ZONE
+}
+
+enum CellOrgMigrationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum CellReportPackageLevel {
+  ZONE
+  DISTRICT
+  PROVINCE
+}
+
+enum CellReportPackagePeriod {
+  WEEKLY
+  QUARTERLY
+}
+
+enum CellReportPackageStatus {
+  DRAFT
+  SUBMITTED
+  RETURNED
+}
+
+enum CellReportPackageItemType {
+  BRANCH_REPORT
+  CHILD_PACKAGE
+}
+
+/// Configurable org ladder above cells (zone → district → province).
+model CellOrgUnit {
+  id             String          @id @default(uuid())
+  churchId       String
+  levelKey       CellOrgLevelKey
+  name           String
+  parentId       String?
+  leaderUserId   String?
+  cellProvinceId String?         @unique
+  /// UK anchor postcode for district/zone distance suggest (postcodes.io).
+  referencePostcode String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  church       Church                 @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  parent       CellOrgUnit?           @relation("CellOrgTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children     CellOrgUnit[]          @relation("CellOrgTree")
+  leader       User?                  @relation("CellOrgUnitLeader", fields: [leaderUserId], references: [id], onDelete: SetNull)
+  cellProvince CellProvince?          @relation(fields: [cellProvinceId], references: [id], onDelete: SetNull)
+  assistants   CellOrgUnitAssistant[]
+  zoneBranches   CellBranch[]           @relation("CellBranchZoneOrg")
+  reportPackages CellReportPackage[]
+
+  @@index([churchId, parentId])
+  @@index([churchId, levelKey])
+  @@index([churchId, leaderUserId])
+  @@map("cell_org_units")
+}
+
+model CellOrgUnitAssistant {
+  id         String   @id @default(uuid())
+  churchId   String
+  orgUnitId  String
+  userId     String
+  assignedAt DateTime @default(now())
+
+  church  Church      @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  orgUnit CellOrgUnit @relation(fields: [orgUnitId], references: [id], onDelete: Cascade)
+  user    User        @relation("CellOrgUnitAssistantUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([orgUnitId, userId])
+  @@index([churchId, userId])
+  @@map("cell_org_unit_assistants")
+}
+
+model CellOrgMigration {
+  id               String                 @id @default(uuid())
+  churchId         String
+  status           CellOrgMigrationStatus @default(PENDING)
+  snapshot         Json
+  createdByUserId  String
+  approvedByUserId String?
+  createdAt        DateTime               @default(now())
+  resolvedAt       DateTime?
+
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+
+  @@index([churchId, status])
+  @@map("cell_org_migrations")
+}
+
 model CellProvince {
   id           String   @id @default(uuid())
   churchId     String
@@ -6225,6 +6364,7 @@ model CellProvince {
   postcodes CellProvincePostcode[]
   branches  CellBranch[]
   deputies  CellLeadershipDeputy[]
+  orgUnit   CellOrgUnit?
 
   @@unique([churchId, name])
   @@unique([churchId, leaderUserId])
@@ -6253,13 +6393,15 @@ model CellBranch {
   location     String?
   /// UK postcode (full preferred); used to auto-join a province by coverage.
   postcode     String?
-  provinceId   String?
-  leaderUserId String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  provinceId    String?
+  zoneOrgUnitId String?
+  leaderUserId  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   church     Church              @relation(fields: [churchId], references: [id], onDelete: Cascade)
   province   CellProvince?       @relation(fields: [provinceId], references: [id], onDelete: SetNull)
+  zoneOrgUnit CellOrgUnit?       @relation("CellBranchZoneOrg", fields: [zoneOrgUnitId], references: [id], onDelete: SetNull)
   leader     User?               @relation("CellBranchLeader", fields: [leaderUserId], references: [id], onDelete: SetNull)
   members    CellBranchMember[]
   deputies   CellLeadershipDeputy[]
@@ -6279,6 +6421,7 @@ model CellBranch {
   @@index([churchId, name])
   @@index([churchId, leaderUserId])
   @@index([churchId, provinceId])
+  @@index([churchId, zoneOrgUnitId])
   @@index([churchId, postcode])
   @@map("cell_branches")
 }
@@ -6355,10 +6498,62 @@ model CellReport {
   church      Church             @relation(fields: [churchId], references: [id], onDelete: Cascade)
   branch      CellBranch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
   form        CellFormDefinition @relation(fields: [formId], references: [id], onDelete: Cascade)
-  submittedBy User               @relation("CellReportSubmitter", fields: [submittedByUserId], references: [id], onDelete: Cascade)
+  submittedBy    User                    @relation("CellReportSubmitter", fields: [submittedByUserId], references: [id], onDelete: Cascade)
+  packageItems   CellReportPackageItem[]
 
   @@index([churchId, branchId, submittedAt])
   @@map("cell_reports")
+}
+
+model CellReportPackage {
+  id                String                  @id @default(uuid())
+  churchId          String
+  orgUnitId         String
+  levelKey          CellReportPackageLevel
+  periodKind        CellReportPackagePeriod
+  periodStart       DateTime
+  periodEnd         DateTime
+  status            CellReportPackageStatus @default(DRAFT)
+  summary           Json                    @default("{}")
+  submittedAt       DateTime?
+  /// Leader seat credited on submit (may differ from actor when assistant on-behalf).
+  submittedForUserId String?
+  actorUserId       String?
+  onBehalf          Boolean                 @default(false)
+  returnedAt        DateTime?
+  returnedByUserId  String?
+  returnReason      String?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  church   Church                  @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  orgUnit  CellOrgUnit             @relation(fields: [orgUnitId], references: [id], onDelete: Cascade)
+  items    CellReportPackageItem[]
+  parentOf CellReportPackageItem[] @relation("PackageChild")
+
+  @@unique([churchId, orgUnitId, periodKind, periodStart])
+  @@index([churchId, levelKey, periodStart])
+  @@index([churchId, orgUnitId, status])
+  @@map("cell_report_packages")
+}
+
+model CellReportPackageItem {
+  id             String                    @id @default(uuid())
+  churchId       String
+  packageId      String
+  itemType       CellReportPackageItemType
+  branchReportId String?
+  childPackageId String?
+
+  church       Church             @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  package      CellReportPackage  @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  branchReport CellReport?        @relation(fields: [branchReportId], references: [id], onDelete: Restrict)
+  childPackage CellReportPackage? @relation("PackageChild", fields: [childPackageId], references: [id], onDelete: Restrict)
+
+  @@index([churchId, packageId])
+  @@index([churchId, branchReportId])
+  @@index([churchId, childPackageId])
+  @@map("cell_report_package_items")
 }
 
 model CellMeeting {
@@ -6445,6 +6640,7 @@ model CellIncident {
   id                 String               @id @default(uuid())
   churchId           String
   branchId           String
+  kind               CellIncidentKind     @default(EVENT)
   title              String
   description        String
   severity           CellIncidentSeverity @default(MEDIUM)

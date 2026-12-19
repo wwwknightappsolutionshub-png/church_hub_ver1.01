@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Archive, Ban, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ResponsiveDashboardModal } from '@/components/ui/responsive-dashboard-modal';
 
 type Mode = 'archive' | 'dnd' | 'decline';
 
@@ -67,18 +68,14 @@ export function FollowUpArchiveDialog({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[120] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      onClick={() => {
+    <ResponsiveDashboardModal
+      open={open}
+      onClose={() => {
         if (!submitting) onClose();
       }}
+      panelClassName="max-w-md overflow-y-auto bg-card p-5"
     >
-      <div
-        className="max-h-[90dvh] w-full overflow-y-auto rounded-t-2xl border border-border bg-card p-5 shadow-xl sm:max-w-md sm:rounded-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div>
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h2 className="font-heading text-lg font-bold">{copy.title}</h2>
@@ -122,7 +119,7 @@ export function FollowUpArchiveDialog({
           </div>
         </form>
       </div>
-    </div>
+    </ResponsiveDashboardModal>
   );
 }
 

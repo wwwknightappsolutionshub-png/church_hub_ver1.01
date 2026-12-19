@@ -5,12 +5,14 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { refreshModuleAccess } from '@/lib/refresh-module-access';
 import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FormSelect } from '@/components/ui/form-select';
 import { Badge } from '@/components/ui/badge';
+import { DELEGABLE_DASHBOARD_MODULES } from '@church-hub/shared-types';
 
 type GrantRow = {
   id: string;
@@ -24,19 +26,10 @@ type GrantRow = {
 
 type ServiceUnitOption = { id: string; name: string };
 
-const MODULE_OPTIONS = [
-  { value: '/dashboard/establishment', label: 'Establishment' },
-  { value: '/dashboard/service-units', label: 'Service Unit Hub' },
-  { value: '/dashboard/discipleship', label: 'Discipleship (all sections)' },
-  { value: '/dashboard/lounge', label: 'Lounge' },
-  { value: '/dashboard/prayer-hub', label: 'Prayer Hub' },
-  { value: '/dashboard/testimony-hub', label: 'Testimony Hub' },
-  { value: '/dashboard/suggestions', label: 'Suggestions' },
-  { value: '/dashboard/devotional-hub', label: 'Devotional Hub' },
-  { value: '/dashboard/youth', label: 'Youth Hub' },
-  { value: '/dashboard/communications', label: 'Communication Hub' },
-  { value: '/dashboard/chop-attendance', label: 'Morning Prayer (CHOP)' },
-] as const;
+const MODULE_OPTIONS = DELEGABLE_DASHBOARD_MODULES.map((m) => ({
+  value: m.key,
+  label: m.label,
+}));
 
 const LEADER_ROLE_OPTIONS = [
   { value: 'UNIT_ADMIN', label: 'Unit leader (any unit admin)' },
@@ -67,7 +60,7 @@ export function ModuleAccessGrantsPanel() {
 
   const [subjectType, setSubjectType] = useState<(typeof SUBJECT_TYPES)[number]['value']>('EMAIL');
   const [subjectKey, setSubjectKey] = useState('');
-  const [moduleKey, setModuleKey] = useState<string>(MODULE_OPTIONS[0].value);
+  const [moduleKey, setModuleKey] = useState<string>(MODULE_OPTIONS[0]?.value ?? '/dashboard/lounge');
   const [effect, setEffect] = useState<'ALLOW' | 'DENY'>('DENY');
 
   const subjectOptions = useMemo(() => {
@@ -94,7 +87,7 @@ export function ModuleAccessGrantsPanel() {
       toast.success('Access rule saved');
       setSubjectKey('');
       await qc.invalidateQueries({ queryKey: listKey });
-      await qc.invalidateQueries({ queryKey: ['module-grants-mine'] });
+      await refreshModuleAccess(qc);
     },
     onError: (err) => toast.error(apiErrorMessage(err, 'Could not save access rule')),
   });
@@ -106,7 +99,7 @@ export function ModuleAccessGrantsPanel() {
     onSuccess: async () => {
       toast.success('Rule removed');
       await qc.invalidateQueries({ queryKey: listKey });
-      await qc.invalidateQueries({ queryKey: ['module-grants-mine'] });
+      await refreshModuleAccess(qc);
     },
     onError: (err) => toast.error(apiErrorMessage(err, 'Could not remove access rule')),
   });

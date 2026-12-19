@@ -4,6 +4,11 @@ import { MinistryCellsAccessService } from './ministry-cells-access.service';
 describe('MinistryCellsAccessService deputies', () => {
   const prisma = {
     church: { findUnique: jest.fn() },
+    user: {
+      findFirst: jest.fn().mockImplementation(({ where }: { where: { id?: string } }) =>
+        Promise.resolve(where?.id ? { id: where.id, isActive: true } : null),
+      ),
+    },
     userRole: { findMany: jest.fn() },
     cellProvince: { findFirst: jest.fn() },
     cellBranch: { findFirst: jest.fn() },

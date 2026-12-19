@@ -97,7 +97,14 @@ export class WsfConnectService {
   async replyAccess(user: AuthUser, churchId: string) {
     if (!user.churchId || user.churchId !== churchId) return { show: false, canAssign: false };
     const ctx = await this.access.resolveRole(user, churchId);
-    if (ctx.role === 'admin' || ctx.role === 'pastor') return { show: true, canAssign: true };
+    if (
+      ctx.role === 'admin' ||
+      ctx.role === 'pastor' ||
+      ctx.role === 'wsfAdmin' ||
+      ctx.role === 'wsfLeadPastor'
+    ) {
+      return { show: true, canAssign: true };
+    }
     if (ctx.role === 'provincialLeader' && !ctx.isDeputy) return { show: true, canAssign: false };
     if (ctx.role === 'cellLeader' && !ctx.isDeputy) return { show: true, canAssign: false };
     if (ctx.role === 'cellLeader' && (ctx.deputyRole === 'ASSISTANT' || ctx.deputyRole === 'SECRETARY')) {
@@ -138,7 +145,13 @@ export class WsfConnectService {
     const people = await this.allowedIds(churchId, branch.id, branch.province?.leaderUserId ?? null);
     const ctx = await this.access.resolveRole(user, churchId);
     const senderIsCell = ctx.role === 'cellLeader' && (ctx.leaderBranchId === branch.id || ctx.deputyBranchIds.includes(branch.id));
-    const senderIsContact = people.has(user.userId) || ctx.role === 'admin' || ctx.role === 'pastor' || ctx.role === 'provincialLeader';
+    const senderIsContact =
+      people.has(user.userId) ||
+      ctx.role === 'admin' ||
+      ctx.role === 'pastor' ||
+      ctx.role === 'wsfAdmin' ||
+      ctx.role === 'wsfLeadPastor' ||
+      ctx.role === 'provincialLeader';
     const otherIsCellLeader = branch.leaderUserId === otherId || (await this.prisma.cellLeadershipDeputy.findFirst({
       where: { churchId, branchId: branch.id, userId: otherId },
       select: { id: true },

@@ -692,7 +692,7 @@ export function OutreachInbox({ all }: { all: OutreachInboxItem[] }) {
           renderGroupBody={(items) => (
             <div className="overflow-x-auto rounded-md border border-border/70">
               <table className="w-full min-w-[640px] border-collapse text-left text-[11px]">
-                <thead className="sticky top-0 z-[1] bg-muted/95 backdrop-blur">
+                <thead className="sticky top-0 z-10 bg-muted">
                   <tr className="border-b text-[10px] uppercase tracking-wide text-muted-foreground">
                     <th className="px-2 py-1.5 font-semibold">Name</th>
                     <th className="px-2 py-1.5 font-semibold">Stage</th>

@@ -63,7 +63,7 @@ export class MarketingInboundService {
       process.env.NEXT_PUBLIC_APP_URL ??
       'http://localhost:3001'
     ).replace(/\/$/, '');
-    return `${base}/dashboard/platform/marketing?tab=submissions`;
+    return `${base}/dashboard/ops/marketing?tab=submissions`;
   }
 
   async submit(input: SubmitInput) {

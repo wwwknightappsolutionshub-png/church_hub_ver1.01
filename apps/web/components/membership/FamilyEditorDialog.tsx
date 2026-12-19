@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { CalendarHeart, Home, Loader2, MapPin, Phone, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
@@ -87,6 +88,7 @@ export function FamilyEditorDialog({
   dialogTitle,
   submitLabel,
 }: FamilyEditorDialogProps) {
+  const queryClient = useQueryClient();
   const isEdit = Boolean(familyId);
   const [catalog, setCatalog] = useState<MembershipRegistryCatalogDto | null>(null);
   const [step, setStep] = useState(0);
@@ -216,6 +218,7 @@ export function FamilyEditorDialog({
         toast.success('Family created');
         onSaved(res.data.id);
       }
+      void queryClient.invalidateQueries({ queryKey: ['map', 'family'] });
       onClose();
     } catch {
       toast.error(isEdit ? 'Could not update family' : 'Could not create family');
@@ -236,7 +239,7 @@ export function FamilyEditorDialog({
 
   if (loading) {
     const overlay = (
-      <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50">
+      <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
     );

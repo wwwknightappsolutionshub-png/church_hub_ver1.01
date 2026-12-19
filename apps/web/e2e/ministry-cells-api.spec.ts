@@ -18,6 +18,27 @@ test.describe('Ministry/Cells API smoke', () => {
     }
   });
 
+  test('GET suggest-branches validates postcode and returns suggestions shape', async ({
+    request,
+  }) => {
+    const bad = await request.get(`${API_URL}/ministry-cells/suggest-branches`, {
+      headers,
+      params: { postcode: 'NOTVALID' },
+    });
+    expect(bad.status()).toBe(400);
+
+    const ok = await request.get(`${API_URL}/ministry-cells/suggest-branches`, {
+      headers,
+      params: { postcode: 'N1 1AA' },
+    });
+    expect(ok.ok()).toBeTruthy();
+    const body = await ok.json();
+    expect(body).toMatchObject({
+      memberPostcode: expect.any(String),
+      suggestions: expect.any(Array),
+    });
+  });
+
   test('GET context, branches, forms, teaching, leaders, reminders', async ({ request }) => {
     for (const path of [
       '/ministry-cells/context',

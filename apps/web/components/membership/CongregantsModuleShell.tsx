@@ -25,6 +25,7 @@ export function CongregantsModuleShell({
       <EnterpriseHero
         eyebrow="People & Households"
         title="Congregants"
+        moduleTourId="membership"
         description={MODULE_DESCRIPTIONS.congregants}
         badge={
           stats ? (
@@ -35,8 +36,12 @@ export function CongregantsModuleShell({
         }
         actions={actions}
       />
-      <CongregantsFeatureNav />
-      <div className="w-full space-y-5 p-4 md:p-6">{children}</div>
+      <div data-tour="membership-nav">
+        <CongregantsFeatureNav />
+      </div>
+      <div className="w-full space-y-5 p-4 md:p-6" data-tour="membership-main">
+        {children}
+      </div>
     </EnterpriseShell>
   );
 }

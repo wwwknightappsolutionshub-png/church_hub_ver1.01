@@ -5,14 +5,19 @@ import { Button } from '@/components/ui/button';
 import { FormSelect } from '@/components/ui/form-select';
 import { cn } from '@/lib/utils';
 
-type AddAction = 'cell-minister' | 'provincial-minister';
+type AddAction = 'cell-minister' | 'provincial-minister' | 'wsf-admin';
 
 export function MinistryCellsAddMenu({
   onPick,
   className,
+  wsfSecretaryAssigned,
+  showWsfSecretaryOption = true,
 }: {
   onPick: (action: AddAction) => void;
   className?: string;
+  wsfSecretaryAssigned?: boolean;
+  /** When false, hides WSF from the + Add menu (e.g. cell ministers roster page). */
+  showWsfSecretaryOption?: boolean;
 }) {
   return (
     <FormSelect
@@ -24,7 +29,7 @@ export function MinistryCellsAddMenu({
       value=""
       onChange={(event) => {
         const next = event.target.value as AddAction | '';
-        if (next === 'cell-minister' || next === 'provincial-minister') {
+        if (next === 'cell-minister' || next === 'provincial-minister' || next === 'wsf-admin') {
           onPick(next);
         }
       }}
@@ -32,6 +37,11 @@ export function MinistryCellsAddMenu({
       <option value="">+ Add</option>
       <option value="cell-minister">Cell Minister</option>
       <option value="provincial-minister">Provincial Minister</option>
+      {showWsfSecretaryOption ? (
+        <option value="wsf-admin" disabled={wsfSecretaryAssigned}>
+          {wsfSecretaryAssigned ? 'WSF Secretary (assigned)' : 'WSF Secretary / Admin'}
+        </option>
+      ) : null}
     </FormSelect>
   );
 }
@@ -40,28 +50,44 @@ export function MinistryCellsAddMenu({
 export function MinistryCellsManageActions({
   onAddCellMinister,
   onAddProvincialMinister,
+  onAddWsfAdmin,
+  wsfSecretaryAssigned = false,
   showMinisterActions = true,
 }: {
   onAddCellMinister: () => void;
   onAddProvincialMinister: () => void;
+  onAddWsfAdmin?: () => void;
+  wsfSecretaryAssigned?: boolean;
   showMinisterActions?: boolean;
 }) {
   if (!showMinisterActions) return null;
   return (
     <>
-      <div className="md:hidden">
-        <MinistryCellsAddMenu
-          onPick={(action) => {
-            if (action === 'cell-minister') onAddCellMinister();
-            else onAddProvincialMinister();
-          }}
-        />
-      </div>
-      <div className="hidden flex-wrap items-center gap-2 md:flex">
+      <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
+        {onAddWsfAdmin !== undefined ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-9 shrink-0 whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm"
+            data-testid="new-wsf-admin-btn"
+            disabled={wsfSecretaryAssigned}
+            title={
+              wsfSecretaryAssigned
+                ? 'Only one WSF Secretary / Admin per church. Manage roles in Church Staff if you need to change assignee.'
+                : undefined
+            }
+            onClick={() => {
+              if (!wsfSecretaryAssigned) onAddWsfAdmin?.();
+            }}
+          >
+            <Plus className="mr-1.5 h-4 w-4 shrink-0" />
+            New WSF Admin
+          </Button>
+        ) : null}
         <Button
           size="sm"
           variant="outline"
-          className="h-9"
+          className="h-9 shrink-0 whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm"
           data-testid="new-provincial-min-btn"
           onClick={onAddProvincialMinister}
         >
@@ -70,7 +96,7 @@ export function MinistryCellsManageActions({
         </Button>
         <Button
           size="sm"
-          className="h-9"
+          className="h-9 shrink-0 whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm"
           data-testid="new-cell-min-btn"
           onClick={onAddCellMinister}
         >

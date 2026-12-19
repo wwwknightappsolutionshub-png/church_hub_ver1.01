@@ -1,20 +1,60 @@
+@import 'driver.js/dist/driver.css';
+
+/* Module tours — high-visibility highlight (driver.js) */
+.driver-active-element {
+  outline: 3px solid hsl(var(--secondary)) !important;
+  outline-offset: 3px;
+  box-shadow:
+    0 0 0 6px hsl(var(--secondary) / 0.35),
+    0 0 24px 4px hsl(var(--primary) / 0.45) !important;
+  animation: module-tour-target-pulse 1.25s ease-in-out infinite;
+}
+
+@keyframes module-tour-target-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 4px hsl(var(--secondary) / 0.3),
+      0 0 16px 2px hsl(var(--primary) / 0.35);
+  }
+  50% {
+    box-shadow:
+      0 0 0 8px hsl(var(--secondary) / 0.45),
+      0 0 28px 6px hsl(var(--primary) / 0.55);
+  }
+}
+
+.church-hub-module-tour-popover {
+  max-width: min(22rem, calc(100vw - 2rem));
+}
+
+.church-hub-module-tour-popover .driver-popover-title {
+  font-weight: 700;
+  color: hsl(var(--foreground));
+}
+
+.church-hub-module-tour-popover .driver-popover-description {
+  color: hsl(var(--muted-foreground));
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* Typography: Montserrat (body/UI) + Anek Latin (headings) only. */
+/* Typography: Anek Latin (global UI). */
 
 @layer base {
   :root {
-    --font-montserrat: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
     --font-anek: 'Anek Latin', ui-sans-serif, system-ui, sans-serif;
-    --font-sans: var(--font-montserrat);
+    --font-sans: var(--font-anek);
     --font-display: var(--font-anek);
-    --font-mono: var(--font-montserrat);
+    --font-mono: var(--font-anek);
     --background: 40 20% 98%;
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;
     --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
     --primary: 234 56% 42%;
     --primary-foreground: 0 0% 100%;
     --secondary: 43 74% 49%;
@@ -42,6 +82,8 @@
     --foreground: 220 20% 96%;
     --card: 222 40% 9%;
     --card-foreground: 220 20% 96%;
+    --popover: 222 40% 9%;
+    --popover-foreground: 220 20% 96%;
     --primary: 234 70% 62%;
     --primary-foreground: 222 47% 6%;
     --secondary: 43 74% 55%;
@@ -95,6 +137,46 @@
 
   *::-webkit-scrollbar-thumb:hover {
     background-color: hsl(var(--muted-foreground) / 0.45);
+  }
+
+  .overflow-auto,
+  .overflow-x-auto,
+  .overflow-y-auto {
+    scrollbar-gutter: stable;
+  }
+
+  .tab-scroll-hide {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    scrollbar-gutter: auto;
+    touch-action: pan-x pinch-zoom;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .tab-scroll-hide::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  table thead[class*='sticky'] {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    isolation: isolate;
+    background-color: hsl(var(--muted));
+    box-shadow: 0 1px 0 hsl(var(--border));
+  }
+
+  table thead[class*='sticky'] th {
+    position: sticky;
+    top: 0;
+    z-index: 11;
+    background-color: hsl(var(--muted));
+    background-clip: padding-box;
+    color: hsl(var(--foreground));
+    backdrop-filter: none;
   }
 
   .sidebar-scroll,

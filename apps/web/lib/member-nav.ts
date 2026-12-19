@@ -34,7 +34,7 @@ import {
   Users,
   Lightbulb,
 } from 'lucide-react';
-import type { ChurchTenantModulesMap } from '@church-hub/shared-types';
+import { DISCIPLESHIP_CLASS_SECTIONS, type ChurchTenantModulesMap } from '@church-hub/shared-types';
 import type { ModuleGateAccess, ModuleGateType } from '@/lib/module-gates';
 import { filterNavByTenantModules } from '@/lib/tenant-modules';
 
@@ -52,6 +52,8 @@ export interface DashboardNavItem {
   requiresPastor?: boolean;
   /** Church ADMIN user role only */
   requiresChurchAdmin?: boolean;
+  /** Church ADMIN or PASTOR (leadership reports inbox) */
+  requiresLeadershipReports?: boolean;
   /** Church admin, pastor, or department unit leader/admin */
   requiresDepartmentTools?: boolean;
   /** Pending CHOP pool count (admin/pastor inbox). */
@@ -170,16 +172,16 @@ export const STAFF_LEADERSHIP_NAV: DashboardNavItem[] = [
     requiresChurchLeadership: true,
   },
   {
-    href: '/dashboard/admin-reports',
-    label: 'Admin Reports',
-    icon: Inbox,
-    requiresChurchAdmin: true,
+    href: '/dashboard/service-unit-reporting',
+    label: 'Service Unit Reporting',
+    icon: ClipboardList,
+    requiresLeadershipReports: true,
   },
   {
-    href: '/dashboard/pastor-reports',
-    label: 'Pastor Reports',
-    icon: Radio,
-    requiresPastor: true,
+    href: '/dashboard/church-reports',
+    label: 'Church reports',
+    icon: Inbox,
+    requiresLeadershipReports: true,
   },
   { href: '/dashboard/staff', label: 'Church Officers', icon: UserCog, requiresStaffManage: true },
   { href: '/dashboard/communications', label: 'Communication Hub', icon: Radio },
@@ -230,13 +232,9 @@ export const WORKFORCE_LEADER_NAV: DashboardNavItem[] = [
   { href: '/dashboard/settings', label: 'Settings', icon: Settings },
 ];
 
-export const DISCIPLESHIP_SECTION_CODE: Record<string, string> = {
-  'winning-foundation': 'WINNING_FOUNDATION',
-  baptism: 'BAPTISM',
-  bcc: 'BCC',
-  ldc: 'LDC',
-  lcc: 'LCC',
-};
+export const DISCIPLESHIP_SECTION_CODE: Record<string, string> = Object.fromEntries(
+  DISCIPLESHIP_CLASS_SECTIONS.map((section) => [section.id, section.code]),
+);
 
 export function canSeeDiscipleshipMenu(input: {
   isChurchStaff?: boolean;
@@ -286,7 +284,7 @@ export function applyModuleGrantNav(
       !grantCovers(grants.deny, item.href),
   );
   const present = new Set(visible.map((item) => item.href));
-  const catalog = [...MEMBER_WORK_NAV, ...OPEN_MEMBER_NAV, ...STAFF_LEADERSHIP_NAV];
+  const catalog = [...MEMBER_WORK_NAV, ...OPEN_MEMBER_NAV];
   const extras = grants.allow
     .filter((key) => key !== '/dashboard/discipleship' && !grantCovers(grants.deny, key) && !present.has(key))
     .flatMap((key) => {
@@ -296,13 +294,11 @@ export function applyModuleGrantNav(
   return [...extras, ...visible];
 }
 
-export const DISCIPLESHIP_NAV: DashboardNavItem[] = [
-  { href: '/dashboard/discipleship/winning-foundation', label: 'Winning Foundation', icon: BookOpen },
-  { href: '/dashboard/discipleship/baptism', label: 'Baptism', icon: BookOpen },
-  { href: '/dashboard/discipleship/bcc', label: 'BCC', icon: BookOpen },
-  { href: '/dashboard/discipleship/ldc', label: 'LDC', icon: BookOpen },
-  { href: '/dashboard/discipleship/lcc', label: 'LCC', icon: BookOpen },
-];
+export const DISCIPLESHIP_NAV: DashboardNavItem[] = DISCIPLESHIP_CLASS_SECTIONS.map((section) => ({
+  href: `/dashboard/discipleship/${section.id}`,
+  label: section.label,
+  icon: BookOpen,
+}));
 
 /** Cell minister workspace (primary minister, assistant, secretary). */
 export const CELL_MINISTER_NAV: DashboardNavItem[] = [
@@ -321,7 +317,23 @@ export const CELL_MINISTER_NAV: DashboardNavItem[] = [
   { href: '/dashboard/settings', label: 'Settings', icon: Settings },
 ];
 
-/** @deprecated Use CELL_MINISTER_NAV; `/dashboard/wsf` redirects to cell-minister. */
+/** Org ministers (provincial / district / zonal JWT) — Ministry/Cells hub without command centre. */
+export const MINISTRY_CELLS_ORG_NAV: DashboardNavItem[] = [
+  { href: '/dashboard/ministry-cells', label: 'Ministry/Cells', icon: Network, exact: true },
+  { href: '/dashboard/profile', label: 'Profile', icon: UserCircle },
+  { href: '/dashboard/settings', label: 'Settings', icon: Settings },
+];
+
+/** WSF Secretary / WSF Lead Pastor — command centre + full Ministry/Cells hub. */
+export const WSF_OPERATIONS_NAV: DashboardNavItem[] = [
+  { href: '/dashboard/wsf', label: 'Command Centre', icon: LayoutDashboard, exact: true },
+  { href: '/dashboard/ministry-cells', label: 'Ministry/Cells', icon: Network },
+  { href: '/dashboard/ministry-cells/ministers', label: 'Cell Ministers', icon: UserPlus },
+  { href: '/dashboard/profile', label: 'Profile', icon: UserCircle },
+  { href: '/dashboard/settings', label: 'Settings', icon: Settings },
+];
+
+/** @deprecated Use CELL_MINISTER_NAV or WSF_OPERATIONS_NAV. */
 export const WSF_LEADER_NAV: DashboardNavItem[] = CELL_MINISTER_NAV;
 
 export const ESTABLISHMENT_UNIT_LEADER_NAV: DashboardNavItem[] = [
@@ -372,6 +384,13 @@ export function filterStaffNav(
   const roleFiltered = items.filter((item) => {
     if (item.requiresChurchAdmin && !opts.isChurchAdmin) return false;
     if (item.requiresPastor && !opts.isPastor) return false;
+    if (
+      item.requiresLeadershipReports &&
+      !opts.isChurchAdmin &&
+      !opts.isPastor
+    ) {
+      return false;
+    }
     if (item.requiresChurchLeadership && !opts.isChurchLeadership) return false;
     if (item.requiresStaffManage && !opts.canManageStaff) return false;
     if (item.requiresDepartmentTools && !opts.canAccessDepartmentTools) return false;

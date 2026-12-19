@@ -12,7 +12,7 @@ import {
 } from 'recharts';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
-const chartTick = { fontSize: 11, fontFamily: 'Montserrat' };
+const chartTick = { fontSize: 11, fontFamily: 'Anek Latin' };
 
 function ChartCard({
   title,

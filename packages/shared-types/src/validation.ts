@@ -411,6 +411,7 @@ export type RegisterVerifyInput = z.infer<typeof RegisterVerifySchema>;
 export const LoginCredentialsSchema = z.object({
   email: emailSchema,
   password: z.string().min(1).max(128),
+  churchSlug: z.string().trim().min(1).max(64).optional(),
 });
 export type LoginCredentialsInput = z.infer<typeof LoginCredentialsSchema>;
 
@@ -435,6 +436,11 @@ export const CHURCH_ASSIGNABLE_ROLE_VALUES = [
   'ASSISTANT_PASTOR',
   'LEADER',
   'PROVINCIAL_LEADER',
+  'WSF_LEAD_PASTOR',
+  'WSF_ADMIN',
+  'WSF_PROVINCIAL_MINISTER',
+  'WSF_DISTRICT_MINISTER',
+  'WSF_ZONAL_MINISTER',
   'MEMBER',
   'DRIVER',
 ] as const;
@@ -553,6 +559,16 @@ export const CreatePlatformChurchSchema = z.object({
     })
     .pipe(z.union([z.string().max(64), z.undefined()])),
   isActive: z.boolean().optional(),
+}).superRefine((data, ctx) => {
+  const admin = data.adminEmail?.trim().toLowerCase();
+  const pastor = data.pastorEmail?.trim().toLowerCase();
+  if (admin && pastor && admin === pastor) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Pastor email must be different from admin email',
+      path: ['pastorEmail'],
+    });
+  }
 });
 export type CreatePlatformChurchInput = z.infer<typeof CreatePlatformChurchSchema>;
 
@@ -643,6 +659,15 @@ export const UpdateCellBranchSchema = z.object({
       if (v === undefined) return undefined;
       if (v === null) return null;
       const s = sanitizeText(v, 64);
+      return s || null;
+    })
+    .optional(),
+  zoneOrgUnitId: z
+    .union([z.string().uuid(), z.literal(''), z.null(), z.undefined()])
+    .transform((v) => {
+      if (v === undefined) return undefined;
+      if (v === null) return null;
+      const s = typeof v === 'string' ? v.trim() : '';
       return s || null;
     })
     .optional(),

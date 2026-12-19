@@ -20,6 +20,11 @@ export const CHURCH_ASSIGNABLE_ROLES = [
   'ASSISTANT_PASTOR',
   'LEADER',
   'PROVINCIAL_LEADER',
+  'WSF_LEAD_PASTOR',
+  'WSF_ADMIN',
+  'WSF_PROVINCIAL_MINISTER',
+  'WSF_DISTRICT_MINISTER',
+  'WSF_ZONAL_MINISTER',
   'MEMBER',
   'DRIVER',
 ] as const;
@@ -160,4 +165,9 @@ export class UpdateChurchStaffDto {
   @ArrayMaxSize(1)
   @IsUUID('4', { each: true })
   serviceUnitIds?: string[];
+}
+
+export class AssignWsfSecretaryDto {
+  @IsUUID('4')
+  userId!: string;
 }

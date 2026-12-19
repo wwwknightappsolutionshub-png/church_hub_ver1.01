@@ -13,7 +13,7 @@ export function parseLoadEnv() {
 
 export function requireToken(TOKEN) {
   if (!TOKEN) {
-    console.error('Set ACCESS_TOKEN (JWT from POST /api/v1/auth/login)');
+    console.error('Set ACCESS_TOKEN (JWT from POST /api/v1/auth/shortpush)');
     process.exit(1);
   }
 }

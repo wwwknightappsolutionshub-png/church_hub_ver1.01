@@ -22,14 +22,17 @@ import type {
 } from './dto/church-chop-attendance.dto';
 import { canViewChopAttendanceAnalytics } from './chop-attendance-authz';
 import { ChopSubmitAccessService } from './chop-submit-access.service';
+import {
+  CHOP_DATE_DENIED,
+  CHOP_SUBMIT_FUTURE_DAYS,
+  CHOP_SUBMIT_PAST_DAYS,
+} from '../../common/church-chop-submit-bounds';
 
 const CHURCH_STAFF_ROLES = ['ADMIN', 'PASTOR'] as const;
-/** Members may only submit for recent dates; corrections are admin/pastor via PATCH. */
-const MEMBER_SUBMIT_PAST_DAYS = 14;
-const MEMBER_SUBMIT_FUTURE_DAYS = 1;
-/** Staff backfill window — wider than members; prevents unbounded historical pollution. */
-const STAFF_SUBMIT_PAST_DAYS = 730;
-const STAFF_SUBMIT_FUTURE_DAYS = 7;
+const MEMBER_SUBMIT_PAST_DAYS = CHOP_SUBMIT_PAST_DAYS;
+const MEMBER_SUBMIT_FUTURE_DAYS = CHOP_SUBMIT_FUTURE_DAYS;
+const STAFF_SUBMIT_PAST_DAYS = CHOP_SUBMIT_PAST_DAYS;
+const STAFF_SUBMIT_FUTURE_DAYS = CHOP_SUBMIT_FUTURE_DAYS;
 
 export type ChopAuthzContext = {
   route?: string;
@@ -80,8 +83,11 @@ export class ChurchChopAttendanceService {
     }
     const staff = await this.chopSubmitAccess.isChurchStaff(userId, churchId);
     if (!staff) {
+      const minDate = addDaysToDateOnly(today, -1);
       return {
         today,
+        minDate,
+        maxDate: today,
         meetingDate: dateOnly,
         alreadyRecorded: false,
         existingId: null as string | null,
@@ -92,8 +98,11 @@ export class ChurchChopAttendanceService {
       where: { churchId, meetingDate },
       select: { id: true },
     });
+    const minDate = addDaysToDateOnly(today, -1);
     return {
       today,
+      minDate,
+      maxDate: today,
       meetingDate: dateOnly,
       alreadyRecorded: Boolean(existing),
       existingId: existing?.id ?? null,
@@ -292,6 +301,12 @@ export class ChurchChopAttendanceService {
         'At least one of male, female, or children count must be greater than zero.',
       );
     }
+    if (
+      counts.testifiersCount != null &&
+      counts.testifiersCount > total
+    ) {
+      throw new BadRequestException('Testifiers cannot exceed total present.');
+    }
   }
 
   private async assertMemberSubmitDateAllowed(churchId: string, dateOnly: string) {
@@ -324,9 +339,7 @@ export class ChurchChopAttendanceService {
     const min = addDaysToDateOnly(today, -bounds.pastDays);
     const max = addDaysToDateOnly(today, bounds.futureDays);
     if (!isDateOnlyInInclusiveRange(dateOnly, min, max)) {
-      throw new BadRequestException(
-        `${bounds.audience} may only submit CHOP attendance for dates between ${min} and ${max} (church local time).`,
-      );
+      throw new BadRequestException(CHOP_DATE_DENIED);
     }
   }
 

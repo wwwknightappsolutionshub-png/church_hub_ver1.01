@@ -13,6 +13,7 @@ import { EmailAdapter } from '../notifications/adapters/email.adapter';
 import { buildMarketingTrialWelcomeEmail } from './marketing-trial-email';
 import { normalizeEmailKey, parseNameFromEmailLocalPart } from './parse-email-name';
 import { AuthAccessLimitService } from '../auth/auth-access-limit.service';
+import { APP_PATHS, signInUrl } from '@church-hub/shared-types';
 
 const TRIAL_TTL_HOURS = 48;
 const EXISTING_ACCOUNT_MESSAGE =
@@ -105,7 +106,7 @@ export class MarketingTrialService {
       },
     });
 
-    const loginUrl = `${this.appUrl()}/login?trial=${encodeURIComponent(rawToken)}`;
+    const loginUrl = signInUrl(this.appUrl(), { trial: rawToken });
     const mail = buildMarketingTrialWelcomeEmail({
       firstName,
       loginUrl,
@@ -174,7 +175,7 @@ export class MarketingTrialService {
       email: lead.email,
       firstName: lead.firstName,
       lastName: lead.lastName,
-      redirectTo: '/register',
+      redirectTo: APP_PATHS.register,
     };
   }
 

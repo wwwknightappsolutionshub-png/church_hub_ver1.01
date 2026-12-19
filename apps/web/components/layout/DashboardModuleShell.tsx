@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import type { ModuleTourId } from '@church-hub/shared-types';
 import { cn } from '@/lib/utils';
 import {
   EnterpriseHero,
@@ -26,6 +27,7 @@ export function DashboardModuleShell({
   tabAriaLabel,
   tabNav,
   tabSingleRow,
+  moduleTourId,
   children,
   contentClassName,
 }: {
@@ -41,6 +43,7 @@ export function DashboardModuleShell({
   /** Custom tab navigation (replaces default EnterpriseTabNav when provided). */
   tabNav?: ReactNode;
   tabSingleRow?: boolean;
+  moduleTourId?: ModuleTourId;
   children: ReactNode;
   contentClassName?: string;
 }) {
@@ -52,6 +55,7 @@ export function DashboardModuleShell({
         description={description}
         badge={badge}
         actions={actions}
+        moduleTourId={moduleTourId}
       />
       {tabNav}
       {!tabNav && tabs && activeTab !== undefined && onTabChange && (

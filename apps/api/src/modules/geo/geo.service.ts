@@ -75,6 +75,26 @@ export class GeoService {
     };
   }
 
+  /** Human-readable UK address line for cell membership leads. */
+  formatPostcodeAddress(lookup: PostcodeLookupResult): string {
+    const parts = [
+      lookup.adminDistrict,
+      lookup.parish,
+      lookup.region,
+      lookup.postcode,
+    ].filter(Boolean);
+    return parts.join(', ');
+  }
+
+  async resolveAddressLine(rawPostcode: string): Promise<string | null> {
+    try {
+      const lookup = await this.lookupPostcode(rawPostcode);
+      return this.formatPostcodeAddress(lookup);
+    } catch {
+      return null;
+    }
+  }
+
   async autocompletePostcode(partial: string): Promise<string[]> {
     const q = sanitizeUkPostcode(partial).replace(/\s+/g, '');
     if (q.length < 2 || q.length > 8) return [];

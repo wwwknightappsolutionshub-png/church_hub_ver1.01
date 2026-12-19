@@ -17,8 +17,51 @@ function rejectOversizedContactBody(url: string, buf: Buffer) {
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
+  if (isProdEnv()) {
+    const debug = (process.env.DEBUG ?? '').trim().toLowerCase();
+    if (debug && debug !== '0' && debug !== 'false' && debug !== 'off') {
+      throw new Error('DEBUG must be disabled when NODE_ENV=production');
+    }
+    process.env.DEBUG = '';
+  }
+
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.disable('x-powered-by');
+
+  app.use((req: import('express').Request, res: import('express').Response, next: import('express').NextFunction) => {
+    const raw = req.originalUrl ?? req.url ?? '';
+    let pathOnly = raw.split('?')[0] ?? '';
+    try {
+      pathOnly = decodeURIComponent(pathOnly);
+    } catch {
+      res.status(400).end();
+      return;
+    }
+    const lower = pathOnly.toLowerCase();
+    if (
+      lower.includes('/.') ||
+      lower.includes('%2e') ||
+      /^\/\.env/i.test(lower) ||
+      lower.includes('/.git')
+    ) {
+      res.status(404).end();
+      return;
+    }
+    next();
+  });
+
+  app.use(
+    '/api/v1/uploads',
+    (
+      _req: import('express').Request,
+      res: import('express').Response,
+      next: import('express').NextFunction,
+    ) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      next();
+    },
+  );
 
   app.useBodyParser('json', {
     limit: '12mb',
@@ -76,8 +119,7 @@ async function bootstrap() {
   app.setGlobalPrefix('api/v1');
 
   const isProd = isProdEnv();
-  const swaggerEnabled =
-    !isProd || process.env.ENABLE_SWAGGER === 'true' || process.env.ENABLE_SWAGGER === '1';
+  const swaggerEnabled = !isProd;
 
   if (swaggerEnabled) {
     const swaggerConfig = new DocumentBuilder()

@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { UpdateCellProvinceSchema } from '@church-hub/shared-types';
 import { api } from '@/lib/api';
 import { filterPhoneTyping, flexiblePhoneFormatError } from '@/lib/contact-validation';
+import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { CellDeputyAssignPanel } from '@/components/ministry-cells/CellDeputyAssignPanel';
 import type { CellProvinceRow } from '@/components/ministry-cells/types';
@@ -13,6 +14,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FormSelect } from '@/components/ui/form-select';
+import {
+  DashboardOverlayPortal,
+  DASHBOARD_OVERLAY_SCROLL_CN,
+  dashboardOverlaySheetClassName,
+  dashboardSheetPanelClassName,
+} from '@/components/ui/dashboard-overlay-portal';
 
 type LeaderCandidate = { id: string; name: string; email: string; phone?: string | null };
 
@@ -93,14 +100,16 @@ export function ProvinceEditPanel({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
+    <DashboardOverlayPortal open lockScroll>
+      <div className={dashboardOverlaySheetClassName()} onClick={onClose}>
       <div
-        className="flex max-h-[min(94vh,40rem)] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-background shadow-xl sm:rounded-2xl"
+        className={dashboardSheetPanelClassName('max-w-lg sm:max-h-[min(94vh,40rem)]')}
         role="dialog"
         aria-modal="true"
         aria-labelledby="province-edit-title"
+        onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-4 py-3">
           <div>
             <h2 id="province-edit-title" className="text-base font-semibold">
               Edit province
@@ -113,7 +122,10 @@ export function ProvinceEditPanel({
           </Button>
         </div>
 
-        <form className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" onSubmit={(e) => void save(e)}>
+        <form
+          className={cn('space-y-3 p-4', DASHBOARD_OVERLAY_SCROLL_CN)}
+          onSubmit={(e) => void save(e)}
+        >
           <div className="space-y-1">
             <Label htmlFor="edit-province-name">Province name</Label>
             <Input
@@ -172,16 +184,17 @@ export function ProvinceEditPanel({
               Save changes
             </Button>
           </div>
+          <div className="border-t border-border pt-4">
+            <CellDeputyAssignPanel
+              scope="province"
+              scopeId={province.id}
+              canAssign
+              onChanged={onSaved}
+            />
+          </div>
         </form>
-        <div className="border-t border-border p-4">
-          <CellDeputyAssignPanel
-            scope="province"
-            scopeId={province.id}
-            canAssign
-            onChanged={onSaved}
-          />
-        </div>
       </div>
     </div>
+    </DashboardOverlayPortal>
   );
 }

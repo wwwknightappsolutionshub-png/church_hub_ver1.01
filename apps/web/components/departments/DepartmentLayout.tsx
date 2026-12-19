@@ -6,6 +6,11 @@ import { ChevronDown, ChevronRight, Layers, Menu, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import {
+  DashboardOverlayPortal,
+  DASHBOARD_OVERLAY_Z,
+  DASHBOARD_OVERLAY_SCROLL_CN,
+} from '@/components/ui/dashboard-overlay-portal';
 
 export interface DepartmentTabItem {
   id: string;
@@ -260,14 +265,15 @@ export function DepartmentLayout({
       </div>
 
       {mobileNavOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <DashboardOverlayPortal open lockScroll>
+        <div className={cn('fixed inset-0 lg:hidden', DASHBOARD_OVERLAY_Z)}>
           <button
             type="button"
             className="absolute inset-0 bg-background/70 backdrop-blur-sm"
             aria-label="Close navigation"
             onClick={() => setMobileNavOpen(false)}
           />
-          <div className="absolute inset-y-0 left-0 flex w-[min(100%,320px)] flex-col bg-card shadow-xl">
+          <div className="absolute inset-y-0 left-0 flex w-[min(100%,320px)] flex-col bg-card shadow-xl pb-[env(safe-area-inset-bottom)]">
             <div className="flex items-center justify-between border-b px-4 py-3">
               <div>
                 <p className="text-sm font-semibold">{title}</p>
@@ -277,9 +283,12 @@ export function DepartmentLayout({
                 <X className="h-4 w-4" />
               </Button>
             </div>
-            <div className="flex-1 overflow-y-auto p-4">{sidebar(() => setMobileNavOpen(false))}</div>
+            <div className={cn('flex-1 p-4', DASHBOARD_OVERLAY_SCROLL_CN)}>
+              {sidebar(() => setMobileNavOpen(false))}
+            </div>
           </div>
         </div>
+        </DashboardOverlayPortal>
       ) : null}
     </div>
   );

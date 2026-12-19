@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { releasedUserEmail } from './released-identity.util';
 
 /**
  * Remove ministry and leadership assignments when a member is soft-deleted.
@@ -58,7 +59,12 @@ export async function detachMemberAssignments(
     await tx.userRole.deleteMany({ where: { userId } });
     await tx.user.updateMany({
       where: { id: userId, churchId },
-      data: { isActive: false },
+      data: {
+        isActive: false,
+        email: releasedUserEmail(userId),
+        phone: null,
+        phoneNormalized: null,
+      },
     });
   }
 
@@ -68,6 +74,13 @@ export async function detachMemberAssignments(
     where: { id: memberId },
     data: {
       deletedAt: new Date(),
+      userId: null,
+      email: null,
+      workEmail: null,
+      phone: null,
+      homePhone: null,
+      workPhone: null,
+      cellPhone: null,
       roles: { set: [] },
     },
   });

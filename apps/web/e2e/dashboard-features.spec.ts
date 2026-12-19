@@ -49,7 +49,7 @@ test.describe('Dashboard feature UI', () => {
   });
 
   test('admin reports urgency strip', async ({ page }) => {
-    await page.goto('/dashboard/admin-reports');
+    await page.goto('/dashboard/church-reports');
     await expect(page.getByTestId('reports-urgency-strip')).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('Critical')).toBeVisible();
     await expect(page.getByText('High')).toBeVisible();

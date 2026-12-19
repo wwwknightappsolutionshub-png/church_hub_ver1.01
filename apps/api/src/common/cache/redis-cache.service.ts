@@ -73,6 +73,26 @@ export class RedisCacheService implements OnModuleDestroy {
     return JSON.parse(entry.value) as T;
   }
 
+  /** True when this process wins the first claim in the TTL window (Redis SET NX or memory equivalent). */
+  async setIfAbsent(key: string, ttlSeconds = DEFAULT_TTL_SEC): Promise<boolean> {
+    if (this.redis && this.redisReady) {
+      try {
+        const result = await this.redis.set(key, '1', 'EX', ttlSeconds, 'NX');
+        return result === 'OK';
+      } catch {
+        /* fallback */
+      }
+    }
+    this.pruneMemory();
+    const entry = this.memory.get(key);
+    if (entry && entry.expiresAt > Date.now()) return false;
+    this.memory.set(key, {
+      value: '"1"',
+      expiresAt: Date.now() + ttlSeconds * 1000,
+    });
+    return true;
+  }
+
   async set(key: string, value: unknown, ttlSeconds = DEFAULT_TTL_SEC): Promise<void> {
     const payload = JSON.stringify(value);
     if (this.redis && this.redisReady) {
@@ -87,6 +107,29 @@ export class RedisCacheService implements OnModuleDestroy {
       value: payload,
       expiresAt: Date.now() + ttlSeconds * 1000,
     });
+  }
+
+  /** Atomic counter. Refreshes TTL on each bump (sliding window). */
+  async increment(key: string, ttlSeconds: number): Promise<number> {
+    if (this.redis && this.redisReady) {
+      try {
+        const next = await this.redis.incr(key);
+        await this.redis.expire(key, ttlSeconds);
+        return next;
+      } catch {
+        /* fallback */
+      }
+    }
+    this.pruneMemory();
+    const entry = this.memory.get(key);
+    const current =
+      entry && entry.expiresAt > Date.now() ? Number(JSON.parse(entry.value)) || 0 : 0;
+    const next = current + 1;
+    this.memory.set(key, {
+      value: JSON.stringify(next),
+      expiresAt: Date.now() + ttlSeconds * 1000,
+    });
+    return next;
   }
 
   async del(key: string): Promise<void> {

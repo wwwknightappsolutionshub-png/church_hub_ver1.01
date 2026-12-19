@@ -83,14 +83,13 @@ export function BranchLeaderSelect({
     setListOpen(false);
   };
 
-  const showDropdown = listOpen && !disabled && debouncedSearch.length >= 2;
+  const showDropdown = listOpen && !disabled && debouncedSearch.length >= 2 && candidates.length > 0;
 
   return (
-    <div className="relative">
+    <div className="space-y-1">
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
-        className="mt-1"
         value={search}
         onChange={(e) => {
           setSearch(e.target.value);
@@ -109,38 +108,38 @@ export function BranchLeaderSelect({
         aria-controls={`${id}-listbox`}
       />
       {value && !search && selectedLabel ? (
-        <p className="mt-1 text-xs text-muted-foreground">{selectedLabel}</p>
+        <p className="text-xs text-muted-foreground">{selectedLabel}</p>
       ) : null}
       {(isLoading || isFetching) && debouncedSearch.length >= 2 ? (
-        <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+        <p className="flex items-center gap-1 text-xs text-muted-foreground">
           <Loader2 className="h-3 w-3 animate-spin" />
           Searching…
         </p>
       ) : null}
       {!isLoading && debouncedSearch.length > 0 && debouncedSearch.length < 2 ? (
-        <p className="mt-1 text-xs text-muted-foreground">Type at least 2 characters to search.</p>
+        <p className="text-xs text-muted-foreground">Type at least 2 characters to search.</p>
       ) : null}
       {!isLoading &&
       debouncedSearch.length >= 2 &&
       candidates.length === 0 &&
       !isFetching ? (
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           No eligible members found. They may already be a cell minister, Assistant, or Secretary,
           or need a congregant login linked to their member record.
         </p>
       ) : null}
-      {showDropdown && candidates.length > 0 ? (
+      {showDropdown ? (
         <ul
           id={`${id}-listbox`}
           role="listbox"
-          className="absolute z-[140] mt-1 max-h-56 w-full overflow-y-auto rounded-md border border-border bg-popover py-1 shadow-md"
+          className="max-h-56 overflow-y-auto rounded-md border border-border bg-card py-1 text-card-foreground shadow-md"
         >
           {candidates.map((c) => (
             <li key={c.id} role="option" aria-selected={c.id === value}>
               <button
                 type="button"
                 className={cn(
-                  'w-full px-3 py-2 text-left text-sm hover:bg-muted',
+                  'w-full px-3 py-2 text-left text-sm text-foreground hover:bg-muted',
                   c.id === value && 'bg-muted/80 font-medium',
                 )}
                 onMouseDown={(e) => e.preventDefault()}

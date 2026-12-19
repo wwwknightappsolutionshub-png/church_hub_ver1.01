@@ -81,6 +81,14 @@ const MODULE_GUIDE: Record<
     summary: 'Member directory, families, onboarding, and CRUD (staff).',
     howTo: 'Add members, track status (Visitor → Discipled), and manage families from Membership.',
   },
+  chopAttendance: {
+    summary: 'Morning prayer (CHOP) headcount — present, testifiers, and first timers.',
+    howTo: 'Members submit today’s CHOP attendance. Pastors and admins review the register and the submission pool.',
+  },
+  discipleship: {
+    summary: 'Class tracks for Winning Foundation, Baptism, BCC, LDC, and LCC.',
+    howTo: 'Open Discipleship in the sidebar to take roll, assign teachers, and keep each class outline.',
+  },
   churchStaff: {
     summary: 'Invite and manage church staff accounts and roles (admin).',
     howTo: 'Church admins add pastors, leaders, and drivers with appropriate roles under Church staff.',
@@ -101,12 +109,16 @@ const MODULE_GUIDE: Record<
     summary: 'Cell groups — branches, weekly reports, attendance, incidents, teaching manual, and leader messaging.',
     howTo: 'Admins create branches and assign one leader each. Leaders submit weekly reports and message pastors; pastors use Analytics for compliance and growth.',
   },
+  suggestions: {
+    summary: 'Member suggestions and feedback for pastors and church admins.',
+    howTo: 'Members send a suggestion from the Suggestions page. Leadership reviews what the congregation raises.',
+  },
 };
 
 export function buildTenantWelcomeEmail(params: {
   churchName: string;
   churchSlug: string;
-  roleLabel: 'Church Administrator' | 'Pastor';
+  roleLabel: 'Church Administrator' | 'Pastor' | 'Church Pastor & Administrator';
   email: string;
   tempPassword: string;
   loginUrl: string;

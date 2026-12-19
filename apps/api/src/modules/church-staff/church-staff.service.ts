@@ -16,6 +16,7 @@ import { SmsAdapter } from '../notifications/adapters/sms.adapter';
 import { trySendWhatsApp } from '../notifications/try-send-whatsapp';
 import {
   CHURCH_ASSIGNABLE_ROLES,
+  type ChurchAssignableRole,
   CreateChurchStaffDto,
   CreatePastoralOfficerDto,
   UpdateChurchStaffDto,
@@ -144,6 +145,9 @@ export class ChurchStaffService {
 
   async create(churchId: string, actorUserId: string, dto: CreateChurchStaffDto) {
     await this.assertCanCreate(actorUserId, churchId, dto.roles);
+    if (dto.roles.includes('WSF_ADMIN')) {
+      await this.assertWsfSecretarySlotAvailable(churchId);
+    }
     this.assertUnitLeaderAssignment(dto.roles, dto.serviceUnitIds, true);
 
     await this.contactIdentity.assertUnique(churchId, {
@@ -218,6 +222,39 @@ export class ChurchStaffService {
     return this.findOne(churchId, user.id);
   }
 
+  /** Grant WSF Secretary (WSF_ADMIN) to an existing church user from the directory. */
+  async assignWsfSecretary(churchId: string, actorUserId: string, userId: string) {
+    if (userId === actorUserId) {
+      throw new BadRequestException('Use church staff settings to change your own roles');
+    }
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, churchId, isActive: true },
+      include: { roles: { include: { role: true } } },
+    });
+    if (!user) throw new NotFoundException('User not found in this church');
+    const current = user.roles.map((r) => r.role.name);
+    this.assertStaffRoleGrantTarget(current);
+    if (current.includes('WSF_ADMIN')) {
+      throw new ConflictException('This person is already a WSF Secretary');
+    }
+    if (current.includes('WSF_LEAD_PASTOR')) {
+      throw new BadRequestException('WSF Lead Pastor already has full command centre access');
+    }
+    await this.assertWsfSecretarySlotAvailable(churchId, userId);
+    await this.assertCanCreate(actorUserId, churchId, ['WSF_ADMIN']);
+    const merged = [...new Set([...current, 'WSF_ADMIN'])] as ChurchAssignableRole[];
+    await this.assertCanModify(actorUserId, churchId, user, merged);
+    const updated = await this.update(churchId, userId, actorUserId, { roles: merged });
+    await this.securityAudit.append({
+      churchId,
+      actorId: actorUserId,
+      action: 'STAFF_WSF_SECRETARY_ASSIGNED',
+      targetType: 'User',
+      targetId: userId,
+    });
+    return updated;
+  }
+
   /** Church Officers page — admin-only; pastor or assistant pastor role only. */
   async createPastoralOfficer(
     churchId: string,
@@ -225,6 +262,11 @@ export class ChurchStaffService {
     dto: CreatePastoralOfficerDto,
   ) {
     await this.assertChurchAdmin(actorUserId, churchId);
+    if (dto.role === 'PASTOR') {
+      throw new BadRequestException(
+        'Lead pastor accounts are created at tenant setup. Add an assistant pastor here, or use Staff for other roles.',
+      );
+    }
     return this.create(churchId, actorUserId, {
       email: dto.email,
       password: dto.password,
@@ -337,6 +379,10 @@ export class ChurchStaffService {
       },
     });
     if (!user) throw new NotFoundException('Staff user not found');
+
+    if (dto.roles?.length) {
+      this.assertStaffRoleGrantTarget(user.roles.map((r) => r.role.name));
+    }
 
     await this.assertCanModify(actorUserId, churchId, user, dto.roles);
 
@@ -562,11 +608,45 @@ export class ChurchStaffService {
     return { success: true, deleted: true };
   }
 
+  /** Lead PASTOR+ADMIN dual role is platform provisioning only — block privilege cloning via church APIs. */
+  private assertStaffRoleGrantTarget(roleNames: string[]) {
+    if (roleNames.includes('PLATFORM_ADMIN')) {
+      throw new ForbiddenException('Cannot grant church staff roles to a platform admin account');
+    }
+  }
+
+  private assertNoChurchGrantedPastorAdminBundle(roles: string[]) {
+    if (roles.includes('PASTOR') && roles.includes('ADMIN')) {
+      throw new BadRequestException(
+        'Lead pastor with church administrator access is provisioned at tenant setup only. Create an assistant pastor or a separate administrator.',
+      );
+    }
+  }
+
+  /** At most one active WSF_ADMIN (WSF Secretary) per church. */
+  private async assertWsfSecretarySlotAvailable(churchId: string, exceptUserId?: string) {
+    const existing = await this.prisma.user.findFirst({
+      where: {
+        churchId,
+        isActive: true,
+        ...(exceptUserId ? { id: { not: exceptUserId } } : {}),
+        roles: { some: { role: { name: 'WSF_ADMIN' } } },
+      },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException(
+        'This church already has a WSF Secretary. Only one WSF Secretary / Admin is allowed.',
+      );
+    }
+  }
+
   private async assertCanCreate(
     actorUserId: string,
     churchId: string,
     roles: string[],
   ) {
+    this.assertNoChurchGrantedPastorAdminBundle(roles);
     const actor = await this.prisma.user.findFirst({
       where: { id: actorUserId, churchId },
       include: { roles: { include: { role: true } } },
@@ -575,6 +655,15 @@ export class ChurchStaffService {
 
     const actorNames = actor.roles.map((r) => r.role.name);
     if (actorNames.includes('ADMIN')) return;
+
+    if (
+      actorNames.includes('WSF_ADMIN') &&
+      !actorNames.includes('PASTOR') &&
+      roles.length === 1 &&
+      roles[0] === 'WSF_PROVINCIAL_MINISTER'
+    ) {
+      return;
+    }
 
     if (!actorNames.includes('PASTOR')) {
       throw new ForbiddenException('Only pastors and church admins may add staff');
@@ -616,6 +705,8 @@ export class ChurchStaffService {
 
     const actorNames = actor.roles.map((r) => r.role.name);
     const targetNames = target.roles.map((r) => r.role.name);
+    const effectiveRoles = newRoles ?? targetNames;
+    this.assertNoChurchGrantedPastorAdminBundle(effectiveRoles);
 
     if (actorNames.includes('ADMIN')) return;
 
@@ -655,7 +746,9 @@ export class ChurchStaffService {
     firstName: string,
     lastName: string,
   ) {
-    const existing = await this.prisma.member.findUnique({ where: { userId } });
+    const existing = await this.prisma.member.findFirst({
+      where: { userId, churchId, deletedAt: null },
+    });
     if (existing) return existing;
 
     await this.contactIdentity.assertUnique(churchId, {
@@ -778,13 +871,13 @@ export class ChurchStaffService {
     }
 
     if (uniqueIds.length) {
-      const member = await this.prisma.member.findUnique({
-        where: { id: memberId },
+      const member = await this.prisma.member.findFirst({
+        where: { id: memberId, churchId },
         select: { roles: true },
       });
       if (member && !member.roles.includes('LEADER')) {
-        await this.prisma.member.update({
-          where: { id: memberId },
+        await this.prisma.member.updateMany({
+          where: { id: memberId, churchId },
           data: { roles: [...member.roles, 'LEADER'] },
         });
       }

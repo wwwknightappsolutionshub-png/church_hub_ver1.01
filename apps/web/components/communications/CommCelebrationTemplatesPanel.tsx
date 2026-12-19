@@ -24,11 +24,14 @@ export function CommCelebrationTemplatesPanel() {
   const [anniversarySubject, setAnniversarySubject] = useState('');
   const [anniversaryHtml, setAnniversaryHtml] = useState('');
   const [anniversaryAuto, setAnniversaryAuto] = useState(true);
-  const [saving, setSaving] = useState<'BIRTHDAY' | 'ANNIVERSARY' | null>(null);
+  const [cellWelcomeSubject, setCellWelcomeSubject] = useState('');
+  const [cellWelcomeHtml, setCellWelcomeHtml] = useState('');
+  const [saving, setSaving] = useState<'BIRTHDAY' | 'ANNIVERSARY' | 'CELL_WELCOME' | null>(null);
 
   useEffect(() => {
     const b = templates?.find((t) => t.kind === 'BIRTHDAY');
     const a = templates?.find((t) => t.kind === 'ANNIVERSARY');
+    const c = templates?.find((t) => t.kind === 'CELL_WELCOME');
     if (b) {
       setBirthdaySubject(b.subject);
       setBirthdayHtml(b.bodyHtml);
@@ -39,18 +42,47 @@ export function CommCelebrationTemplatesPanel() {
       setAnniversaryHtml(a.bodyHtml);
       setAnniversaryAuto(a.autoSend);
     }
+    if (c) {
+      setCellWelcomeSubject(c.subject);
+      setCellWelcomeHtml(c.bodyHtml);
+    }
   }, [templates]);
 
-  const save = async (kind: 'BIRTHDAY' | 'ANNIVERSARY') => {
+  const save = async (kind: 'BIRTHDAY' | 'ANNIVERSARY' | 'CELL_WELCOME') => {
     setSaving(kind);
     try {
-      await api.patch(`/communications/celebration-templates/${kind.toLowerCase()}`, {
-        subject: kind === 'BIRTHDAY' ? birthdaySubject : anniversarySubject,
-        bodyHtml: kind === 'BIRTHDAY' ? birthdayHtml : anniversaryHtml,
-        autoSend: kind === 'BIRTHDAY' ? birthdayAuto : anniversaryAuto,
-        isActive: true,
+      const payload =
+        kind === 'BIRTHDAY'
+          ? {
+              subject: birthdaySubject,
+              bodyHtml: birthdayHtml,
+              autoSend: birthdayAuto,
+              isActive: true,
+            }
+          : kind === 'ANNIVERSARY'
+            ? {
+                subject: anniversarySubject,
+                bodyHtml: anniversaryHtml,
+                autoSend: anniversaryAuto,
+                isActive: true,
+              }
+            : {
+                subject: cellWelcomeSubject,
+                bodyHtml: cellWelcomeHtml,
+                autoSend: false,
+                isActive: true,
+              };
+      const pathKind = kind === 'CELL_WELCOME' ? 'cell_welcome' : kind.toLowerCase();
+      await api.patch(`/communications/celebration-templates/${pathKind}`, {
+        ...payload,
       });
-      toast.success(`${kind === 'BIRTHDAY' ? 'Birthday' : 'Anniversary'} template saved`);
+      const label =
+        kind === 'BIRTHDAY'
+          ? 'Birthday'
+          : kind === 'ANNIVERSARY'
+            ? 'Anniversary'
+            : 'Cell welcome';
+      toast.success(`${label} template saved`);
       await refetch();
     } catch {
       toast.error('Could not save template');
@@ -156,6 +188,46 @@ export function CommCelebrationTemplatesPanel() {
               data-testid="save-anniversary-template"
             >
               {saving === 'ANNIVERSARY' ? 'Saving…' : 'Save anniversary template'}
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card className="min-w-0 overflow-hidden xl:col-span-2">
+          <CardHeader>
+            <CardTitle className="text-base">Cell membership welcome</CardTitle>
+            <CardDescription>
+              Sent when a cell membership lead is assigned to a cell (if the contact provided an
+              email). Use placeholders: {'{{firstName}}'}, {'{{fullName}}'}, {'{{cellName}}'},
+              {'{{ministerName}}'}, {'{{churchName}}'}.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="min-w-0 space-y-3">
+            <div className="space-y-2">
+              <Label htmlFor="cell-welcome-subject">Subject</Label>
+              <Input
+                id="cell-welcome-subject"
+                value={cellWelcomeSubject}
+                onChange={(e) => setCellWelcomeSubject(e.target.value)}
+              />
+            </div>
+            <div className="min-w-0 space-y-2">
+              <Label htmlFor="cell-welcome-body">Email body</Label>
+              <HtmlRichEditor
+                value={cellWelcomeHtml}
+                onChange={setCellWelcomeHtml}
+                minHeight="min-h-[200px]"
+                placeholder="Edit the template as needed"
+                testId="cell-welcome-template-editor"
+                className="min-w-0"
+              />
+            </div>
+            <Button
+              size="sm"
+              disabled={saving === 'CELL_WELCOME'}
+              onClick={() => save('CELL_WELCOME')}
+              data-testid="save-cell-welcome-template"
+            >
+              {saving === 'CELL_WELCOME' ? 'Saving…' : 'Save cell welcome template'}
             </Button>
           </CardContent>
         </Card>

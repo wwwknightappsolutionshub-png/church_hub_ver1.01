@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ResponsiveDashboardModal } from '@/components/ui/responsive-dashboard-modal';
 import { cn } from '@/lib/utils';
 
 type Mode = 'roster' | 'form';
@@ -30,6 +31,8 @@ interface ChurchMemberOption {
   firstName: string;
   lastName: string;
   email?: string | null;
+  /** Present when the API omits the address (unit admin roster). */
+  hasEmail?: boolean;
   phone?: string | null;
 }
 
@@ -108,7 +111,7 @@ export function UnitLeadershipModal({
     return taken;
   }, [unitMembers]);
 
-  const rosterOptions = useMemo(() => {
+  const rosterOptions = useMemo((): ChurchMemberOption[] => {
     if (variant === 'add-leader') {
       const adminIds = new Set(
         unitMembers.filter((r) => r.unitRole === 'UNIT_ADMIN').map((r) => r.memberId),
@@ -118,7 +121,10 @@ export function UnitLeadershipModal({
     return unitMembers
       .filter((r) => r.unitRole === 'MEMBER' || (!r.leaderId && r.unitRole !== 'UNIT_ADMIN'))
       .filter((r) => r.unitRole !== 'ASSISTANT' && r.unitRole !== 'SECRETARY' && r.unitRole !== 'UNIT_ADMIN')
-      .map((r) => r.member);
+      .map((r) => ({
+        ...r.member,
+        hasEmail: Boolean(r.member.email?.trim()),
+      }));
   }, [variant, churchMembers, unitMembers]);
 
   if (!active) return null;
@@ -182,9 +188,10 @@ export function UnitLeadershipModal({
             return;
           }
         }
-        if (mode === 'roster') {
+        if (mode === 'roster' && (deputiesOnly ? false : deputySlot === 'LEADER')) {
           const selected = rosterOptions.find((m) => m.id === memberId);
-          if (!selected?.email?.trim()) {
+          const memberHasEmail = Boolean(selected?.email?.trim() || selected?.hasEmail);
+          if (!memberHasEmail) {
             toast.error(
               'Selected member needs an email on their profile before they can receive a login invite',
             );
@@ -253,10 +260,10 @@ export function UnitLeadershipModal({
   const body = (
     <div
       className={cn(
-        'flex max-h-[100dvh] w-full flex-col overflow-hidden bg-background',
+        'flex w-full flex-col overflow-hidden bg-background',
         embedded
-          ? 'max-w-2xl rounded-xl border border-border shadow-sm'
-          : 'max-w-lg rounded-t-2xl border border-border shadow-xl sm:rounded-xl',
+          ? 'max-h-[100dvh] max-w-2xl rounded-xl border border-border shadow-sm'
+          : 'max-h-full w-full max-w-lg',
       )}
     >
         <div className="border-b border-border px-4 py-3 sm:px-5">
@@ -340,7 +347,12 @@ export function UnitLeadershipModal({
                     }
                   />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent
+                  position="popper"
+                  side="bottom"
+                  collisionPadding={16}
+                  className="z-[300] max-h-[min(50dvh,280px)]"
+                >
                   {rosterOptions.map((m) => (
                     <SelectItem key={m.id} value={m.id}>
                       {formatMemberName(m)}
@@ -398,7 +410,7 @@ export function UnitLeadershipModal({
           )}
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-border px-4 py-3 sm:px-5">
+        <div className="flex shrink-0 justify-end gap-2 border-t border-border bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
           {!embedded ? (
             <Button type="button" variant="outline" onClick={handleClose}>
               Cancel
@@ -422,15 +434,13 @@ export function UnitLeadershipModal({
   if (embedded) return body;
 
   return (
-    <div
-      className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal
-      onClick={(e) => {
-        if (e.target === e.currentTarget) handleClose();
-      }}
+    <ResponsiveDashboardModal
+      open={open}
+      onClose={handleClose}
+      panelClassName="max-w-lg"
+      aria-label={title}
     >
-      <div onClick={(e) => e.stopPropagation()}>{body}</div>
-    </div>
+      {body}
+    </ResponsiveDashboardModal>
   );
 }

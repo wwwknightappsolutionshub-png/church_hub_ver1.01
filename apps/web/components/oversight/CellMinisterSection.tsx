@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
-import { EnterpriseHero, EnterpriseShell } from '@/components/layout/EnterpriseModuleShell';
+import { EnterpriseContent, EnterpriseHero, EnterpriseShell } from '@/components/layout/EnterpriseModuleShell';
 import { WsfDashboard } from '@/components/oversight/WsfDashboard';
 import { WsfCalendar, WsfConnect, WsfInvite } from '@/components/oversight/WsfPhaseFive';
 import { BranchRollCallPanel } from '@/components/ministry-cells/BranchRollCallPanel';
@@ -70,9 +70,10 @@ export function CellMinisterSection({ section }: { section: Section }) {
   }
 
   return (
-    <EnterpriseShell>
-      <div data-testid={`cell-minister-${section}`}>
+    <EnterpriseShell className="min-w-0">
+      <div data-testid={`cell-minister-${section}`} className="min-w-0">
         <EnterpriseHero eyebrow="Cell Minister" title={copy.title} description={copy.description} />
+        <EnterpriseContent>
         {section === 'overview' ? <WsfDashboard /> : null}
         {section === 'roll-call' ? (
           <BranchLoader>{(id) => <BranchRollCallPanel branchId={id} />}</BranchLoader>
@@ -94,6 +95,7 @@ export function CellMinisterSection({ section }: { section: Section }) {
         {section === 'connect' ? <WsfConnect /> : null}
         {section === 'calendar' ? <WsfCalendar /> : null}
         {section === 'invite' ? <WsfInvite /> : null}
+        </EnterpriseContent>
       </div>
     </EnterpriseShell>
   );

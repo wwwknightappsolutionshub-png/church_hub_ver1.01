@@ -63,7 +63,7 @@ export function FollowUpTable({
 
   if (items.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+      <p className="rounded-xl bg-muted/30 p-8 text-center text-sm text-muted-foreground">
         No people to show in the directory.
       </p>
     );
@@ -98,8 +98,8 @@ export function FollowUpTable({
         )}
       >
         <table className="w-full min-w-0 table-fixed border-collapse text-left text-sm">
-          <thead className="sticky top-0 z-10">
-            <tr className="border-b border-border bg-muted/95 text-xs uppercase tracking-wide text-muted-foreground backdrop-blur-sm">
+          <thead className="sticky top-0 z-10 bg-muted">
+            <tr className="border-b border-border bg-muted text-xs uppercase tracking-wide text-foreground">
               <th className="px-2 py-2.5 font-semibold sm:px-3">Name</th>
               <th className="px-2 py-2.5 font-semibold sm:px-3">Stage</th>
               <th className="hidden px-2 py-2.5 font-semibold lg:table-cell sm:px-3">Phone</th>

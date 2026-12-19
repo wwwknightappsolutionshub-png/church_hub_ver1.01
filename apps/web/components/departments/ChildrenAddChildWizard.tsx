@@ -21,6 +21,10 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { FormSelect } from '@/components/ui/form-select';
+import {
+  DashboardOverlayPortal,
+  dashboardOverlayCenterClassName,
+} from '@/components/ui/dashboard-overlay-portal';
 
 const WIZARD_STEPS = [
   { id: 'personal', label: 'Personal & Class', shortLabel: '1' },
@@ -400,9 +404,11 @@ export function ChildrenAddChildWizard({
 
   if (loadingCatalog || !catalog) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
+      <DashboardOverlayPortal open lockScroll>
+        <div className={dashboardOverlayCenterClassName('bg-black/50')}>
+          <Loader2 className="relative z-10 h-8 w-8 animate-spin text-primary" />
+        </div>
+      </DashboardOverlayPortal>
     );
   }
 

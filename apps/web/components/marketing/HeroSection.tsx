@@ -111,7 +111,7 @@ export function HeroSection() {
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Button size="lg" className="shadow-brand" asChild>
-              <Link href="/register">
+              <Link href="/contact">
                 Start Trial Now
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Link>

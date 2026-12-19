@@ -1,11 +1,19 @@
 import { Layers } from 'lucide-react';
 import {
+  isMinistryCellsHatId,
+  MINISTRY_CELLS_HAT_CELL_MINISTER,
+  MINISTRY_CELLS_HAT_HUB,
+  MINISTRY_CELLS_HAT_WSF_COMMAND,
+  WSF_ORG_MINISTER_ROLE_NAMES,
+} from '@church-hub/shared-types';
+import {
   WORKFORCE_LEADER_NAV,
   CELL_MINISTER_NAV,
+  WSF_OPERATIONS_NAV,
+  MINISTRY_CELLS_ORG_NAV,
   type DashboardNavItem,
 } from '@/lib/member-nav';
 import { isWorkforceOversightUnitName, menuModeForUnitName } from '@/lib/unit-menu-profile';
-import { CELL_MINISTER_SWITCHER_VALUE } from '@/lib/active-service-unit';
 
 const HUB_ITEM: DashboardNavItem = {
   href: '/dashboard/service-units',
@@ -113,6 +121,7 @@ export type WsfSection = 'dashboard' | 'connect' | 'calendar' | 'invite';
 export type OversightMenuMode =
   | 'workforce'
   | 'wsf'
+  | 'wsf-command'
   | 'cell-minister'
   | 'establishment'
   | 'unit-leader'
@@ -138,6 +147,7 @@ export function resolveOversightMenu(input: {
   isChurchStaff: boolean;
   isEstablishmentLeader: boolean;
   isCellBranchWorkspaceUser: boolean;
+  isWsfCommandCentreUser?: boolean;
   workforceLeaderUnitIds: string[];
   otherServiceUnitIds: string[];
   unitAdminUnitIds: string[];
@@ -148,6 +158,7 @@ export function resolveOversightMenu(input: {
   activeUnitName?: string | null;
   staffSidebarMode?: 'church' | 'unit';
   allActiveUnitCount?: number;
+  userRoles?: string[];
 }): { mode: OversightMenuMode; leadership: DashboardNavItem[] | null } {
   const staffChurchHome =
     input.isChurchStaff && (input.staffSidebarMode ?? 'church') === 'church';
@@ -172,6 +183,7 @@ export function resolveOversightMenu(input: {
 
   const onWsf =
     input.pathname === '/dashboard/wsf' || input.pathname.startsWith('/dashboard/wsf/');
+  const isWsfOps = input.isWsfCommandCentreUser === true;
   const onCellMinister =
     input.pathname === '/dashboard/cell-minister' ||
     input.pathname.startsWith('/dashboard/cell-minister/');
@@ -183,9 +195,33 @@ export function resolveOversightMenu(input: {
   const workforceIds = new Set(input.workforceLeaderUnitIds);
   const leadIds = new Set([...input.unitAdminUnitIds, ...input.unitDeputyUnitIds]);
   const showHub = input.otherServiceUnitIds.length > 0;
-  const cellWorkspaceSwitcherActive = input.activeUnitId === CELL_MINISTER_SWITCHER_VALUE;
+  const activeHat = isMinistryCellsHatId(input.activeUnitId) ? input.activeUnitId : null;
+  const roles = input.userRoles ?? [];
+  const isOrgMinister =
+    WSF_ORG_MINISTER_ROLE_NAMES.some((r) => roles.includes(r)) || roles.includes('PROVINCIAL_LEADER');
 
-  if (input.isCellBranchWorkspaceUser && (cellWorkspaceSwitcherActive || onCellMinister || onWsf)) {
+  if (activeHat === MINISTRY_CELLS_HAT_WSF_COMMAND) {
+    return { mode: 'wsf-command', leadership: withHub(WSF_OPERATIONS_NAV, showHub) };
+  }
+  if (activeHat === MINISTRY_CELLS_HAT_HUB) {
+    return { mode: 'wsf-command', leadership: withHub(MINISTRY_CELLS_ORG_NAV, showHub) };
+  }
+  if (activeHat === MINISTRY_CELLS_HAT_CELL_MINISTER) {
+    return { mode: 'cell-minister', leadership: withHub(CELL_MINISTER_NAV, showHub) };
+  }
+
+  if (isWsfOps && (onWsf || onCells)) {
+    return { mode: 'wsf-command', leadership: withHub(WSF_OPERATIONS_NAV, showHub) };
+  }
+
+  if (onCells && isOrgMinister && !isWsfOps) {
+    return { mode: 'wsf-command', leadership: withHub(MINISTRY_CELLS_ORG_NAV, showHub) };
+  }
+
+  if (
+    input.isCellBranchWorkspaceUser &&
+    (onCellMinister || (onWsf && !isWsfOps))
+  ) {
     return { mode: 'cell-minister', leadership: withHub(CELL_MINISTER_NAV, showHub) };
   }
   if (onCells && input.isCellBranchWorkspaceUser) {
@@ -221,7 +257,7 @@ export function resolveOversightMenu(input: {
     !onWsf &&
     !onCellMinister &&
     !onCells &&
-    !cellWorkspaceSwitcherActive
+    activeHat !== MINISTRY_CELLS_HAT_CELL_MINISTER
   ) {
     return { mode: 'workforce', leadership: withHub(WORKFORCE_LEADER_NAV, showHub) };
   }

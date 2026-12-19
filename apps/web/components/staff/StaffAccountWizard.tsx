@@ -23,6 +23,8 @@ export type AccessTypeId =
   | 'pastor'
   | 'assistant_pastor'
   | 'provincial_wsf'
+  | 'wsf_admin'
+  | 'wsf_lead_pastor'
   | 'church_member'
   | 'bus_coordinator'
   | 'leader';
@@ -66,6 +68,26 @@ export const ROLE_DISPLAY: Record<
   PROVINCIAL_LEADER: {
     label: 'Provincial WSF Leader',
     description: 'Oversees WSF / cell provinces and branch leaders.',
+  },
+  WSF_ADMIN: {
+    label: 'WSF Secretary / Admin',
+    description: 'WSF command centre, org ops, and full Ministry/Cells hub.',
+  },
+  WSF_LEAD_PASTOR: {
+    label: 'WSF Lead Pastor',
+    description: 'Full WSF system CRUD; other modules when granted by church admin.',
+  },
+  WSF_PROVINCIAL_MINISTER: {
+    label: 'Provincial Minister',
+    description: 'JWT org minister — pair with org-unit leadership on the tree.',
+  },
+  WSF_DISTRICT_MINISTER: {
+    label: 'District Minister',
+    description: 'JWT org minister — pair with district org-unit leadership.',
+  },
+  WSF_ZONAL_MINISTER: {
+    label: 'Zonal Minister',
+    description: 'JWT org minister — pair with zone org-unit leadership.',
   },
   MEMBER: {
     label: 'Church member',
@@ -141,11 +163,28 @@ export const ACCESS_TYPES: Array<{
   },
   {
     id: 'provincial_wsf',
-    label: 'Provincial WSF Leader',
-    role: 'PROVINCIAL_LEADER',
+    label: 'Provincial Minister',
+    role: 'WSF_PROVINCIAL_MINISTER',
     needsUnit: false,
     description:
-      'Oversees Winning Soul Fellowship (WSF) at the provincial level — provinces, branches, and cell leadership structure.',
+      'Org minister JWT for provincial leadership — assign province or org-tree seat in Ministry/Cells.',
+    icon: MapPinned,
+  },
+  {
+    id: 'wsf_admin',
+    label: 'WSF Secretary / Admin',
+    role: 'WSF_ADMIN',
+    needsUnit: false,
+    description:
+      'WSF command centre and full Ministry/Cells hub — ops, config, and cell structure.',
+    icon: MapPinned,
+  },
+  {
+    id: 'wsf_lead_pastor',
+    label: 'WSF Lead Pastor',
+    role: 'WSF_LEAD_PASTOR',
+    needsUnit: false,
+    description: 'Full WSF system CRUD; additional modules when church admin grants access.',
     icon: MapPinned,
   },
   {
@@ -181,11 +220,20 @@ export const PASTORAL_OFFICER_ACCESS_TYPES = ACCESS_TYPES.filter((a) =>
   ['pastor', 'assistant_pastor'].includes(a.id),
 );
 
+/** Lead pastor is provisioned at tenant setup; Church Officers only add assistants. */
+export const PASTORAL_OFFICER_CREATE_ACCESS_TYPES = ACCESS_TYPES.filter(
+  (a) => a.id === 'assistant_pastor',
+);
+
 export function accessTypeFromRoles(roles: string[]): AccessTypeId {
   if (roles.includes('ADMIN')) return 'admin';
   if (roles.includes('PASTOR')) return 'pastor';
   if (roles.includes('ASSISTANT_PASTOR')) return 'assistant_pastor';
-  if (roles.includes('PROVINCIAL_LEADER')) return 'provincial_wsf';
+  if (roles.includes('WSF_LEAD_PASTOR')) return 'wsf_lead_pastor';
+  if (roles.includes('WSF_ADMIN')) return 'wsf_admin';
+  if (roles.includes('WSF_PROVINCIAL_MINISTER') || roles.includes('PROVINCIAL_LEADER')) {
+    return 'provincial_wsf';
+  }
   if (roles.includes('DRIVER')) return 'bus_coordinator';
   if (roles.includes('LEADER')) return 'unit_leader';
   if (roles.includes('CELL_MINISTER')) return 'church_member';
@@ -230,7 +278,8 @@ export function StaffAccountWizard({
   const [password, setPassword] = useState('');
   const [accessType, setAccessType] = useState<AccessTypeId>(
     accessTypeFromRoles(
-      initial?.roles ?? (pastoralOfficersOnly && mode === 'create' ? ['PASTOR'] : ['ADMIN']),
+      initial?.roles ??
+        (pastoralOfficersOnly && mode === 'create' ? ['ASSISTANT_PASTOR'] : ['ADMIN']),
     ),
   );
   const [serviceUnitId, setServiceUnitId] = useState(
@@ -276,7 +325,9 @@ export function StaffAccountWizard({
   }, [step, email, phone, mode, initial?.id]);
 
   const accessOptions =
-    pastoralOfficersOnly && mode === 'create' ? PASTORAL_OFFICER_ACCESS_TYPES : ACCESS_TYPES;
+    pastoralOfficersOnly && mode === 'create'
+      ? PASTORAL_OFFICER_CREATE_ACCESS_TYPES
+      : ACCESS_TYPES;
   const selectedAccess = ACCESS_TYPES.find((a) => a.id === accessType)!;
   const displayName =
     [firstName.trim(), lastName.trim()].filter(Boolean).join(' ') || 'this person';
@@ -513,8 +564,8 @@ export function StaffAccountWizard({
         <div className="mx-auto grid max-w-3xl gap-3">
           {pastoralOfficersOnly && mode === 'create' ? (
             <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-3 text-sm text-foreground">
-              Accounts added on this page are <strong>pastoral officers only</strong> — Church Pastor or
-              Assistant Pastor. They receive church-wide pastoral access automatically. To add admins,
+              Accounts added here are <strong>assistant pastors</strong>. The lead church pastor is set
+              when your tenant is created. To add admins,
               members, or other roles, use the relevant ministry or membership screens.
             </div>
           ) : null}

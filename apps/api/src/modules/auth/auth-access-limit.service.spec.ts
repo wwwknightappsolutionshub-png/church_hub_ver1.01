@@ -37,7 +37,26 @@ describe('AuthAccessLimitService', () => {
     expect(cache.set).toHaveBeenCalledWith(
       'auth:ip-lock:9.9.9.9',
       expect.objectContaining({ scope: 'login' }),
-      expect.any(Number),
+      12 * 60 * 60,
+    );
+  });
+
+  it('locks IP after repeated unknown-route hits', async () => {
+    let hits = 0;
+    cache.get.mockImplementation(async (key: string) => {
+      if (key === 'auth:ip-unknown:3.3.3.3') return hits;
+      return null;
+    });
+    cache.set.mockImplementation(async (key: string, value: unknown) => {
+      if (key === 'auth:ip-unknown:3.3.3.3' && typeof value === 'number') hits = value;
+    });
+    for (let i = 0; i < 5; i++) {
+      await service.recordUnknownRouteHit('3.3.3.3');
+    }
+    expect(cache.set).toHaveBeenCalledWith(
+      'auth:ip-lock:3.3.3.3',
+      expect.objectContaining({ scope: 'unknown-route' }),
+      12 * 60 * 60,
     );
   });
 });

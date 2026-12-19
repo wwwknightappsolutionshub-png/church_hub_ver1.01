@@ -337,6 +337,7 @@ export class OutreachService {
       lastName: safe.lastName,
       phone: safe.phone,
       email: safe.email,
+      contactPostcode: safe.postcode ?? safe.addressPostal ?? undefined,
       notes: [safe.notes, safe.voiceNotes].filter(Boolean).join(' '),
       outreachContactId: contact.id,
       evangelistMemberId: safe.evangelistId,
@@ -704,9 +705,9 @@ export class OutreachService {
     const email = emailRaw ? sanitizeEmail(emailRaw) : '';
     const phone = phoneRaw ? normalizeChurchContactPhone(phoneRaw) : undefined;
     if (!email && !phone) {
-      return { available: true as const, exists: false as const, message: null };
+      return { available: true as const, message: null };
     }
-    this.contactProbes.recordProbe({
+    await this.contactProbes.guardPublicContactProbe({
       churchId: qr.churchId,
       ip: meta?.ipAddress,
       route: meta?.route ?? `GET /outreach/register/${code}/check-contact`,
@@ -715,20 +716,21 @@ export class OutreachService {
       emails: email ? [email] : [],
       phones: phone ? [phone] : [],
     });
-    const exists = conflicts.length > 0;
-    return {
-      available: !exists,
-      exists,
-      message: exists ? CONTACT_IDENTITY_EXISTS_MESSAGE : null,
-    };
+    if (conflicts.length > 0) {
+      return {
+        available: false as const,
+        message: CONTACT_IDENTITY_EXISTS_MESSAGE,
+      };
+    }
+    return { available: true as const, message: null };
   }
 
   /** @deprecated Prefer checkRegisterContact — kept for older clients. */
   async checkRegisterEmail(code: string, emailRaw: string) {
     const result = await this.checkRegisterContact(code, emailRaw, undefined);
     return {
-      exists: result.exists,
-      message: result.message ?? CONTACT_IDENTITY_EXISTS_MESSAGE,
+      available: result.available,
+      message: result.message,
     };
   }
 
@@ -741,6 +743,7 @@ export class OutreachService {
       email?: string;
       notes?: string;
       referredBy?: string;
+      postcode?: string;
       gdprConsent?: boolean;
     },
   ) {
@@ -756,11 +759,17 @@ export class OutreachService {
     return this.captureContact(
       qr.churchId,
       {
-        ...data,
+        firstName: data.firstName,
+        lastName: data.lastName,
+        phone: data.phone ?? '',
         email: email || undefined,
+        notes: data.notes,
+        referredBy: data.referredBy,
+        postcode: data.postcode,
         qrCodeId: qr.id,
         evangelistId,
-        referredBy: data.referredBy,
+        gdprConsent: data.gdprConsent ?? false,
+        photoConsent: false,
         sendWelcome: false,
       },
       { captureSource: 'PUBLIC_QR' },

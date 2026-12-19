@@ -3,6 +3,7 @@ import {
   CHURCH_TENANT_MODULE_IDS,
   CHURCH_TENANT_MODULE_LABELS,
   type ChurchTenantModulesMap,
+  signInUrl,
 } from '@church-hub/shared-types';
 import { PrismaService } from '../../prisma/prisma.module';
 import { PLATFORM_MARKETING_TEMPLATE_DEFAULTS } from './platform-marketing-defaults';
@@ -178,7 +179,7 @@ export class PlatformMarketingService {
   buildLoginUrl(churchSlug: string): string {
     const appUrl =
       process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3001';
-    return `${appUrl}/login?church=${encodeURIComponent(churchSlug)}`;
+    return signInUrl(appUrl, { church: churchSlug });
   }
 
   /** Live license price from Wisdom365+ product config (used in marketing tokens). */

@@ -14,6 +14,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import {
+  DashboardOverlayPortal,
+  dashboardOverlaySheetClassName,
+  dashboardSheetPanelClassName,
+  DASHBOARD_OVERLAY_SCROLL_CN,
+} from '@/components/ui/dashboard-overlay-portal';
 import type { HubCardItem, HubKind } from './hub-types';
 import { HUB_THEMES } from './hub-themes';
 
@@ -64,10 +70,8 @@ export function HubDetailModal({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
-    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = '';
       window.removeEventListener('keydown', onKey);
     };
   }, [open, onClose]);
@@ -150,10 +154,9 @@ export function HubDetailModal({
     }
   };
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+    <DashboardOverlayPortal open={open} lockScroll>
+    <div className={dashboardOverlaySheetClassName()}>
       <button
         type="button"
         className="absolute inset-0 bg-black/50 backdrop-blur-sm"
@@ -165,7 +168,9 @@ export function HubDetailModal({
         aria-modal="true"
         aria-labelledby="hub-modal-title"
         className={cn(
-          'relative z-10 flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border bg-card shadow-2xl sm:max-h-[85vh] sm:rounded-3xl',
+          dashboardSheetPanelClassName(
+            'relative z-10 max-w-lg border bg-card shadow-2xl sm:max-h-[85vh] rounded-t-3xl sm:rounded-3xl',
+          ),
           'animate-in slide-in-from-bottom-4 duration-300 sm:zoom-in-95',
         )}
       >
@@ -192,7 +197,7 @@ export function HubDetailModal({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">
+        <div className={cn('flex-1 px-5 py-4', DASHBOARD_OVERLAY_SCROLL_CN)}>
           <p className="whitespace-pre-wrap text-sm leading-relaxed">{detail.description}</p>
 
           {detail.status === 'APPROVED' && (
@@ -278,5 +283,6 @@ export function HubDetailModal({
         </div>
       </div>
     </div>
+    </DashboardOverlayPortal>
   );
 }

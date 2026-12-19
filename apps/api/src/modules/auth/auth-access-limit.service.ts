@@ -4,8 +4,12 @@ import type { AuthAccessScope } from './auth-access-scope.decorator';
 
 const DEFAULT_IP_MAX_FAILURES = 25;
 const DEFAULT_IP_WINDOW_SEC = 15 * 60;
-const DEFAULT_IP_LOCK_SEC = 15 * 60;
-const DEFAULT_ACCOUNT_LOCK_SEC = 30 * 60;
+/** Auth abuse: 12h block after too many failures. */
+const DEFAULT_IP_LOCK_SEC = 12 * 60 * 60;
+const DEFAULT_ACCOUNT_LOCK_SEC = 12 * 60 * 60;
+const DEFAULT_UNKNOWN_ROUTE_MAX = 5;
+const DEFAULT_UNKNOWN_ROUTE_WINDOW_SEC = 15 * 60;
+const DEFAULT_UNKNOWN_ROUTE_LOCK_SEC = 12 * 60 * 60;
 
 function parsePositiveInt(raw: string | undefined, fallback: number): number {
   const n = parseInt(raw ?? '', 10);
@@ -29,15 +33,49 @@ export class AuthAccessLimitService {
     process.env.AUTH_ACCOUNT_LOCK_SEC,
     DEFAULT_ACCOUNT_LOCK_SEC,
   );
+  private readonly unknownRouteMax = parsePositiveInt(
+    process.env.AUTH_UNKNOWN_ROUTE_MAX,
+    DEFAULT_UNKNOWN_ROUTE_MAX,
+  );
+  private readonly unknownRouteWindowSec = parsePositiveInt(
+    process.env.AUTH_UNKNOWN_ROUTE_WINDOW_SEC,
+    DEFAULT_UNKNOWN_ROUTE_WINDOW_SEC,
+  );
+  private readonly unknownRouteLockSec = parsePositiveInt(
+    process.env.AUTH_UNKNOWN_ROUTE_LOCK_SEC,
+    DEFAULT_UNKNOWN_ROUTE_LOCK_SEC,
+  );
 
   constructor(private readonly cache: RedisCacheService) {}
+
+  async assertGlobalIpAllowed(clientIp: string | null | undefined): Promise<void> {
+    const ip = this.normalizeIp(clientIp);
+    await this.assertIpNotLocked(ip);
+  }
 
   async assertAccessAllowed(
     clientIp: string | null | undefined,
     _scope: AuthAccessScope,
   ): Promise<void> {
+    await this.assertGlobalIpAllowed(clientIp);
+  }
+
+  async recordUnknownRouteHit(clientIp: string | null | undefined): Promise<void> {
     const ip = this.normalizeIp(clientIp);
-    await this.assertIpNotLocked(ip);
+    if (ip === 'unknown') return;
+    const failKey = `auth:ip-unknown:${ip}`;
+    const current = (await this.cache.get<number>(failKey)) ?? 0;
+    const next = current + 1;
+    await this.cache.set(failKey, next, this.unknownRouteWindowSec);
+    if (next >= this.unknownRouteMax) {
+      const until = Date.now() + this.unknownRouteLockSec * 1000;
+      await this.cache.set(
+        `auth:ip-lock:${ip}`,
+        { until, scope: 'unknown-route' },
+        this.unknownRouteLockSec,
+      );
+      this.logger.warn(`IP lock applied for ${ip} after ${next} unknown routes (12h)`);
+    }
   }
 
   async assertAccountNotLocked(emailKey: string): Promise<void> {

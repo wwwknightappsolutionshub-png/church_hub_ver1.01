@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
@@ -67,27 +67,42 @@ export class ContactIdentityProbeService {
     );
   }
 
+  /**
+   * Blocks abusive public enumeration before revealing whether a contact exists.
+   * Must be awaited on public check-contact routes (outreach / landing).
+   */
+  async guardPublicContactProbe(input: ContactIdentityProbeInput): Promise<void> {
+    const now = Date.now();
+    const windowMs = this.windowMs();
+    const threshold = this.threshold();
+    const route = input.route ?? 'contact-identity-check';
+
+    if (input.ip?.trim()) {
+      const since = new Date(now - windowMs);
+      const ipCount = await this.audit.countSince({
+        ip: input.ip.trim(),
+        churchId: input.churchId,
+        action: 'CONTACT_IDENTITY_PROBE',
+        since,
+      });
+      if (ipCount >= threshold) {
+        throw new HttpException(
+          'Too many contact checks. Please try again later.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    }
+
+    await this.appendProbeDeduped(input, now, route);
+  }
+
   private async recordProbeAsync(input: ContactIdentityProbeInput) {
     const now = Date.now();
     const windowMs = this.windowMs();
     const threshold = this.threshold();
-    const dedupeMs = this.dedupeMs();
     const route = input.route ?? 'contact-identity-check';
 
-    const writeKey = `${input.churchId}|${input.ip ?? ''}|${route}`;
-    const lastWrite = this.recentWrites.get(writeKey) ?? 0;
-    if (dedupeMs > 0 && now - lastWrite < dedupeMs) return;
-    this.recentWrites.set(writeKey, now);
-
-    await this.audit.append({
-      churchId: input.churchId,
-      actorId: null,
-      action: 'CONTACT_IDENTITY_PROBE',
-      targetType: 'Other',
-      targetId: input.churchId,
-      ip: input.ip ?? null,
-      metadata: { route },
-    });
+    await this.appendProbeDeduped(input, now, route);
 
     if (!input.ip?.trim()) return;
 
@@ -192,5 +207,27 @@ export class ContactIdentityProbeService {
         );
       }
     }
+  }
+
+  private async appendProbeDeduped(
+    input: ContactIdentityProbeInput,
+    now: number,
+    route: string,
+  ): Promise<void> {
+    const dedupeMs = this.dedupeMs();
+    const writeKey = `${input.churchId}|${input.ip ?? ''}|${route}`;
+    const lastWrite = this.recentWrites.get(writeKey) ?? 0;
+    if (dedupeMs > 0 && now - lastWrite < dedupeMs) return;
+    this.recentWrites.set(writeKey, now);
+
+    await this.audit.append({
+      churchId: input.churchId,
+      actorId: null,
+      action: 'CONTACT_IDENTITY_PROBE',
+      targetType: 'Other',
+      targetId: input.churchId,
+      ip: input.ip ?? null,
+      metadata: { route },
+    });
   }
 }

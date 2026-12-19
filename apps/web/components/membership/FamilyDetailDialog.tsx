@@ -8,6 +8,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { STATUS_LABELS, STATUS_VARIANT } from '@/lib/membership';
+import {
+  DashboardOverlayPortal,
+  DASHBOARD_OVERLAY_SCROLL_CN,
+  dashboardOverlaySheetClassName,
+  dashboardSheetPanelClassName,
+} from '@/components/ui/dashboard-overlay-portal';
+import { cn } from '@/lib/utils';
 
 interface FamilyDetail {
   id: string;
@@ -90,17 +97,20 @@ export function FamilyDetailDialog({ familyId, canManage, onClose, onEdit, onUpd
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal
-      data-testid="family-detail-dialog"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <DashboardOverlayPortal open lockScroll>
       <div
-        className="flex max-h-[95dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-border bg-background shadow-xl sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-xl lg:max-w-3xl"
+        className={dashboardOverlaySheetClassName('bg-black/50')}
+        role="dialog"
+        aria-modal
+        data-testid="family-detail-dialog"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+      <div
+        className={dashboardSheetPanelClassName(
+          'border border-border shadow-xl sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-xl lg:max-w-3xl',
+        )}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
@@ -113,7 +123,7 @@ export function FamilyDetailDialog({ familyId, canManage, onClose, onEdit, onUpd
           </Button>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+        <div className={cn('min-h-0 flex-1 space-y-4 overflow-y-auto p-4', DASHBOARD_OVERLAY_SCROLL_CN)}>
           {isLoading ? (
             <div className="flex justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -250,5 +260,6 @@ export function FamilyDetailDialog({ familyId, canManage, onClose, onEdit, onUpd
         ) : null}
       </div>
     </div>
+    </DashboardOverlayPortal>
   );
 }

@@ -9,7 +9,7 @@ import { AuthzDenialService } from '../../common/security/authz-denial.service';
 import { resolveClientIp } from '../../common/security/client-ip';
 import { ModuleAccessService } from '../access/module-access.service';
 import { ModuleGrantsService } from '../access/module-grants.service';
-import { moduleKeyForApiPath } from '../access/module-grant.catalog';
+import { resolveModuleKeyForApiPath } from '../access/module-grant.catalog';
 import { MODULE_GATE_KEY, SKIP_MODULE_GATE_KEY, type ModuleGateType } from './decorators';
 
 const GATE_MESSAGES: Record<ModuleGateType, string> = {
@@ -60,7 +60,24 @@ export class ModuleAccessGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest();
     const user = request.user;
-    const apiKey = moduleKeyForApiPath(String(request.originalUrl ?? request.url ?? ''));
+    const rawPath = String(request.path ?? request.originalUrl ?? request.url ?? '');
+    const resolved = user?.churchId
+      ? await resolveModuleKeyForApiPath(rawPath, (postId) =>
+          this.moduleAccess.communityHubPostType(user.churchId, postId),
+        )
+      : await resolveModuleKeyForApiPath(rawPath);
+    if (resolved === 'deny') {
+      this.deny(request, user, 'communityHub', 'This module is turned off for your account');
+      throw new ForbiddenException('This module is turned off for your account');
+    }
+    const apiKey = resolved;
+    if (apiKey && user?.churchId) {
+      const tenantOn = await this.moduleAccess.isTenantModuleEnabledForDashboard(user.churchId, apiKey);
+      if (!tenantOn) {
+        this.deny(request, user, apiKey, 'This module is turned off for this church');
+        throw new ForbiddenException('This module is turned off for this church');
+      }
+    }
     const decision =
       (apiKey || gate) && user?.userId && user?.churchId
         ? await this.grants.decision(user.userId, user.churchId)
@@ -102,7 +119,6 @@ export class ModuleAccessGuard implements CanActivate {
     }
 
     const gateModule = GATE_MODULE[gate];
-    if (!allowed && gateModule && decision.allow.includes(gateModule)) allowed = true;
     if (allowed && gateModule && decision.deny.includes(gateModule)) allowed = false;
 
     if (!allowed) {

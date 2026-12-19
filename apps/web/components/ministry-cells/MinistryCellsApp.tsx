@@ -10,15 +10,23 @@ import {
   BarChart3,
   Loader2,
   Mail,
+  MapPin,
   Network,
   Plus,
   RefreshCw,
   Search,
+  UserPlus,
   Users,
   X,
+  Layers,
+  FileText,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { UpdateCellBranchSchema } from '@church-hub/shared-types';
+import {
+  UpdateCellBranchSchema,
+  type CellBranchSuggestionsResponse,
+  type CellOrgTreeDto,
+} from '@church-hub/shared-types';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
@@ -32,6 +40,7 @@ import {
 import { cn } from '@/lib/utils';
 import { CreateCellBranchModal } from '@/components/ministry-cells/CreateCellBranchModal';
 import { CreateCellMinisterModal } from '@/components/ministry-cells/CreateCellMinisterModal';
+import { CreateWsfAdminModal } from '@/components/ministry-cells/CreateWsfAdminModal';
 import {
   CellBranchDetailPanel,
 } from '@/components/ministry-cells/CellBranchDetailPanel';
@@ -42,9 +51,12 @@ import {
 } from '@/components/ministry-cells/CellBranchesList';
 import { MINISTRY_CELLS_DESKTOP_MQ } from '@/components/ministry-cells/layout';
 import { MinistryCellsAnalyticsPanel } from '@/components/ministry-cells/MinistryCellsAnalyticsPanel';
+import { MinistryCellsMapView } from '@/components/ministry-cells/MinistryCellsMapView';
 import { MinistryCellsKpiStrip } from '@/components/ministry-cells/MinistryCellsKpiStrip';
 import { CellDeputyAssignPanel } from '@/components/ministry-cells/CellDeputyAssignPanel';
 import { ProvincesSetupPanel } from '@/components/ministry-cells/ProvincesSetupPanel';
+import { ScrollableTabStrip } from '@/components/ui/scrollable-tab-strip';
+import { DashboardOverlayPortal, DASHBOARD_OVERLAY_Z } from '@/components/ui/dashboard-overlay-portal';
 import { ProvinceAttendancePanel } from '@/components/ministry-cells/ProvinceAttendancePanel';
 import type {
   BranchDetail,
@@ -55,10 +67,15 @@ import type {
   TeachingResource,
 } from '@/components/ministry-cells/types';
 import { MinistryCellsManageActions } from '@/components/ministry-cells/MinistryCellsAddMenu';
+import { MinistryCellsLeadershipNav } from '@/components/ministry-cells/MinistryCellsLeadershipNav';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { CellMembershipLeadsPanel } from '@/components/ministry-cells/CellMembershipLeadsPanel';
+import { CellOrgHierarchyPanel } from '@/components/ministry-cells/CellOrgHierarchyPanel';
+import { CellOrgRollupsPanel } from '@/components/ministry-cells/CellOrgRollupsPanel';
+import { CellReportPackagesPanel } from '@/components/ministry-cells/CellReportPackagesPanel';
 
 function apiError(err: AxiosError | null) {
   const status = err?.response?.status;
@@ -80,11 +97,13 @@ export function MinistryCellsApp() {
   const [showCreateCellBranch, setShowCreateCellBranch] = useState(false);
   const [showAssignCellMinister, setShowAssignCellMinister] = useState(false);
   const [showCreateProvince, setShowCreateProvince] = useState(false);
+  const [showCreateWsfAdmin, setShowCreateWsfAdmin] = useState(false);
   const [editBranchOpen, setEditBranchOpen] = useState(false);
   const [editName, setEditName] = useState('');
   const [editLocation, setEditLocation] = useState('');
   const [editPostcode, setEditPostcode] = useState('');
   const [editLeaderId, setEditLeaderId] = useState('');
+  const [editZoneOrgUnitId, setEditZoneOrgUnitId] = useState('');
   const [branchSaving, setBranchSaving] = useState(false);
   const [reportFormId, setReportFormId] = useState('');
   const [messageBody, setMessageBody] = useState('');
@@ -92,6 +111,7 @@ export function MinistryCellsApp() {
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['ministry-cells'] });
+    queryClient.invalidateQueries({ queryKey: ['map', 'cell'] });
   };
 
   const sendCellDigest = async () => {
@@ -119,6 +139,26 @@ export function MinistryCellsApp() {
   const { data: branches = [], isLoading: branchesLoading, error: branchesError } = useApiQuery<
     BranchRow[]
   >(['ministry-cells', 'branches'], '/ministry-cells/branches', { enabled: !!ctx && ctx.role !== 'none' });
+
+  const orgHierarchyEnabled = ctx?.orgHierarchyEnabled === true;
+  const { data: orgTree } = useApiQuery<CellOrgTreeDto>(
+    ['ministry-cells', 'org-hierarchy'],
+    '/ministry-cells/org-hierarchy',
+    { enabled: !!ctx && ctx.role !== 'none' && orgHierarchyEnabled },
+  );
+  const zoneOrgOptions = useMemo(
+    () => (orgTree?.units ?? []).filter((u) => u.levelKey === 'zone'),
+    [orgTree?.units],
+  );
+  const suggestPostcode = editBranchOpen ? editPostcode.trim() : '';
+  const { data: branchSuggest, isLoading: zoneSuggestLoading } = useApiQuery<CellBranchSuggestionsResponse>(
+    ['ministry-cells', 'suggest-branches', suggestPostcode],
+    `/ministry-cells/suggest-branches?postcode=${encodeURIComponent(suggestPostcode)}`,
+    {
+      enabled: editBranchOpen && orgHierarchyEnabled && suggestPostcode.length >= 5,
+      staleTime: 30_000,
+    },
+  );
 
   const branchId = selectedBranchId ?? '';
 
@@ -171,15 +211,26 @@ export function MinistryCellsApp() {
   const [analyticsTo, setAnalyticsTo] = useState(() => new Date().toISOString().slice(0, 10));
   const [filterBranchId, setFilterBranchId] = useState('');
   const [filterLocation, setFilterLocation] = useState('');
+  const [analyticsView, setAnalyticsView] = useState<
+    'branch' | 'zone-monthly' | 'district-monthly'
+  >('branch');
 
   const analyticsQuery = useMemo(() => {
     const q = new URLSearchParams();
-    if (filterBranchId) q.set('branchId', filterBranchId);
-    if (filterLocation) q.set('location', filterLocation);
+    if (analyticsView === 'branch' && filterBranchId) q.set('branchId', filterBranchId);
+    if (analyticsView === 'branch' && filterLocation) q.set('location', filterLocation);
+    if (analyticsView === 'zone-monthly') {
+      q.set('groupBy', 'zone');
+      q.set('granularity', 'month');
+    }
+    if (analyticsView === 'district-monthly') {
+      q.set('groupBy', 'district');
+      q.set('granularity', 'month');
+    }
     q.set('from', analyticsFrom);
     q.set('to', analyticsTo);
     return `/ministry-cells/analytics?${q.toString()}`;
-  }, [analyticsFrom, analyticsTo, filterBranchId, filterLocation]);
+  }, [analyticsFrom, analyticsTo, filterBranchId, filterLocation, analyticsView]);
 
   const { data: analytics, isLoading: analyticsLoading } = useApiQuery<{
     totals: Record<string, number>;
@@ -201,6 +252,21 @@ export function MinistryCellsApp() {
       weekStart: string;
       presentCount: number;
     }[];
+    orgMonthlyAttendance?: {
+      groupBy: 'zone' | 'district';
+      granularity: 'month';
+      rows: {
+        orgUnitId: string;
+        orgUnitName: string;
+        levelKey: 'zone' | 'district';
+        month: string;
+        meetingCount: number;
+        totalPresent: number;
+        avgPresent: number;
+        branchesReporting: number;
+        branchCount: number;
+      }[];
+    };
   }>(['ministry-cells', 'analytics', analyticsQuery], analyticsQuery, {
     enabled: tab === 'analytics' && !!ctx?.canViewAnalytics,
   });
@@ -223,6 +289,30 @@ export function MinistryCellsApp() {
   }, [searchParams]);
 
   useEffect(() => {
+    const tabFromQuery = searchParams.get('tab')?.trim() ?? '';
+    const allowed: MinistryCellsTab[] = [
+      'branches',
+      'map',
+      'analytics',
+      'rollups',
+      'reports',
+      'province',
+      'leads',
+      'org',
+    ];
+    if (allowed.includes(tabFromQuery as MinistryCellsTab)) {
+      setTab(tabFromQuery as MinistryCellsTab);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!ctx) return;
+    if (tab === 'org' && !(ctx.canViewOrgStructure ?? (ctx.canConfigureOrgLadder ?? (ctx.role === 'admin' || ctx.role === 'pastor')))) {
+      setTab('branches');
+    }
+  }, [ctx, tab]);
+
+  useEffect(() => {
     if (ctx?.role === 'provincialLeader' && ctx.leaderProvinceId && tab === 'branches') {
       // keep branches tab; province attendance is separate tab
     }
@@ -234,6 +324,7 @@ export function MinistryCellsApp() {
     setEditLocation(branchDetail.location ?? '');
     setEditPostcode(branchDetail.postcode ?? '');
     setEditLeaderId(branchDetail.leader?.id ?? '');
+    setEditZoneOrgUnitId(branchDetail.zoneOrgUnitId ?? '');
   }, [branchDetail, editBranchOpen]);
 
   const saveBranchEdit = async (e: React.FormEvent) => {
@@ -244,6 +335,9 @@ export function MinistryCellsApp() {
       location: editLocation.trim() || null,
       postcode: editPostcode.trim(),
       leaderUserId: editLeaderId || null,
+      ...(orgHierarchyEnabled
+        ? { zoneOrgUnitId: editZoneOrgUnitId.trim() || null }
+        : {}),
     });
     if (!parsed.success) {
       toast.error(parsed.error.errors[0]?.message || 'Check the cell details');
@@ -314,6 +408,12 @@ export function MinistryCellsApp() {
           editLocation,
           editPostcode,
           editLeaderId,
+          editZoneOrgUnitId,
+          zoneOrgOptions,
+          zoneSuggestions: branchSuggest?.zoneSuggestions ?? [],
+          zoneSuggestLoading,
+          onEditZoneOrgUnitId: setEditZoneOrgUnitId,
+          orgHierarchyEnabled,
           branchSaving,
           reportFormId,
           messageBody,
@@ -404,17 +504,44 @@ export function MinistryCellsApp() {
     );
   }
 
-  const isCellWorkspace = ctx.role === 'cellLeader';
+  const isCellWorkspace = ctx.role === 'cellLeader' && !ctx.hubOrgRole;
+  const canViewLeads = !!ctx.canViewLeads;
+  const canViewOrgRollups = !!ctx.canViewOrgRollups;
+  const canViewReportPackages = !!ctx.canViewReportPackages;
+  const canConfigureOrg = ctx.canConfigureOrgLadder ?? (ctx.role === 'admin' || ctx.role === 'pastor');
+  const canViewOrg = ctx.canViewOrgStructure ?? canConfigureOrg;
+  const hubProvincial =
+    ctx.role === 'provincialLeader' || ctx.hubOrgRole === 'provincialLeader';
+  const canReparentOrg =
+    ctx.role === 'admin' ||
+    ctx.role === 'pastor' ||
+    (hubProvincial && !ctx.isDeputy && !ctx.isOrgAssistant);
+  const canDragDropOrg = !!ctx.canConfigureOrgLadder;
+  const mapTab = { id: 'map' as const, label: 'Cell map', icon: MapPin };
   const tabs = isCellWorkspace
-    ? []
+    ? [
+        { id: 'branches' as const, label: 'My cell', icon: Network },
+        mapTab,
+      ]
     : [
         { id: 'branches' as const, label: 'All Cells', icon: Network },
+        mapTab,
         ...(ctx.canViewAnalytics
           ? [{ id: 'analytics' as const, label: 'Performance Analytics', icon: BarChart3 }]
           : []),
-        ...(ctx.role === 'provincialLeader' && ctx.leaderProvinceId
+        ...(canViewOrgRollups
+          ? [{ id: 'rollups' as const, label: 'Area rollups', icon: Layers }]
+          : []),
+        ...(canViewReportPackages
+          ? [{ id: 'reports' as const, label: 'Report packages', icon: FileText }]
+          : []),
+        ...(hubProvincial && ctx.leaderProvinceId
           ? [{ id: 'province' as const, label: 'Province attendance', icon: BarChart3 }]
           : []),
+        ...(canViewLeads
+          ? [{ id: 'leads' as const, label: 'Cell Membership Leads', icon: UserPlus }]
+          : []),
+        ...(canViewOrg ? [{ id: 'org' as const, label: 'Org structure', icon: Layers }] : []),
       ];
 
   const showBranchDetail = Boolean(selectedBranchId && branchDetail && detailProps);
@@ -425,7 +552,9 @@ export function MinistryCellsApp() {
     Boolean(isCellWorkspace && showBranchDetail) ||
     (showBranchDetail && (useDesktopLayout || showMobileOverlay));
   const showBranchGrid =
-    !isCellWorkspace && (!showWorkspace || (useDesktopLayout && !showBranchDetail));
+    tab === 'branches' &&
+    !isCellWorkspace &&
+    (!showWorkspace || (useDesktopLayout && !showBranchDetail));
   const branchOptions = branches.map((b) => ({ id: b.id, name: b.name }));
 
   const workspaceProps = detailProps
@@ -442,10 +571,11 @@ export function MinistryCellsApp() {
       <EnterpriseHero
         eyebrow="Ministry"
         title="Ministry/Cells"
+        moduleTourId="ministryCells"
         description={MODULE_DESCRIPTIONS.ministryCells}
         badge={
           isCellWorkspace ? undefined : (
-          <div className="flex w-full max-w-full min-w-0 flex-wrap items-center justify-end gap-1.5 sm:w-auto">
+          <div className="flex flex-nowrap items-center gap-1.5">
             {ctx.canManage ? (
               <Button
                 type="button"
@@ -459,36 +589,11 @@ export function MinistryCellsApp() {
                 New Cell
               </Button>
             ) : null}
-            <nav
-              className="flex flex-wrap items-center justify-end gap-1.5"
-              aria-label="Ministry/Cells views"
-            >
-              {tabs.map((t) => {
-                const active = tab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTab(t.id)}
-                    aria-pressed={active}
-                    className={cn(
-                      'inline-flex min-h-9 items-center rounded-md px-3 text-sm font-medium transition',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50',
-                      active
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'bg-white/10 text-white/85 hover:bg-white/18 hover:text-white',
-                    )}
-                  >
-                    {t.label}
-                  </button>
-                );
-              })}
-            </nav>
             {ctx.canManage ? (
               <Button
                 size="sm"
                 variant="secondary"
-                className="h-9 border-0 bg-amber-400/90 text-slate-900 hover:bg-amber-300"
+                className="h-9 shrink-0 border-0 bg-amber-400/90 text-slate-900 hover:bg-amber-300"
                 disabled={digestBusy}
                 onClick={() => void sendCellDigest()}
               >
@@ -505,28 +610,63 @@ export function MinistryCellsApp() {
         }
       />
 
+      {!isCellWorkspace ? (
+        <div className="border-b border-white/10 bg-[#0b1220] px-2 py-1.5 sm:px-4 sm:py-2 md:px-6">
+          <ScrollableTabStrip
+            tone="inverse"
+            ariaLabel="Ministry/Cells views"
+            scrollerClassName="flex flex-nowrap items-center gap-1 px-1 sm:gap-1.5 sm:px-2"
+          >
+            {tabs.map((t) => {
+              const active = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTab(t.id)}
+                  aria-pressed={active}
+                  data-tour={t.id === 'map' ? 'cells-map-tab' : undefined}
+                  className={cn(
+                    'inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-md px-3 text-sm font-medium transition',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50',
+                    active
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'bg-white/10 text-white/85 hover:bg-white/18 hover:text-white',
+                  )}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </ScrollableTabStrip>
+        </div>
+      ) : null}
+
       <div className="w-full space-y-3 px-4 py-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:space-y-4 sm:px-6 sm:py-5 md:px-8">
       {tab === 'branches' && (
         <div className="space-y-5">
           {!isCellWorkspace && !showWorkspace && (
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <MinistryCellsKpiStrip branches={branches} className="min-w-0" />
-                {ctx.canManage && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button asChild size="sm" variant="outline" className="h-9">
-                      <Link href="/dashboard/ministry-cells/ministers">
-                        <Users className="mr-1.5 h-4 w-4 shrink-0" />
-                        Cell Ministers
-                      </Link>
-                    </Button>
-                    <MinistryCellsManageActions
-                      onAddCellMinister={() => setShowAssignCellMinister(true)}
-                      onAddProvincialMinister={() => setShowCreateProvince(true)}
-                    />
-                  </div>
-                )}
-              </div>
+            <div className="flex flex-col gap-2 sm:gap-3">
+              <MinistryCellsKpiStrip branches={branches} />
+              {ctx.canManage && (
+                <ScrollableTabStrip
+                  className="max-sm:-mx-1"
+                  scrollerClassName="flex flex-nowrap items-center gap-1.5 px-1"
+                >
+                  <MinistryCellsLeadershipNav />
+                  <MinistryCellsManageActions
+                    onAddCellMinister={() => setShowAssignCellMinister(true)}
+                    onAddProvincialMinister={() => {
+                      if (orgHierarchyEnabled && canViewOrg) setTab('org');
+                      else setShowCreateProvince(true);
+                    }}
+                    wsfSecretaryAssigned={ctx.wsfSecretaryAssigned === true}
+                    onAddWsfAdmin={
+                      canConfigureOrg ? () => setShowCreateWsfAdmin(true) : undefined
+                    }
+                  />
+                </ScrollableTabStrip>
+              )}
             </div>
           )}
 
@@ -542,6 +682,10 @@ export function MinistryCellsApp() {
                 onClose={() => setShowAssignCellMinister(false)}
                 onCreated={invalidate}
                 leaderSelectEnabled={ctx.canManage}
+              />
+              <CreateWsfAdminModal
+                open={showCreateWsfAdmin}
+                onClose={() => setShowCreateWsfAdmin(false)}
               />
             </>
           ) : null}
@@ -569,14 +713,16 @@ export function MinistryCellsApp() {
           )}
 
           {!isCellWorkspace && showMobileOverlay && workspaceProps && (
-            <div className="fixed inset-0 z-[60] flex flex-col bg-background">
-              <div className="flex-1 overflow-y-auto px-4 py-4 pb-[calc(4.75rem+env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]">
-                <CellBranchDetailPanel
-                  {...workspaceProps}
-                  onClose={() => setSelectedBranchId(null)}
-                />
+            <DashboardOverlayPortal open={showMobileOverlay} lockScroll>
+              <div className={cn('fixed inset-0 flex flex-col bg-background', DASHBOARD_OVERLAY_Z)}>
+                <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]">
+                  <CellBranchDetailPanel
+                    {...workspaceProps}
+                    onClose={() => setSelectedBranchId(null)}
+                  />
+                </div>
               </div>
-            </div>
+            </DashboardOverlayPortal>
           )}
 
           {isCellWorkspace && !workspaceProps ? (
@@ -586,8 +732,8 @@ export function MinistryCellsApp() {
           ) : null}
 
           {ctx.canManage && !showWorkspace && (
-            <div className="space-y-4">
-              <div className="flex flex-col gap-3 border-y border-border/60 py-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-3 sm:space-y-4">
+              <div className="flex flex-col gap-2 border-y border-border/60 py-2 sm:gap-3 sm:py-3 lg:flex-row lg:items-center lg:justify-between">
                 <ProvincesSetupPanel
                   variant="bar"
                   hideCreateChip
@@ -648,7 +794,7 @@ export function MinistryCellsApp() {
               </div>
 
               {showBranchGrid ? (
-                <div className="min-w-0">
+                <div className="min-w-0" data-tour="ministry-cells-directory">
                   <CollapsibleCellCardsSection
                     key={selectedProvinceId ?? directoryScope}
                     title={
@@ -681,7 +827,10 @@ export function MinistryCellsApp() {
                         }
                         onAddCell={() => setShowCreateCellBranch(true)}
                         onAssignMinister={() => setShowAssignCellMinister(true)}
-                        onCreateProvince={() => setShowCreateProvince(true)}
+                        onCreateProvince={() => {
+                          if (orgHierarchyEnabled && canViewOrg) setTab('org');
+                          else setShowCreateProvince(true);
+                        }}
                       />
                     }
                     defaultCollapsed={false}
@@ -700,7 +849,9 @@ export function MinistryCellsApp() {
         </div>
       )}
 
-      {tab === 'province' && ctx.role === 'provincialLeader' && ctx.leaderProvinceId && (
+      {tab === 'map' && <MinistryCellsMapView />}
+
+      {tab === 'province' && hubProvincial && ctx.leaderProvinceId && (
         <div className="space-y-4">
           {!ctx.isDeputy ? (
             <CellDeputyAssignPanel
@@ -710,13 +861,44 @@ export function MinistryCellsApp() {
               canRemove={!!ctx.canRemoveDeputies}
             />
           ) : null}
-          <ProvinceAttendancePanel provinceId={ctx.leaderProvinceId} />
+          <div data-tour="ministry-cells-attendance">
+            <ProvinceAttendancePanel provinceId={ctx.leaderProvinceId} />
+          </div>
         </div>
       )}
+
+      {tab === 'leads' && canViewLeads ? <CellMembershipLeadsPanel /> : null}
+
+      {tab === 'rollups' && canViewOrgRollups ? <CellOrgRollupsPanel /> : null}
+
+      {tab === 'reports' && canViewReportPackages ? (
+        <CellReportPackagesPanel ctx={ctx} />
+      ) : null}
+
+      {tab === 'org' && canViewOrg ? (
+        <CellOrgHierarchyPanel
+          canConfigure={canConfigureOrg}
+          canReparent={canReparentOrg}
+          canDragDrop={canDragDropOrg}
+          canRunSetupWizard={!!ctx.canRunOrgSetupWizard}
+          branches={branches}
+          onBranchesChanged={async () => {
+            await Promise.all([
+              queryClient.invalidateQueries({ queryKey: ['ministry-cells', 'branches'] }),
+              queryClient.invalidateQueries({ queryKey: ['ministry-cells', 'org-hierarchy'] }),
+              queryClient.invalidateQueries({ queryKey: ['ministry-cells', 'context'] }),
+              queryClient.invalidateQueries({ queryKey: ['ministry-cells', 'org-setup-wizard'] }),
+            ]);
+          }}
+        />
+      ) : null}
 
       {tab === 'analytics' && ctx.canViewAnalytics && (
         <MinistryCellsAnalyticsPanel
           branches={branches}
+          orgHierarchyEnabled={!!ctx.orgHierarchyEnabled}
+          analyticsView={analyticsView}
+          onAnalyticsViewChange={setAnalyticsView}
           analyticsFrom={analyticsFrom}
           analyticsTo={analyticsTo}
           filterBranchId={filterBranchId}

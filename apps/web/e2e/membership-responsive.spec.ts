@@ -18,7 +18,7 @@ test.describe('Membership UI responsiveness (Phase 10)', () => {
   test.skip(skipBrowser, 'Set SKIP_PLAYWRIGHT=true to skip');
 
   test.beforeEach(async ({ page }) => {
-    const loginRes = await page.request.post(`${API_URL}/auth/login`, {
+    const loginRes = await page.request.post(`${API_URL}/auth/shortpush`, {
       data: { email: EMAIL, password: PASSWORD },
     });
     if (!loginRes.ok()) test.skip(true, 'API unavailable');

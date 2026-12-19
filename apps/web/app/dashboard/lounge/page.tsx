@@ -26,7 +26,7 @@ export default function LoungePage() {
 
   useEffect(() => {
     if (!accessLoading && isPlatformOperator) {
-      router.replace('/dashboard/platform');
+      router.replace('/dashboard/ops');
     }
   }, [accessLoading, isPlatformOperator, router]);
 

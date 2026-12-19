@@ -56,7 +56,7 @@ export function DemoTourFinale({ onClose }: Props) {
           className="mt-10 min-w-[12rem] text-base font-semibold shadow-lg"
           asChild
         >
-          <Link href="/register" onClick={() => onClose?.()}>
+          <Link href="/contact" onClick={() => onClose?.()}>
             SignUP NOW
           </Link>
         </Button>

@@ -18,7 +18,7 @@ import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 const PIE_COLORS = ['#0f766e', '#1e3a5f', '#b45309', '#64748b'];
-const chartTick = { fontSize: 11, fontFamily: 'Montserrat, sans-serif' };
+const chartTick = { fontSize: 11, fontFamily: 'Anek Latin, sans-serif' };
 
 export interface BranchAnalyticsDto {
   periodWeeks: number;

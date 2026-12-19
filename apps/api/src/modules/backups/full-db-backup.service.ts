@@ -26,10 +26,7 @@ export class FullDbBackupService {
   ) {}
 
   async run(jobId: string): Promise<FullDbBackupResult> {
-    const databaseUrl = this.config.get<string>('DATABASE_URL')?.trim();
-    if (!databaseUrl) {
-      throw new Error('DATABASE_URL is not configured');
-    }
+    const databaseUrl = this.resolveDumpDatabaseUrl();
 
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const plainName = `churchhub-full-${stamp}.sql.gz`;
@@ -40,7 +37,11 @@ export class FullDbBackupService {
     await chmod(tmpDir, 0o700).catch(() => undefined);
     const tmpPath = join(tmpDir, plainName);
 
-    this.logger.log(`Starting database dump for job ${jobId}`);
+    const usingDedicatedDump =
+      !!this.config.get<string>('BACKUP_DATABASE_URL')?.trim();
+    this.logger.log(
+      `Starting database dump for job ${jobId} (role=${usingDedicatedDump ? 'BACKUP_DATABASE_URL' : 'DATABASE_URL'})`,
+    );
     try {
       await this.dumpToGzip(databaseUrl, tmpPath);
       const written = await this.storage.writeStreamFromFile(storageKey, tmpPath);
@@ -55,6 +56,17 @@ export class FullDbBackupService {
       await unlink(tmpPath).catch(() => undefined);
       await rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
     }
+  }
+
+  /** Prefer BACKUP_DATABASE_URL (BYPASSRLS dump role); fall back to DATABASE_URL. */
+  private resolveDumpDatabaseUrl(): string {
+    const dedicated = this.config.get<string>('BACKUP_DATABASE_URL')?.trim();
+    if (dedicated) return dedicated;
+    const primary = this.config.get<string>('DATABASE_URL')?.trim();
+    if (!primary) {
+      throw new Error('DATABASE_URL is not configured');
+    }
+    return primary;
   }
 
   /**

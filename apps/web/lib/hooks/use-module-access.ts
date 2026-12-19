@@ -36,6 +36,7 @@ export interface ModuleAccess extends AuthMeResponse {
   canAccessMinistryCells?: boolean;
   isCellBranchWorkspaceUser?: boolean;
   isProvincialPastor?: boolean;
+  isWsfCommandCentreUser?: boolean;
   userRoles?: string[];
   unitMembershipIds?: string[];
   unitAdminUnitIds?: string[];
@@ -57,7 +58,9 @@ export function useModuleAccess() {
     ['auth-me'],
     '/auth/me',
     {
-      staleTime: 60_000,
+      staleTime: 20_000,
+      refetchOnWindowFocus: true,
+      refetchInterval: 30_000,
       // No session → fail fast; avoid endless retry/spin when demo 2FA left tokens empty.
       retry: (count, err) => {
         const status = err.response?.status;
@@ -65,7 +68,6 @@ export function useModuleAccess() {
         if (status && status >= 500) return false;
         return count < 1;
       },
-      refetchOnWindowFocus: false,
     },
   );
 
@@ -106,6 +108,7 @@ export function useModuleAccess() {
     canAccessMinistryCells: data?.canAccessMinistryCells === true || pastorOrAdmin,
     isCellBranchWorkspaceUser: data?.isCellBranchWorkspaceUser === true,
   isProvincialPastor: data?.isProvincialPastor === true,
+    isWsfCommandCentreUser: data?.isWsfCommandCentreUser === true,
     /** Owner only */
     isPlatformAdmin,
     /** Owner or custom platform role */

@@ -15,6 +15,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { ApiTags, ApiBearerAuth, ApiConsumes, ApiOperation } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { ServiceUnitsService } from './service-units.service';
 import { ServiceUnitsDepartmentService } from './service-units-department.service';
@@ -151,6 +152,7 @@ export class ServiceUnitsController {
   }
 
   @Get(':id/leadership-roster')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Church member picker for unit deputy roles (unit admin or church staff)',
   })
@@ -378,6 +380,7 @@ export class ServiceUnitsController {
   }
 
   @Post(':id/leaders')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Add or update a unit leader (church staff or unit admin of this unit)',
   })
@@ -392,6 +395,7 @@ export class ServiceUnitsController {
 
   /** AuthZ via requireUnitManager — unit admins may lack User role LEADER. */
   @Delete(':id/leaders/:leaderId')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Remove a unit leader (church staff or unit admin of this unit)',
   })
@@ -560,12 +564,21 @@ export class ServiceUnitsController {
   }
 
   @Get(':id/presence')
-  getPresence(@Param('id') id: string) {
-    return this.serviceUnits.getOnlineMembers(id);
+  getPresence(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.serviceUnits.getPresenceForViewer(user.userId, churchId, id);
   }
 
   @Post(':id/presence/heartbeat')
-  heartbeat(@Param('id') id: string, @Body() body: { memberId: string }) {
-    return this.serviceUnits.heartbeatPresence(id, body.memberId);
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  heartbeat(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+  ) {
+    return this.serviceUnits.heartbeatPresence(user.userId, churchId, id);
   }
 }

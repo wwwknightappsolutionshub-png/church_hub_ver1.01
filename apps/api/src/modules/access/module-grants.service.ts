@@ -69,7 +69,7 @@ export class ModuleGrantsService {
 
   async upsert(churchId: string, actorId: string, dto: UpsertModuleGrantDto, ip?: string | null) {
     const moduleKey = dto.moduleKey;
-    if (!DELEGABLE_MODULE_KEYS.includes(moduleKey as (typeof DELEGABLE_MODULE_KEYS)[number])) {
+    if (!(DELEGABLE_MODULE_KEYS as readonly string[]).includes(moduleKey)) {
       throw new BadRequestException('That module cannot be granted');
     }
     const subjectKey = await this.resolveSubject(churchId, dto);
@@ -83,28 +83,34 @@ export class ModuleGrantsService {
       const count = await this.prisma.moduleAccessGrant.count({ where: { churchId } });
       if (count >= MAX_GRANTS) throw new BadRequestException('This church has reached the access-rule limit');
     }
-    const saved = existing
-      ? await this.prisma.moduleAccessGrant.update({
-          where: { id: existing.id },
-          data: { effect: dto.effect },
-        })
-      : await this.prisma.moduleAccessGrant.create({
-          data: {
-            churchId,
-            subjectType: dto.subjectType,
-            subjectKey,
-            moduleKey,
-            effect: dto.effect,
-            createdById: actorId,
-          },
-        });
-    if (saved.churchId !== churchId) throw new NotFoundException('Access rule not found');
+    let savedId: string;
+    if (existing) {
+      const updated = await this.prisma.moduleAccessGrant.updateMany({
+        where: { id: existing.id, churchId },
+        data: { effect: dto.effect },
+      });
+      if (updated.count !== 1) throw new NotFoundException('Access rule not found');
+      savedId = existing.id;
+    } else {
+      const created = await this.prisma.moduleAccessGrant.create({
+        data: {
+          churchId,
+          subjectType: dto.subjectType,
+          subjectKey,
+          moduleKey,
+          effect: dto.effect,
+          createdById: actorId,
+        },
+      });
+      if (created.churchId !== churchId) throw new NotFoundException('Access rule not found');
+      savedId = created.id;
+    }
     await this.audit.append({
       churchId,
       actorId,
       action: 'MODULE_ACCESS_GRANT_CHANGED',
       targetType: 'ChurchSetting',
-      targetId: saved.id,
+      targetId: savedId,
       ip: ip ?? null,
       metadata: {
         op: existing ? 'update' : 'create',
@@ -114,7 +120,7 @@ export class ModuleGrantsService {
         effect: dto.effect,
       },
     });
-    return { id: saved.id, subjectType: saved.subjectType, subjectKey: saved.subjectKey, moduleKey, effect: saved.effect };
+    return { id: savedId, subjectType: dto.subjectType, subjectKey, moduleKey, effect: dto.effect };
   }
 
   async remove(churchId: string, actorId: string, id: string, ip?: string | null) {

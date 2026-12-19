@@ -29,7 +29,10 @@ describe('Outreach intelligence tenant security', () => {
         findMany: jest.fn().mockResolvedValue([]),
       },
     };
-    const service = new OutreachIntelligenceService(prisma as never);
+    const service = new OutreachIntelligenceService(prisma as never, {
+      get: jest.fn(),
+      set: jest.fn(),
+    } as never);
     await service.commandCentre('church-a');
     expect(prisma.outreachContact.findMany).toHaveBeenCalledWith(
       expect.objectContaining({

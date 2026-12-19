@@ -58,7 +58,7 @@ export function Wisdom365Upsell({ isChurchStaff }: { isChurchStaff: boolean }) {
                   to purchase the add-on.
                 </p>
                 <Button asChild className="mt-3" variant="default">
-                  <Link href="/dashboard/platform">Open platform console</Link>
+                  <Link href="/dashboard/ops">Open platform console</Link>
                 </Button>
               </div>
             ) : (

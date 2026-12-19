@@ -8,6 +8,11 @@ describe('RedisCacheService (memory fallback)', () => {
     cache = new RedisCacheService();
   });
 
+  it('setIfAbsent allows only one winner per TTL window', async () => {
+    expect(await cache.setIfAbsent('sla:dedupe:test', 60)).toBe(true);
+    expect(await cache.setIfAbsent('sla:dedupe:test', 60)).toBe(false);
+  });
+
   it('stores and retrieves JSON values', async () => {
     await cache.set('test:key', { ok: true }, 60);
     const value = await cache.get<{ ok: boolean }>('test:key');

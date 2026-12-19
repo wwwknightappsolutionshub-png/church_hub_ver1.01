@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -45,8 +45,8 @@ import {
 import { FOLLOW_UP_STAGES, STAGE_LABELS, sortByNewestFirst } from '@/lib/follow-up';
 import {
   entryStageKey,
-  stageFilterTabActiveClass,
-  stageFilterTabClass,
+  stageJourneySeparatorClass,
+  stageJourneyTabClass,
 } from '@/lib/pipeline-definition';
 import { usePipelineDefinition } from '@/lib/hooks/use-pipeline-definition';
 import { cn } from '@/lib/utils';
@@ -54,9 +54,19 @@ import {
   EnterpriseContent,
   EnterpriseHero,
   EnterpriseShell,
-  EnterpriseTabNav,
+  enterpriseHeroChipClass,
 } from '@/components/layout/EnterpriseModuleShell';
 import { Button } from '@/components/ui/button';
+import {
+  DASHBOARD_MODAL_OVERLAY_CN,
+  dashboardModalPanelCn,
+  MOBILE_TAB_BAR_INSET,
+} from '@/components/ui/responsive-dashboard-modal';
+import {
+  DashboardOverlayPortal,
+  dashboardOverlayCenterClassName,
+  DASHBOARD_OVERLAY_Z,
+} from '@/components/ui/dashboard-overlay-portal';
 import { Input } from '@/components/ui/input';
 import { FormSelect } from '@/components/ui/form-select';
 import { ServiceUnitMembersPanel } from '@/components/service-units/ServiceUnitMembersPanel';
@@ -171,6 +181,9 @@ function FollowUpPageContent() {
   const [stageFilter, setStageFilter] = useState('NEW_LEAD');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [filterDraftAssignee, setFilterDraftAssignee] = useState('');
+  const [filterDraftFrom, setFilterDraftFrom] = useState('');
+  const [filterDraftTo, setFilterDraftTo] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [archiveBusy, setArchiveBusy] = useState(false);
@@ -379,12 +392,29 @@ function FollowUpPageContent() {
   const showPipelineEmpty =
     view === 'pipeline' && !isLoading && !isError && (data?.length ?? 0) === 0;
 
+  const establishmentViewTabs = useMemo(
+    () => [
+      { id: 'pipeline', label: 'Pipeline' },
+      { id: 'table', label: 'Directory' },
+      ...(isVolunteerLeader ? [] : [{ id: 'calendar', label: 'Calendar' }]),
+      {
+        id: 'archived',
+        label:
+          stats?.archived != null && stats.archived > 0
+            ? `Archived (${stats.archived})`
+            : 'Archived Leads',
+      },
+    ],
+    [isVolunteerLeader, stats?.archived],
+  );
+
   return (
     <EnterpriseShell>
       <EnterpriseHero
         eyebrow="Discipleship"
         title="Establishment"
         description={MODULE_DESCRIPTIONS.establishment}
+        moduleTourId="establishment"
         actions={
           canCreate || canAddEstablishmentMember ? (
             <div className="flex flex-wrap gap-2">
@@ -408,43 +438,45 @@ function FollowUpPageContent() {
             </div>
           ) : undefined
         }
-      />
-
-      {isManager ? (
-      <EnterpriseTabNav
-        ariaLabel="Establishment views"
-        singleRow
-        tabs={[
-          { id: 'pipeline', label: 'Pipeline' },
-          { id: 'table', label: 'Directory' },
-          ...(isVolunteerLeader
-            ? []
-            : [{ id: 'calendar', label: 'Calendar' }]),
-          {
-            id: 'archived',
-            label:
-              stats?.archived != null && stats.archived > 0
-                ? `Archived (${stats.archived})`
-                : 'Archived Leads',
-          },
-        ]}
-        active={view}
-        onChange={(id) => {
-          setExportOpen(false);
-          setFiltersOpen(false);
-          setView(id as 'pipeline' | 'table' | 'calendar' | 'archived');
-        }}
-        actions={
-          <>
+        badge={
+          isManager ? (
+            <div
+              className="flex w-full max-w-full flex-wrap items-center justify-end gap-1.5 sm:max-w-none"
+              role="tablist"
+              aria-label="Establishment views and filters"
+            >
+              {establishmentViewTabs.map((tab) => (
+                <Button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === tab.id}
+                  size="sm"
+                  variant="outline"
+                  className={cn(
+                    enterpriseHeroChipClass,
+                    'h-8 rounded-md px-2.5 text-xs',
+                    view === tab.id && 'border-amber-200/60 bg-amber-400/30 text-white',
+                  )}
+                  onClick={() => {
+                    setExportOpen(false);
+                    setFiltersOpen(false);
+                    setView(tab.id as 'pipeline' | 'table' | 'calendar' | 'archived');
+                  }}
+                >
+                  {tab.label}
+                </Button>
+              ))}
             {view !== 'calendar' && view !== 'archived' ? (
-              <div className="relative" ref={filtersMenuRef}>
+              <div className="relative z-[100]" ref={filtersMenuRef}>
                 <Button
                   size="sm"
                   variant="outline"
                   type="button"
                   className={cn(
-                    'relative h-9 w-9 shrink-0 px-0',
-                    filtersActive && 'border-primary/50 bg-primary/5',
+                    enterpriseHeroChipClass,
+                    'relative h-8 shrink-0 gap-1.5 px-2.5 text-xs sm:px-3',
+                    filtersActive && 'border-amber-200/60 bg-amber-400/25',
                   )}
                   aria-expanded={filtersOpen}
                   aria-haspopup="dialog"
@@ -452,19 +484,24 @@ function FollowUpPageContent() {
                   title="Filters"
                   onClick={() => {
                     setExportOpen(false);
+                    setFilterDraftAssignee(assigneeFilter);
+                    setFilterDraftFrom(dateFrom);
+                    setFilterDraftTo(dateTo);
                     setFiltersOpen((o) => !o);
                   }}
                 >
-                  <SlidersHorizontal className="h-4 w-4" />
+                  <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  <span className="hidden sm:inline">Filters</span>
                   {filtersActive ? (
-                    <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
+                    <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-300" />
                   ) : null}
                 </Button>
                 {filtersOpen ? (
-                  <>
+                  <DashboardOverlayPortal open lockScroll>
+                    <div className={dashboardOverlayCenterClassName('bg-black/40')}>
                     <button
                       type="button"
-                      className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+                      className="absolute inset-0"
                       aria-label="Close filters"
                       onClick={() => setFiltersOpen(false)}
                     />
@@ -472,9 +509,7 @@ function FollowUpPageContent() {
                       role="dialog"
                       aria-label="Assignee and date filters"
                       className={cn(
-                        'z-50 rounded-lg border border-border bg-card p-3 shadow-lg',
-                        'max-lg:fixed max-lg:inset-x-4 max-lg:top-[max(4.5rem,env(safe-area-inset-top))] max-lg:max-h-[min(70vh,calc(100dvh-6rem))] max-lg:overflow-y-auto',
-                        'lg:absolute lg:right-0 lg:mt-1 lg:w-[min(100vw-2rem,18rem)]',
+                        'relative z-10 w-full max-w-sm max-h-[min(85vh,calc(100dvh-2rem))] overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-lg',
                       )}
                     >
                     <div className="mb-2 flex items-center justify-between gap-2">
@@ -486,9 +521,9 @@ function FollowUpPageContent() {
                           type="button"
                           className="text-xs font-medium text-primary hover:underline"
                           onClick={() => {
-                            setAssigneeFilter('');
-                            setDateFrom('');
-                            setDateTo('');
+                            setFilterDraftAssignee('');
+                            setFilterDraftFrom('');
+                            setFilterDraftTo('');
                           }}
                         >
                           Clear
@@ -500,8 +535,8 @@ function FollowUpPageContent() {
                         <span className="text-xs font-medium text-foreground">Assignee</span>
                         <FormSelect
                           className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm text-foreground"
-                          value={assigneeFilter}
-                          onChange={(e) => setAssigneeFilter(e.target.value)}
+                          value={filterDraftAssignee}
+                          onChange={(e) => setFilterDraftAssignee(e.target.value)}
                           aria-label="Filter by assignee"
                         >
                           <option value="">All assignees</option>
@@ -517,26 +552,40 @@ function FollowUpPageContent() {
                         <div className="flex items-center gap-1.5">
                           <Input
                             type="date"
-                            className="h-9 min-w-0 flex-1"
-                            value={dateFrom}
-                            onChange={(e) => setDateFrom(e.target.value)}
+                            className="h-9 min-w-0 flex-1 text-foreground [color-scheme:light] dark:[color-scheme:dark]"
+                            value={filterDraftFrom}
+                            onChange={(e) => setFilterDraftFrom(e.target.value)}
                             aria-label="Captured from date"
                             title="Captured from"
                           />
                           <span className="shrink-0 text-xs text-muted-foreground">to</span>
                           <Input
                             type="date"
-                            className="h-9 min-w-0 flex-1"
-                            value={dateTo}
-                            onChange={(e) => setDateTo(e.target.value)}
+                            className="h-9 min-w-0 flex-1 text-foreground [color-scheme:light] dark:[color-scheme:dark]"
+                            value={filterDraftTo}
+                            onChange={(e) => setFilterDraftTo(e.target.value)}
                             aria-label="Captured to date"
                             title="Captured to"
                           />
                         </div>
                       </div>
                     </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="mt-3 w-full"
+                      onClick={() => {
+                        setAssigneeFilter(filterDraftAssignee);
+                        setDateFrom(filterDraftFrom);
+                        setDateTo(filterDraftTo);
+                        setFiltersOpen(false);
+                      }}
+                    >
+                      Submit
+                    </Button>
                   </div>
-                  </>
+                    </div>
+                  </DashboardOverlayPortal>
                 ) : null}
               </div>
             ) : null}
@@ -546,7 +595,7 @@ function FollowUpPageContent() {
                   size="sm"
                   variant="outline"
                   type="button"
-                  className="h-9 shrink-0 px-2 lg:px-3"
+                  className={cn(enterpriseHeroChipClass, 'h-9 shrink-0 px-2 lg:px-3')}
                   aria-expanded={exportOpen}
                   aria-haspopup="menu"
                   aria-label="Export PDF"
@@ -561,42 +610,130 @@ function FollowUpPageContent() {
                 </Button>
                 {exportOpen ? (
                   <>
-                    <button
-                      type="button"
-                      className="fixed inset-0 z-40 bg-black/40 lg:hidden"
-                      aria-label="Close export menu"
-                      onClick={() => setExportOpen(false)}
-                    />
+                    <DashboardOverlayPortal open lockScroll={false}>
+                      <button
+                        type="button"
+                        className={cn(
+                          'fixed inset-0 bg-black/40 lg:hidden',
+                          DASHBOARD_OVERLAY_Z,
+                        )}
+                        aria-label="Close export menu"
+                        onClick={() => setExportOpen(false)}
+                      />
+                      <div
+                        role="menu"
+                        className="fixed inset-x-4 z-[210] rounded-lg border border-border bg-card p-1 shadow-lg lg:hidden"
+                        style={{ bottom: MOBILE_TAB_BAR_INSET }}
+                      >
+                        {exportOptions.map((opt) => (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            role="menuitem"
+                            className="block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted"
+                            onClick={() => runExport(opt.scope)}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </DashboardOverlayPortal>
                     <div
                       role="menu"
-                      className={cn(
-                        'z-50 rounded-lg border border-border bg-card p-1 shadow-lg',
-                        'max-lg:fixed max-lg:inset-x-4 max-lg:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]',
-                        'lg:absolute lg:right-0 lg:mt-1 lg:w-64',
-                      )}
+                      className="absolute right-0 z-50 mt-1 hidden w-64 rounded-lg border border-border bg-card p-1 shadow-lg lg:block"
                     >
-                    {exportOptions.map((opt) => (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        role="menuitem"
-                        className="block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted"
-                        onClick={() => runExport(opt.scope)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                      {exportOptions.map((opt) => (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          role="menuitem"
+                          className="block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted"
+                          onClick={() => runExport(opt.scope)}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
                   </>
                 ) : null}
               </div>
             ) : null}
-          </>
+            </div>
+          ) : undefined
         }
       />
+
+      {isManager && view !== 'calendar' && view !== 'archived' ? (
+        <nav
+          className="sticky top-[calc(3rem+env(safe-area-inset-top))] z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur xl:top-16 dark:border-slate-800 dark:bg-slate-950/95"
+          aria-label="Pipeline stages"
+          data-tour="pipeline-stage-tabs"
+        >
+          <div className="w-full px-4 py-3 sm:px-6 md:px-8">
+            <div className="flex w-full items-center gap-2">
+              <button
+                type="button"
+                className="shrink-0 rounded-md p-2 text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                aria-label="Scroll stages back"
+                onClick={() => stageScrollRef.current?.scrollBy({ left: -120, behavior: 'smooth' })}
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <div
+                ref={stageScrollRef}
+                className="tab-scroll-hide flex min-w-0 flex-1 items-stretch gap-2 overflow-x-auto overscroll-x-contain py-1 pl-1 pr-2"
+                data-testid="pipeline-stage-filters"
+                data-pipeline-source={pipeline?.source ?? 'static'}
+              >
+                {journeyStageKeys.map((stage, index) => {
+                  const n = stageSummaryItems.filter((f) => f.stage === stage).length;
+                  const active = stageFilter === stage;
+                  const label = journeyLabels[stage] ?? STAGE_LABELS[stage] ?? stage;
+                  return (
+                    <Fragment key={stage}>
+                      {index > 0 ? (
+                        <span
+                          className={cn(
+                            'mx-0.5 w-1 shrink-0 self-stretch min-h-[2.25rem] rounded-full',
+                            stageJourneySeparatorClass(pipeline, stage),
+                          )}
+                          aria-hidden
+                        />
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => setStageFilter(stage)}
+                        className={cn(
+                          'inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap text-center transition',
+                          stageJourneyTabClass(pipeline, stage, active),
+                        )}
+                        aria-pressed={active}
+                        title={`Show: ${label}`}
+                        data-stage={stage}
+                      >
+                        <span>
+                          {label}: {n}
+                        </span>
+                      </button>
+                    </Fragment>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                className="shrink-0 rounded-md p-2 text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                aria-label="Scroll stages forward"
+                onClick={() => stageScrollRef.current?.scrollBy({ left: 120, behavior: 'smooth' })}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </nav>
       ) : null}
 
       <EnterpriseContent>
+        <div data-tour="establishment-main" className="min-w-0">
         {isLoading && (
           <div className="flex flex-col items-center justify-center gap-3 py-24">
             <Loader2 className="h-10 w-10 animate-spin text-primary" />
@@ -646,60 +783,8 @@ function FollowUpPageContent() {
 
         {!isLoading && !isError && isManager ? (
           <>
-        {view !== 'calendar' && view !== 'archived' && (
-        <div className="mb-6 flex w-full items-center gap-1 rounded-xl border border-dashed border-border bg-muted/20 p-1.5">
-          <button
-            type="button"
-            className="shrink-0 rounded-md border bg-background p-2"
-            aria-label="Scroll stages back"
-            onClick={() => stageScrollRef.current?.scrollBy({ left: -120, behavior: 'smooth' })}
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-        <div
-          ref={stageScrollRef}
-          className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto overscroll-x-contain"
-          data-testid="pipeline-stage-filters"
-          data-pipeline-source={pipeline?.source ?? 'static'}
-        >
-          {journeyStageKeys.map((stage) => {
-            const n = stageSummaryItems.filter((f) => f.stage === stage).length;
-            const active = stageFilter === stage;
-            const label = journeyLabels[stage] ?? STAGE_LABELS[stage] ?? stage;
-            return (
-              <button
-                key={stage}
-                type="button"
-                onClick={() => setStageFilter(stage)}
-                className={cn(
-                  'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-2 text-center text-xs font-semibold transition',
-                  stageFilterTabClass(pipeline, stage),
-                  active && stageFilterTabActiveClass(pipeline, stage),
-                )}
-                aria-pressed={active}
-                title={`Show: ${label}`}
-                data-stage={stage}
-              >
-                <span>
-                  {label}: {n}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-          <button
-            type="button"
-            className="shrink-0 rounded-md border bg-background p-2"
-            aria-label="Scroll stages forward"
-            onClick={() => stageScrollRef.current?.scrollBy({ left: 120, behavior: 'smooth' })}
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-        )}
-
         {showPipelineEmpty && (
-          <div className="mb-8 rounded-2xl border border-dashed border-border bg-card p-10 text-center">
+          <div className="mb-8 rounded-2xl bg-muted/30 p-10 text-center">
             <UserPlus className="mx-auto h-12 w-12 text-muted-foreground/50" />
             <p className="mt-4 font-heading text-lg font-semibold text-foreground">Pipeline is empty</p>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -801,6 +886,7 @@ function FollowUpPageContent() {
         )}
           </>
         ) : null}
+        </div>
       </EnterpriseContent>
 
       {canCreate ? (
@@ -814,11 +900,11 @@ function FollowUpPageContent() {
       {showAddUnitMember && canAddEstablishmentMember && addUnitId
         ? createPortal(
         <div
-          className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
+          className={DASHBOARD_MODAL_OVERLAY_CN}
           onClick={() => setShowAddUnitMember(false)}
         >
           <div
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-background p-4 shadow-xl sm:rounded-2xl"
+            className={dashboardModalPanelCn('max-w-2xl overflow-y-auto p-4')}
             role="dialog"
             aria-modal="true"
             aria-label="Add establishment unit member"
@@ -874,6 +960,7 @@ function FollowUpPageContent() {
           }))}
           canManageMembers={canManageMembers && !readOnly}
           canAssign={canAssign}
+          canAssignWsf={establishmentAccess.canAssignWsf}
           canMutate={canMutate}
           readOnly={readOnly}
           showStageAudit={isManager}

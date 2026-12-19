@@ -12,6 +12,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ChurchStaffService } from './church-staff.service';
 import {
+  AssignWsfSecretaryDto,
   CreateChurchStaffDto,
   CreatePastoralOfficerDto,
   UpdateChurchStaffDto,
@@ -31,18 +32,24 @@ export class ChurchStaffController {
     return this.staff.list(churchId);
   }
 
-  @Get(':id')
-  getOne(@ChurchId() churchId: string, @Param('id', ParseUUIDPipe) id: string) {
-    return this.staff.findOne(churchId, id);
-  }
-
   @Post()
+  @Roles('PASTOR', 'ADMIN', 'WSF_ADMIN')
   create(
     @ChurchId() churchId: string,
     @CurrentUser() user: AuthUser,
     @Body() body: CreateChurchStaffDto,
   ) {
     return this.staff.create(churchId, user.userId, body);
+  }
+
+  @Post('wsf-secretary')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  assignWsfSecretary(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() body: AssignWsfSecretaryDto,
+  ) {
+    return this.staff.assignWsfSecretary(churchId, user.userId, body.userId);
   }
 
   @Post('pastoral-officers')
@@ -53,6 +60,11 @@ export class ChurchStaffController {
     @Body() body: CreatePastoralOfficerDto,
   ) {
     return this.staff.createPastoralOfficer(churchId, user.userId, body);
+  }
+
+  @Get(':id')
+  getOne(@ChurchId() churchId: string, @Param('id', ParseUUIDPipe) id: string) {
+    return this.staff.findOne(churchId, id);
   }
 
   @Patch(':id')

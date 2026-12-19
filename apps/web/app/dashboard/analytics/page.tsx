@@ -5,15 +5,20 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Download, FileText } from 'lucide-react';
+import { toast } from 'sonner';
 import type { MembershipAnalyticsDashboardDto } from '@church-hub/shared-types';
 import { useMembershipAnalytics } from '@/lib/hooks/use-membership-analytics';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import {
+  LazyAnalyticsCellGrowthPanel,
+  LazyAnalyticsDemographicsPanel,
+  LazyAnalyticsEstablishmentOpsPanel,
   LazyAnalyticsGrowthCharts,
   LazyAnalyticsOpsCharts,
 } from '@/lib/membership-lazy';
 import {
   downloadAnalyticsCsv,
+  downloadAnalyticsCsvFromApi,
   openAnalyticsReportPdf,
 } from '@/lib/membership-analytics-export';
 import {
@@ -27,18 +32,14 @@ import { DashboardModuleShell } from '@/components/layout/DashboardModuleShell';
 import { enterpriseHeroChipClass } from '@/components/layout/EnterpriseModuleShell';
 import { DashboardPageSkeleton } from '@/components/dashboard/DashboardPageSkeleton';
 import { AnalyticsAttendanceInterpretation } from '@/components/membership/AnalyticsAttendanceInterpretation';
-import { AnalyticsDemographicsPanel } from '@/components/membership/AnalyticsDemographicsPanel';
 import { AnalyticsFiltersBar } from '@/components/membership/AnalyticsFiltersBar';
 import { AnalyticsKpiRail } from '@/components/membership/AnalyticsKpiRail';
 import { AnalyticsTargetsPanel } from '@/components/membership/AnalyticsTargetsPanel';
-import { AnalyticsEstablishmentOpsPanel } from '@/components/membership/AnalyticsEstablishmentOpsPanel';
-import { AnalyticsCellGrowthPanel } from '@/components/membership/AnalyticsCellGrowthPanel';
 import { AnalyticsDigestPanel } from '@/components/membership/AnalyticsDigestPanel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import { WorkforceServiceUnitAccordion } from '@/components/oversight/WorkforceServiceUnitAccordion';
 
 const ANALYTICS_TABS = [
   { id: 'overview', label: 'Overview' },
@@ -100,7 +101,6 @@ export default function MembershipAnalyticsPage() {
       router.replace('/dashboard/workforce/analytics');
     }
   }, [canViewMembershipAnalytics, hasWorkforceAccess, router]);
-  const canViewServiceUnitReporting = isPastorRole(userRoles) || isChurchAdminRole(userRoles);
   const canEditTargets = canManageMembers || isPastorRole(userRoles) || isChurchAdminRole(userRoles);
 
   const [draft, setDraft] = useState<AnalyticsUiFilters>(DEFAULT_ANALYTICS_FILTERS);
@@ -120,6 +120,7 @@ export default function MembershipAnalyticsPage() {
     <DashboardModuleShell
       eyebrow="Executive intelligence"
       title="Membership Analytics"
+      moduleTourId="analytics"
       description={MODULE_DESCRIPTIONS.analytics}
       badge={
         <Badge className="border border-amber-200/45 bg-amber-400/25 px-3 py-1 text-amber-50 shadow-sm">
@@ -156,7 +157,23 @@ export default function MembershipAnalyticsPage() {
             className={cn(enterpriseHeroChipClass, 'h-8 rounded-md px-3 text-xs')}
             disabled={!dash}
             data-testid="analytics-export-csv"
-            onClick={() => dash && downloadAnalyticsCsv(dash)}
+            onClick={async () => {
+              try {
+                const file = await downloadAnalyticsCsvFromApi(applied);
+                toast.success(`Downloaded ${file}`);
+              } catch {
+                if (!dash) {
+                  toast.error('Could not export CSV');
+                  return;
+                }
+                try {
+                  const file = downloadAnalyticsCsv(dash);
+                  toast.success(`Downloaded ${file}`);
+                } catch {
+                  toast.error('Could not export CSV');
+                }
+              }
+            }}
           >
             <Download className="mr-1 h-3.5 w-3.5" />
             CSV
@@ -167,7 +184,16 @@ export default function MembershipAnalyticsPage() {
             className={cn(enterpriseHeroChipClass, 'h-8 rounded-md px-3 text-xs')}
             disabled={!dash}
             data-testid="analytics-export-pdf"
-            onClick={() => dash && openAnalyticsReportPdf(dash)}
+            onClick={() => {
+              if (!dash) return;
+              try {
+                openAnalyticsReportPdf(dash);
+                toast.success('Report opened — use Print to save as PDF');
+              } catch (e) {
+                const msg = e instanceof Error ? e.message : 'Could not export PDF';
+                toast.error(msg);
+              }
+            }}
           >
             <FileText className="mr-1 h-3.5 w-3.5" />
             PDF
@@ -181,6 +207,7 @@ export default function MembershipAnalyticsPage() {
       tabSingleRow
     >
       <div className="membership-hub-root space-y-5">
+        <div data-tour="analytics-filters">
         <AnalyticsFiltersBar
           draft={draft}
           onChange={setDraft}
@@ -190,6 +217,7 @@ export default function MembershipAnalyticsPage() {
             setApplied(DEFAULT_ANALYTICS_FILTERS);
           }}
         />
+        </div>
 
         {(isLoading || isFetching) && !dash ? <DashboardPageSkeleton cards={4} /> : null}
 
@@ -208,19 +236,11 @@ export default function MembershipAnalyticsPage() {
           </Card>
         )}
 
-        {canViewServiceUnitReporting ? (
-          <Card>
-            <CardContent className="space-y-3 pt-6">
-              <h2 className="font-display text-lg">Service unit reporting</h2>
-              <WorkforceServiceUnitAccordion />
-            </CardContent>
-          </Card>
-        ) : null}
-
         {dash && (
           <>
             <AnalyticsTabPanel tabId="overview" active={activeTab === 'overview'}>
               <div className="space-y-5">
+                <div data-tour="analytics-kpis">
                 <AnalyticsKpiRail
                   items={[
                     {
@@ -258,6 +278,7 @@ export default function MembershipAnalyticsPage() {
                     Filters: {appliedFiltersHint(dash.appliedFilters)}
                   </p>
                 ) : null}
+                </div>
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
                     Growth intelligence
@@ -267,6 +288,24 @@ export default function MembershipAnalyticsPage() {
                   </h2>
                   <LazyAnalyticsGrowthCharts dash={dash} />
                 </div>
+                {(isPastorRole(userRoles) || isChurchAdminRole(userRoles)) ? (
+                  <Card className="border-dashed">
+                    <CardContent className="flex flex-col gap-2 py-5 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-sm font-medium">Service unit reporting</p>
+                        <p className="text-xs text-muted-foreground">
+                          Sunday attendance, monthly reports, unit growth, and aggregate roll call.
+                        </p>
+                      </div>
+                      <Link
+                        href="/dashboard/service-unit-reporting"
+                        className="inline-flex h-9 items-center justify-center rounded-md border border-primary/30 bg-primary/10 px-4 text-sm font-medium text-primary hover:bg-primary/15"
+                      >
+                        Open reporting
+                      </Link>
+                    </CardContent>
+                  </Card>
+                ) : null}
               </div>
             </AnalyticsTabPanel>
 
@@ -285,16 +324,16 @@ export default function MembershipAnalyticsPage() {
                   </h2>
                   <LazyAnalyticsOpsCharts dash={dash} />
                 </div>
-                {dash.cellGrowth ? <AnalyticsCellGrowthPanel cell={dash.cellGrowth} /> : null}
+                {dash.cellGrowth ? <LazyAnalyticsCellGrowthPanel cell={dash.cellGrowth} /> : null}
               </div>
             </AnalyticsTabPanel>
 
             <AnalyticsTabPanel tabId="insights" active={activeTab === 'insights'}>
               <div className="space-y-5">
                 {dash.establishmentOps ? (
-                  <AnalyticsEstablishmentOpsPanel ops={dash.establishmentOps} />
+                  <LazyAnalyticsEstablishmentOpsPanel ops={dash.establishmentOps} />
                 ) : null}
-                <AnalyticsDemographicsPanel demographics={dash.demographics} />
+                <LazyAnalyticsDemographicsPanel demographics={dash.demographics} />
                 <AnalyticsTargetsPanel dash={dash} canEdit={canEditTargets} />
                 <AnalyticsDigestPanel canEdit={canEditTargets} />
               </div>

@@ -61,7 +61,7 @@ interface Family {
 function membershipErrorMessage(err: AxiosError | null): string {
   const status = err?.response?.status;
   if (status === 401) {
-    return 'Session expired or invalid — sign out and sign in again at /login.';
+    return 'Session expired or invalid — sign out and sign in again at /shortpush.';
   }
   if (status === 403) {
     return 'You do not have permission to view members.';

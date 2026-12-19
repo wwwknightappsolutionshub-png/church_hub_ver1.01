@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { OutreachCaptureSource } from '@prisma/client';
+import type { MapRevisionDto } from '@church-hub/shared-types';
+import { mapRevisionDigest } from '../../common/maps/map-revision-hash.util';
+import { buildMapPreviewSvg } from '../../common/maps/map-preview-svg.util';
+import { RedisCacheService } from '../../common/cache/redis-cache.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   assignmentSlaCutoff,
@@ -45,7 +49,10 @@ function isStuck(
 
 @Injectable()
 export class OutreachIntelligenceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cache: RedisCacheService,
+  ) {}
 
   async commandCentre(
     churchId: string,
@@ -230,6 +237,61 @@ export class OutreachIntelligenceService {
       to: end.toISOString(),
       rows,
     };
+  }
+
+  async mapPointsRevision(
+    churchId: string,
+    from?: string,
+    to?: string,
+    campaignId?: string,
+  ): Promise<MapRevisionDto> {
+    const { start, end } = parseRange(from, to);
+    const agg = await this.prisma.outreachContact.aggregate({
+      where: {
+        churchId,
+        capturedAt: { gte: start, lte: end },
+        latitude: { not: null },
+        longitude: { not: null },
+        ...(campaignId ? { campaignId } : {}),
+      },
+      _count: { id: true },
+      _max: { updatedAt: true, capturedAt: true },
+    });
+    const count = agg._count.id;
+    const maxUpdated = agg._max.updatedAt?.toISOString() ?? '';
+    const maxCaptured = agg._max.capturedAt?.toISOString() ?? '';
+    const revision = mapRevisionDigest([
+      churchId,
+      start.toISOString(),
+      end.toISOString(),
+      campaignId ?? '',
+      String(count),
+      maxUpdated,
+      maxCaptured,
+    ]);
+    return { revision, pinCount: count };
+  }
+
+  async mapPointsPreviewSvg(
+    churchId: string,
+    from?: string,
+    to?: string,
+    campaignId?: string,
+  ): Promise<{ revision: string; svg: string }> {
+    const { revision } = await this.mapPointsRevision(churchId, from, to, campaignId);
+    const cacheKey = `map-preview:outreach:${churchId}:${revision}`;
+    const cached = await this.cache.get<string>(cacheKey);
+    if (cached) {
+      return { revision, svg: cached };
+    }
+    const points = await this.mapPoints(churchId, from, to, campaignId);
+    const svg = buildMapPreviewSvg(
+      points.map((p) => ({ lat: p.latitude, lng: p.longitude })),
+      640,
+      280,
+    );
+    await this.cache.set(cacheKey, svg, 7 * 24 * 60 * 60);
+    return { revision, svg };
   }
 
   async mapPoints(

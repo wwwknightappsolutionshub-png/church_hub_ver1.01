@@ -33,8 +33,8 @@ describe('public web form paths', () => {
 describe('marketing paths', () => {
   it('includes landing and auth pages for exit intent', () => {
     expect(isMarketingPath('/')).toBe(true);
-    expect(isMarketingPath('/register')).toBe(true);
-    expect(isMarketingPath('/login')).toBe(true);
+    expect(isMarketingPath('/comein')).toBe(true);
+    expect(isMarketingPath('/shortpush')).toBe(true);
     expect(isMarketingPath('/legal/privacy-policy')).toBe(true);
     expect(isMarketingPath('/dashboard')).toBe(false);
   });

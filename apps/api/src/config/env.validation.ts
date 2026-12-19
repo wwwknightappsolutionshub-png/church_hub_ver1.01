@@ -26,6 +26,8 @@ const EnvSchema = z
     BACKUP_DOWNLOAD_SECRET: z.string().optional(),
     BACKUP_OFFSITE_ENABLED: boolish,
     BACKUP_SOFT_DELETE_RETENTION_DAYS: z.string().optional(),
+    /** Optional BYPASSRLS role for pg_dump only (required when FORCE RLS blocks app user dumps). */
+    BACKUP_DATABASE_URL: z.string().optional(),
     ENABLE_DB_RLS: boolish,
     ENABLE_SOFT_DELETE_PURGE: boolish,
     AUDIT_ARCHIVE_ENABLED: boolish,
