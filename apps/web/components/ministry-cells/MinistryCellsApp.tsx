@@ -28,7 +28,7 @@ import {
   type CellOrgTreeDto,
 } from '@church-hub/shared-types';
 import { api } from '@/lib/api';
-import { apiErrorMessage } from '@/lib/api-errors';
+import { apiErrorMessage, formatAxiosUserError } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { useMediaQuery } from '@/lib/hooks/use-media-query';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
@@ -78,10 +78,10 @@ import { CellOrgRollupsPanel } from '@/components/ministry-cells/CellOrgRollupsP
 import { CellReportPackagesPanel } from '@/components/ministry-cells/CellReportPackagesPanel';
 
 function apiError(err: AxiosError | null) {
-  const status = err?.response?.status;
-  if (status === 403) return 'You do not have access to Ministry/Cells.';
-  if (status === 404) return 'Ministry/Cells API not found — restart the API after pulling changes.';
-  return 'Could not reach the Ministry/Cells API.';
+  return formatAxiosUserError(err, {
+    fallback: 'We could not load Ministry/Cells just now. Please try again.',
+    forbidden: 'You do not have access to Ministry/Cells.',
+  });
 }
 
 export function MinistryCellsApp() {
@@ -833,7 +833,7 @@ export function MinistryCellsApp() {
                         }}
                       />
                     }
-                    defaultCollapsed={false}
+                    paginationResetKey={`${selectedProvinceId ?? ''}-${directoryScope}-${branchSearch}`}
                     showMapControls
                     onMapChanged={invalidate}
                     compact

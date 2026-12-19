@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, clearAuthTokens } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/api-errors';
+import { FEATURE_PAUSED } from '@/lib/user-facing-messages';
 import {
   filterPhoneTyping,
   flexiblePhoneFormatError,
@@ -55,17 +57,6 @@ type SavedProfile = {
   avatarUrl?: string | null;
 };
 
-function apiErrorMessage(err: unknown): string {
-  if (err instanceof AxiosError) {
-    const detail = err.response?.data?.message;
-    if (typeof detail === 'string') return detail;
-    if (Array.isArray(detail)) return detail.join(', ');
-    if (err.response?.status === 404) {
-      return 'Profile API is unavailable — restart the API server and run database migrations.';
-    }
-  }
-  return 'Could not save profile';
-}
 
 function formFromSources(
   user: NonNullable<ModuleAccess['user']>,
@@ -175,7 +166,9 @@ export default function SettingsPage() {
         mergeSavedIntoCache(saved);
       } catch (err) {
         if (err instanceof AxiosError && err.response?.status === 404) {
-          throw new Error('Photo upload saved, but profile sync needs an API restart.');
+          throw new Error(
+            'Your photo was saved. We could not refresh your profile just now — please try saving again in a moment.',
+          );
         }
         throw err;
       }
@@ -227,7 +220,7 @@ export default function SettingsPage() {
           };
         } catch (err) {
           if (err instanceof AxiosError && err.response?.status === 404) {
-            throw new Error('Profile save is unavailable — restart the API server.');
+            throw new Error(FEATURE_PAUSED);
           }
           throw err;
         }

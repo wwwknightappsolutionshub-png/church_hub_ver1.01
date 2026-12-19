@@ -11,8 +11,8 @@ type AuthMeResponse = {
 /** True when the visitor has a valid session linked to a church member profile. */
 export async function isRegisteredMember(): Promise<boolean> {
   if (!hasAuthToken()) return false;
-  const sessionOk = await verifySession();
-  if (!sessionOk) return false;
+  const session = await verifySession();
+  if (session !== 'valid') return false;
   try {
     const { data } = await api.get<AuthMeResponse>('/auth/me');
     return Boolean(data.member?.id);

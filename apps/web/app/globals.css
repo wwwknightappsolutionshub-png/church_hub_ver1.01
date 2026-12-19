@@ -145,6 +145,11 @@
     scrollbar-gutter: stable;
   }
 
+  /* Main dashboard pane: only show scrollbar when content overflows (no reserved gutter on hero). */
+  #main-content.app-main {
+    scrollbar-gutter: auto;
+  }
+
   .tab-scroll-hide {
     scrollbar-width: none;
     -ms-overflow-style: none;
@@ -154,7 +159,8 @@
 
   /* Tab strips: pair with TabStripWheelChain on #main-content (vertical wheel → page scroll). */
   .tab-scroll-pan-x {
-    touch-action: pan-x pinch-zoom;
+    /* Allow vertical page pan/swipe as well as horizontal tab scroll (pan-x alone blocked page scroll on tabs). */
+    touch-action: pan-x pan-y pinch-zoom;
     overscroll-behavior-x: auto;
   }
 

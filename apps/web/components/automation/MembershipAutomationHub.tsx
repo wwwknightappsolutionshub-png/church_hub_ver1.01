@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { formatAxiosUserError } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { AutomationEmailTemplatesPanel } from '@/components/automation/AutomationEmailTemplatesPanel';
 import { Badge } from '@/components/ui/badge';
@@ -80,18 +81,11 @@ const DEFAULT_SETTINGS: AutomationSettings = {
 };
 
 function automationErrorMessage(err: AxiosError | null): string {
-  const status = err?.response?.status;
-  if (status === 403) {
-    return 'You need church admin, pastor, member admin, or leader access to view automation.';
-  }
-  if (status === 401) return 'Session expired — sign in again.';
-  if (!err?.response) {
-    return 'Cannot reach the API. Start the Church API (port 4000) and ensure the database is running.';
-  }
-  if (status && status >= 500) {
-    return 'Server error loading automation. Run Prisma migrations (phase 9 automation layer) and restart the API.';
-  }
-  return 'Could not load automation status.';
+  return formatAxiosUserError(err, {
+    fallback: 'We could not load automation insights just now. Please try again.',
+    forbidden:
+      'You need church admin, pastor, member admin, or leader access to view automation.',
+  });
 }
 
 function SummaryCardsSkeleton() {

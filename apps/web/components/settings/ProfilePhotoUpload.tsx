@@ -3,8 +3,9 @@
 import { useRef, useState } from 'react';
 import { Camera, ImageIcon, Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { AxiosError } from 'axios';
 import { uploadProfileAvatar } from '@/lib/upload-profile-avatar';
+import { apiErrorMessage } from '@/lib/api-errors';
+import { toUserSafeMessage, UPLOAD_UNAVAILABLE } from '@/lib/user-facing-messages';
 import { UserAvatar } from '@/components/app/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -23,16 +24,10 @@ interface ProfilePhotoUploadProps {
 }
 
 function uploadErrorMessage(err: unknown): string {
-  if (err instanceof AxiosError) {
-    const detail = err.response?.data?.message;
-    if (typeof detail === 'string') return detail;
-    if (Array.isArray(detail)) return detail.join(', ');
-    if (err.response?.status === 404) {
-      return 'Photo upload endpoint not found — restart the API server (auth/profile-avatar).';
-    }
+  if (err instanceof Error) {
+    return toUserSafeMessage(err.message, UPLOAD_UNAVAILABLE);
   }
-  if (err instanceof Error) return err.message;
-  return 'Could not upload photo';
+  return apiErrorMessage(err, UPLOAD_UNAVAILABLE);
 }
 
 export function ProfilePhotoUpload({

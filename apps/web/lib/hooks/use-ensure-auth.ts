@@ -9,6 +9,12 @@ import {
 } from '@/lib/auth-login';
 import { loginWithDemoCredentials } from '@/lib/auth-login-demo';
 import { api, clearAuthTokens } from '@/lib/api';
+import {
+  authGateView,
+  classifyLoginErrorMessage,
+  type AuthGateScenario,
+  type AuthGateView,
+} from '@/lib/user-facing-messages';
 
 export { hasAuthToken } from '@/lib/auth-login';
 
@@ -17,7 +23,7 @@ const demoModeEnabled = () => process.env.NEXT_PUBLIC_DEMO_MODE !== 'false';
 export function useEnsureAuth() {
   const [ready, setReady] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
-  const [authHint, setAuthHint] = useState<string | null>(null);
+  const [gate, setGate] = useState<AuthGateView | null>(null);
   const runIdRef = useRef(0);
 
   const runAuth = useCallback(async () => {
@@ -25,48 +31,61 @@ export function useEnsureAuth() {
     const isStale = () => runIdRef.current !== runId;
 
     setReady(false);
-    setAuthHint(null);
+    setGate(null);
+
+    const showGate = (scenario: AuthGateScenario, detail?: string | null) => {
+      setGate(authGateView(scenario, detail));
+      setAuthenticated(false);
+      setReady(true);
+    };
 
     try {
       if (hasAuthToken()) {
-        const valid = await verifySession();
+        const session = await verifySession();
         if (isStale()) return;
-        if (valid) {
+        if (session === 'valid') {
           setAuthenticated(true);
+          setGate(null);
           setReady(true);
           return;
         }
-        // Stale token — fall through to demo login or show sign-in
+        if (session === 'unreachable') {
+          showGate('service_unavailable');
+          return;
+        }
       }
 
       if (demoModeEnabled()) {
         const result = await loginWithDemoCredentials();
         if (isStale()) return;
-        // 2FA challenges also return ok:true — they are NOT a session.
         if (isLoginSuccess(result) && hasAuthToken()) {
           setAuthenticated(true);
+          setGate(null);
           setReady(true);
           return;
         }
         if (isLogin2faChallenge(result)) {
-          setAuthHint(
-            'Demo admin requires email 2FA. Open Sign in, enter admin@demo.church, then the code from email.',
+          showGate(
+            'two_factor',
+            'Complete sign-in with the verification code sent to your email, then return to this page.',
           );
-        } else if (!result.ok) {
-          setAuthHint(result.message);
+          return;
+        }
+        if (!result.ok) {
+          const scenario = classifyLoginErrorMessage(result.message);
+          showGate(scenario, result.message);
+          return;
         }
       } else {
-        setAuthHint('Demo auto-login is disabled (NEXT_PUBLIC_DEMO_MODE=false).');
+        showGate(hasAuthToken() ? 'session_expired' : 'sign_in_required');
+        return;
       }
 
       if (isStale()) return;
-      setAuthenticated(false);
-      setReady(true);
+      showGate('sign_in_required');
     } catch {
       if (isStale()) return;
-      setAuthenticated(false);
-      setAuthHint('Could not verify your session. Try signing in again.');
-      setReady(true);
+      showGate('session_check_failed');
     }
   }, []);
 
@@ -74,32 +93,33 @@ export function useEnsureAuth() {
     void runAuth();
   }, [runAuth]);
 
-  return { ready, authenticated, authHint, retry: runAuth };
+  return { ready, authenticated, gate, retry: runAuth };
 }
 
 export function logout() {
   clearAuthTokens();
 }
 
-export async function verifySession(): Promise<boolean> {
-  if (!hasAuthToken()) return false;
+export type SessionVerifyResult = 'valid' | 'invalid' | 'unreachable';
+
+export async function verifySession(): Promise<SessionVerifyResult> {
+  if (!hasAuthToken()) return 'invalid';
   try {
     await api.get('/auth/me', { timeout: 8_000 });
-    return true;
+    return 'valid';
   } catch (err) {
     if (axios.isAxiosError(err)) {
       if (!err.response) {
-        // API unreachable — keep session; login already succeeded
-        return true;
+        return 'unreachable';
       }
       if (err.response.status === 401 || err.response.status === 403) {
         logout();
-        return false;
+        return 'invalid';
       }
-      // Transient 429/5xx: keep token so a retry can succeed once API recovers
-      return true;
+      // Transient 429/5xx — keep token; caller may still render with retry.
+      return 'valid';
     }
     logout();
-    return false;
+    return 'invalid';
   }
 }

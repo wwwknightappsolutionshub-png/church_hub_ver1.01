@@ -236,7 +236,7 @@ export function CelebrationColumnsPanel({ days = 30, compact }: Props) {
         className="rounded-lg border border-amber-200/80 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-100"
         data-testid="celebration-columns-error"
       >
-        Could not load celebrations — restart the API server and refresh this page.{' '}
+        We could not load birthdays and anniversaries just now.{' '}
         <button type="button" className="font-semibold underline" onClick={() => refetch()}>
           Retry
         </button>

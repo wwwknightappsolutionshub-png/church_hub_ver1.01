@@ -11,6 +11,8 @@ import { displayPrivacyValue } from '@/lib/member-privacy';
 import { STATUS_LABELS, STATUS_VARIANT } from '@/lib/membership';
 import { isChurchLeadershipRole } from '@/lib/session-role';
 import { cn } from '@/lib/utils';
+import { useClientListPagination } from '@/lib/hooks/use-client-list-pagination';
+import { ClientListPaginationBar } from '@/components/ui/client-list-pagination-bar';
 import {
   DashboardOverlayPortal,
   DASHBOARD_OVERLAY_Z,
@@ -84,6 +86,12 @@ export function CellBranchMembersSheet({
     [data?.members],
   );
 
+  const pagination = useClientListPagination(members, {
+    pageSize: 25,
+    resetKey: branchId,
+  });
+  const pageMembers = pagination.slice;
+
   const displayName = data?.name ?? branchName;
   const count = data?.memberCount ?? memberCount;
 
@@ -139,7 +147,7 @@ export function CellBranchMembersSheet({
             </div>
           ) : isError ? (
             <p className="px-5 py-10 text-center text-sm text-destructive">
-              Could not load members. Restart the API if you recently updated Ministry/Cells.
+              We could not load branch members just now. Please try again — your roster data stays safe.
             </p>
           ) : members.length === 0 ? (
             <p className="px-5 py-10 text-center text-sm text-muted-foreground">
@@ -158,7 +166,7 @@ export function CellBranchMembersSheet({
                 </tr>
               </thead>
               <tbody>
-                {members.map((m) => (
+                {pageMembers.map((m) => (
                   <tr key={m.id} className="border-b border-border/60 last:border-0">
                     <td className="px-4 py-3 font-medium">{m.name}</td>
                     <td className="px-4 py-3 text-muted-foreground">{m.family?.name ?? '—'}</td>
@@ -191,6 +199,18 @@ export function CellBranchMembersSheet({
               </tbody>
             </table>
           )}
+          {members.length > 0 ? (
+            <ClientListPaginationBar
+              idPrefix="branch-members-sheet"
+              className="px-5 pb-2"
+              page={pagination.page}
+              totalPages={pagination.totalPages}
+              total={pagination.total}
+              pageSize={pagination.pageSize}
+              onPage={pagination.setPage}
+              onPageSizeChange={pagination.setPageSize}
+            />
+          ) : null}
         </div>
 
         <div className="shrink-0 border-t border-border px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">

@@ -13,6 +13,8 @@ import { Input } from '@/components/ui/input';
 import { FormSelect } from '@/components/ui/form-select';
 import { Badge } from '@/components/ui/badge';
 import { DELEGABLE_DASHBOARD_MODULES } from '@church-hub/shared-types';
+import { useClientListPagination } from '@/lib/hooks/use-client-list-pagination';
+import { ClientListPaginationBar } from '@/components/ui/client-list-pagination-bar';
 
 type GrantRow = {
   id: string;
@@ -106,6 +108,9 @@ export function ModuleAccessGrantsPanel() {
 
   const moduleLabel = (key: string) =>
     MODULE_OPTIONS.find((m) => m.value === key)?.label ?? key;
+
+  const rulesPagination = useClientListPagination(rows, { pageSize: 25 });
+  const rulesPage = rulesPagination.slice;
 
   return (
     <div className="space-y-6">
@@ -210,29 +215,41 @@ export function ModuleAccessGrantsPanel() {
         ) : rows.length === 0 ? (
           <p className="p-4 text-sm text-muted-foreground">No access overrides yet.</p>
         ) : (
-          <ul className="divide-y divide-border">
-            {rows.map((row) => (
-              <li key={row.id} className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm">
-                <Badge variant={row.effect === 'DENY' ? 'destructive' : 'secondary'}>
-                  {row.effect === 'DENY' ? 'Hide' : 'Show'}
-                </Badge>
-                <span className="font-medium">{row.subjectLabel}</span>
-                <span className="text-muted-foreground">→</span>
-                <span>{moduleLabel(row.moduleKey)}</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="ml-auto text-destructive"
-                  disabled={remove.isPending}
-                  onClick={() => remove.mutate(row.id)}
-                  aria-label="Remove rule"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="divide-y divide-border">
+              {rulesPage.map((row) => (
+                <li key={row.id} className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm">
+                  <Badge variant={row.effect === 'DENY' ? 'destructive' : 'secondary'}>
+                    {row.effect === 'DENY' ? 'Hide' : 'Show'}
+                  </Badge>
+                  <span className="font-medium">{row.subjectLabel}</span>
+                  <span className="text-muted-foreground">→</span>
+                  <span>{moduleLabel(row.moduleKey)}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto text-destructive"
+                    disabled={remove.isPending}
+                    onClick={() => remove.mutate(row.id)}
+                    aria-label="Remove rule"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <ClientListPaginationBar
+              idPrefix="module-grants"
+              className="px-4 pb-3"
+              page={rulesPagination.page}
+              totalPages={rulesPagination.totalPages}
+              total={rulesPagination.total}
+              pageSize={rulesPagination.pageSize}
+              onPage={rulesPagination.setPage}
+              onPageSizeChange={rulesPagination.setPageSize}
+            />
+          </>
         )}
       </div>
     </div>

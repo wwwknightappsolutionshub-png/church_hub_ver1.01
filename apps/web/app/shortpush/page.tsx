@@ -15,6 +15,8 @@ import { api } from '@/lib/api';
 import { getLastChurchSlug } from '@/lib/church-slug';
 import { publicApi, readWelcomeGateClient } from '@/lib/public-api';
 import { checkApiReachable } from '@/lib/api-health';
+import { apiErrorMessage } from '@/lib/api-errors';
+import { SERVICE_UNAVAILABLE_BANNER } from '@/lib/user-facing-messages';
 import { storeTrialRegisterPrefill } from '@/lib/marketing-trial';
 import { AuthMobileBrand } from '@/components/auth/AuthMobileBrand';
 import { AuthSideVisual } from '@/components/auth/AuthSideVisual';
@@ -56,15 +58,6 @@ function useLoginSearchParams() {
   return params;
 }
 
-function apiErrorMessage(err: unknown): string {
-  if (err && typeof err === 'object' && 'response' in err) {
-    const message = (err as { response?: { data?: { message?: string | string[] } } }).response
-      ?.data?.message;
-    if (Array.isArray(message)) return message.join(', ');
-    if (typeof message === 'string') return message;
-  }
-  return 'Could not verify trial access';
-}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -369,14 +362,9 @@ export default function LoginPage() {
           {apiOnline === false ? (
             <div
               role="alert"
-              className="mt-4 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+              className="mt-4 rounded-lg border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-sm text-foreground"
             >
-              API is not running. Start it with{' '}
-              <code className="rounded bg-muted px-1 text-xs">
-                pnpm --filter @church-hub/api dev
-              </code>{' '}
-              (or <code className="rounded bg-muted px-1 text-xs">pnpm --filter @church-hub/api start</code>{' '}
-              after build).
+              {SERVICE_UNAVAILABLE_BANNER}
             </div>
           ) : null}
           {justRegistered && (

@@ -40,7 +40,7 @@ export function Wisdom365App() {
       setLoadError(
         apiErrorMessage(
           err,
-          'Wisdom365+ is unavailable. Restart the API server if you recently pulled updates.',
+          'Wisdom365+ is taking a short pause. Please try again — your learning progress stays safe.',
         ),
       );
     } finally {

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { api } from '@/lib/api';
+import { FEATURE_PAUSED } from '@/lib/user-facing-messages';
 import {
   prepareLandingBrandingPatch,
   sanitizeChurchLandingForSave,
@@ -26,9 +27,7 @@ async function requestWithFallback<T>(
     }
   }
   if (axios.isAxiosError(lastError) && lastError.response?.status === 404) {
-    throw new Error(
-      'Church landing API not found. Restart the API: pnpm --filter @church-hub/api dev',
-    );
+    throw new Error(FEATURE_PAUSED);
   }
   throw lastError;
 }

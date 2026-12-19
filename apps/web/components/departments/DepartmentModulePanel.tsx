@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
-import { apiErrorMessage } from '@/lib/api-errors';
+import { apiErrorMessage, formatAxiosUserError } from '@/lib/api-errors';
 import type { AxiosError } from 'axios';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { deptToolsApiBase, DEPT_MODULE_LABELS } from '@/lib/dept-module-catalog';
@@ -631,25 +631,10 @@ function DeptStatCards({
 }
 
 function deptToolsErrorMessage(err: AxiosError | null): string {
-  const status = err?.response?.status;
-  const apiMessage =
-    typeof err?.response?.data === 'object' &&
-    err.response.data !== null &&
-    'message' in err.response.data &&
-    typeof (err.response.data as { message: unknown }).message === 'string'
-      ? (err.response.data as { message: string }).message
-      : null;
-
-  if (status === 404 && apiMessage) return apiMessage;
-  if (status === 404) {
-    return 'Department tools API not found. Restart the API after pulling the latest code, then run: npx prisma migrate deploy';
-  }
-  if (status === 403) return 'You need access to this service unit to use department tools.';
-  if (!err?.response) return 'Cannot reach the API. Ensure the Church API is running on port 4000.';
-  if (status && status >= 500) {
-    return 'Server error loading department tools. Run database migrations and restart the API.';
-  }
-  return apiMessage ?? 'Could not load department tools.';
+  return formatAxiosUserError(err, {
+    fallback: 'We could not load department tools just now. Please try again.',
+    forbidden: 'You need access to this service unit to use department tools.',
+  });
 }
 
 function specialTabLabel(code: string) {

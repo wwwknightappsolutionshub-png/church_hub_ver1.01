@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { api, setAuthTokens } from '@/lib/api';
 import { applyAuthSessionFromApi } from '@/lib/apply-auth-session';
+import { NETWORK_ERROR_FALLBACK } from '@/lib/user-facing-messages';
 
 export function hasAuthToken(): boolean {
   if (typeof window === 'undefined') return false;
@@ -154,10 +155,12 @@ export async function loginWithCredentials(
   } catch (err) {
     if (axios.isAxiosError(err)) {
       if (!err.response) {
+        if (process.env.NODE_ENV === 'development') {
+          console.warn('[auth] Sign-in request failed with no response (API unreachable).');
+        }
         return {
           ok: false,
-          message:
-            'Cannot reach the API on port 4000. Run: pnpm --filter @church-hub/api dev (or pnpm --filter @church-hub/api start after build)',
+          message: NETWORK_ERROR_FALLBACK,
         };
       }
       const parsed = parseLoginErrorBody(err.response.data);
@@ -187,7 +190,7 @@ export async function verifyLogin2fa(
       if (!err.response) {
         return {
           ok: false,
-          message: 'Cannot reach the API. Please try again shortly.',
+          message: NETWORK_ERROR_FALLBACK,
         };
       }
       const parsed = parseLoginErrorBody(err.response.data);

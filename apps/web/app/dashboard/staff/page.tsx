@@ -21,6 +21,8 @@ import {
   type StaffWizardInitial,
 } from '@/components/staff/StaffAccountWizard';
 import { isLeadPastorRole } from '@/lib/session-role';
+import { useClientListPagination } from '@/lib/hooks/use-client-list-pagination';
+import { ClientListPaginationBar } from '@/components/ui/client-list-pagination-bar';
 
 interface LedServiceUnit {
   id: string;
@@ -56,11 +58,15 @@ export default function ChurchStaffPage() {
     }
   }, [accessLoading, isPlatformOperator, canManageStaff, router]);
 
-  const { data: staff, isLoading } = useApiQuery<StaffUser[]>(
+  const { data: staffRaw, isLoading } = useApiQuery<StaffUser[]>(
     ['church-staff'],
     '/church-staff',
     { enabled: canManageStaff && !isPlatformOperator },
   );
+
+  const staff = staffRaw ?? [];
+  const staffPagination = useClientListPagination(staff, { pageSize: 25 });
+  const staffPage = staffPagination.slice;
 
   const { data: serviceUnits } = useApiQuery<ServiceUnitOption[]>(
     ['service-units', 'staff-assign'],
@@ -142,12 +148,12 @@ export default function ChurchStaffPage() {
     }
     if (u.hardDeleteBlockedReason) {
       const ok = confirm(
-        `${u.hardDeleteBlockedReason}\n\nDeactivate this account instead? They will lose login access; pastoral records stay intact.`,
+        `${u.hardDeleteBlockedReason}\n\nRemove staff access instead? They will lose login and all leadership roles but remain in membership as a congregant. Pastoral records stay intact.`,
       );
       if (!ok) return;
       try {
         await api.patch(`/church-staff/${u.id}`, { isActive: false });
-        toast.success('Account deactivated');
+        toast.success('Staff access removed — they remain a congregant in membership');
         queryClient.invalidateQueries({ queryKey: ['church-staff'] });
       } catch (err: unknown) {
         const msg =
@@ -161,7 +167,7 @@ export default function ChurchStaffPage() {
     }
     if (
       !confirm(
-        'Permanently delete this staff account? This removes the login from the database and cannot be undone.',
+        'Permanently delete this staff login? This removes sign-in access and all leadership assignments. They will stay in the membership directory as a congregant. This cannot be undone.',
       )
     ) {
       return;
@@ -227,7 +233,7 @@ export default function ChurchStaffPage() {
           ) : (
             <>
             <ul className="space-y-3 lg:hidden">
-              {staff?.map((u) => {
+              {staffPage.map((u) => {
                 const units = u.ledServiceUnits ?? [];
                 return (
                   <li
@@ -259,8 +265,8 @@ export default function ChurchStaffPage() {
                           onClick={() => removeOrDeactivateStaff(u)}
                           title={
                             u.hardDeleteBlockedReason
-                              ? 'Deactivate (permanent delete blocked)'
-                              : 'Permanently delete'
+                              ? 'Remove staff access (login delete blocked)'
+                              : 'Remove staff access and delete login'
                           }
                         >
                           <Trash2 className="h-3 w-3" />
@@ -317,7 +323,7 @@ export default function ChurchStaffPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {staff?.map((u) => {
+                  {staffPage.map((u) => {
                     const units = u.ledServiceUnits ?? [];
                     return (
                       <tr key={u.id} className="border-b border-border/60">
@@ -373,7 +379,7 @@ export default function ChurchStaffPage() {
                               onClick={() => removeOrDeactivateStaff(u)}
                               title={
                                 u.hardDeleteBlockedReason
-                                  ? 'Deactivate (permanent delete blocked)'
+                                  ? 'Remove staff access (login delete blocked)'
                                   : 'Permanently delete'
                               }
                             >
@@ -386,13 +392,23 @@ export default function ChurchStaffPage() {
                   })}
                 </tbody>
               </table>
-              {!staff?.length && (
+              {!staff.length && (
                 <p className="py-6 text-center text-muted-foreground">No staff accounts yet.</p>
               )}
             </div>
-            {!staff?.length ? (
+            {!staff.length ? (
               <p className="py-6 text-center text-muted-foreground lg:hidden">No staff accounts yet.</p>
             ) : null}
+            <ClientListPaginationBar
+              idPrefix="church-staff"
+              className="pt-2"
+              page={staffPagination.page}
+              totalPages={staffPagination.totalPages}
+              total={staffPagination.total}
+              pageSize={staffPagination.pageSize}
+              onPage={staffPagination.setPage}
+              onPageSizeChange={staffPagination.setPageSize}
+            />
             </>
           )}
         </CardContent>

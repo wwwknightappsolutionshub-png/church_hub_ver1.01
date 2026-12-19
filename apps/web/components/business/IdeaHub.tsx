@@ -148,7 +148,9 @@ export function IdeaHub() {
         )}
 
         {ideas.isError && (
-          <p className="text-sm text-destructive">Could not load ideas — ensure the API is running.</p>
+          <p className="text-sm text-destructive">
+            We could not load ministry ideas just now. Please try again.
+          </p>
         )}
 
         <div className="space-y-3">

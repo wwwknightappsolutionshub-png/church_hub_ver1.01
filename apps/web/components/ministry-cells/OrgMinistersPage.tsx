@@ -19,6 +19,8 @@ import { OrgStructureSetupModal } from '@/components/ministry-cells/OrgStructure
 import type { MinistryCellsContext } from '@/components/ministry-cells/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { useClientListPagination } from '@/lib/hooks/use-client-list-pagination';
+import { ClientListPaginationBar } from '@/components/ui/client-list-pagination-bar';
 
 export type OrgMinisterLevel = 'province' | 'district' | 'zone';
 
@@ -116,6 +118,10 @@ export function OrgMinistersPage({ level }: { level: OrgMinisterLevel }) {
     orgTree?.units,
   );
 
+  const pagination = useClientListPagination(ministers, { pageSize: 25, resetKey: level });
+  const pageMinisters = pagination.slice;
+  const rowOffset = (pagination.page - 1) * pagination.pageSize;
+
   const onNewLeader = () => {
     if (orgReady) {
       router.push('/dashboard/ministry-cells?tab=org');
@@ -205,14 +211,16 @@ export function OrgMinistersPage({ level }: { level: OrgMinisterLevel }) {
                     No {meta.unitLabel.toLowerCase()} ministers assigned yet.
                   </li>
                 ) : null}
-                {ministers.map((row, index) => (
+                {pageMinisters.map((row, index) => (
                   <li key={`${row.id}-${row.leaderUserId ?? index}`} className="space-y-2 p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="font-medium">{row.ministerName}</p>
                         <p className="text-sm text-muted-foreground">{row.unitName}</p>
                       </div>
-                      <span className="text-xs tabular-nums text-muted-foreground">#{index + 1}</span>
+                      <span className="text-xs tabular-nums text-muted-foreground">
+                        #{rowOffset + index + 1}
+                      </span>
                     </div>
                     <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
                       <div>
@@ -273,12 +281,14 @@ export function OrgMinistersPage({ level }: { level: OrgMinisterLevel }) {
                         </td>
                       </tr>
                     ) : (
-                      ministers.map((row, index) => (
+                      pageMinisters.map((row, index) => (
                         <tr
                           key={`${row.id}-${row.leaderUserId ?? index}`}
                           className="border-t border-border/70 odd:bg-background even:bg-muted/10"
                         >
-                          <td className="px-3 py-2.5 tabular-nums text-muted-foreground">{index + 1}</td>
+                          <td className="px-3 py-2.5 tabular-nums text-muted-foreground">
+                            {rowOffset + index + 1}
+                          </td>
                           <td className="px-3 py-2.5 font-medium">{row.ministerName}</td>
                           <td className="px-3 py-2.5">{row.unitName}</td>
                           <td className="px-3 py-2.5">{row.parentName || '—'}</td>
@@ -312,6 +322,16 @@ export function OrgMinistersPage({ level }: { level: OrgMinisterLevel }) {
                   </tbody>
                 </table>
               </div>
+              <ClientListPaginationBar
+                idPrefix={`org-ministers-${level}`}
+                className="border-t border-border/60 px-4 py-3"
+                page={pagination.page}
+                totalPages={pagination.totalPages}
+                total={pagination.total}
+                pageSize={pagination.pageSize}
+                onPage={pagination.setPage}
+                onPageSizeChange={pagination.setPageSize}
+              />
             </CardContent>
           </Card>
         )}

@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { api } from '@/lib/api';
 import { publicChurchApi } from '@/lib/public-church-api';
+import { FEATURE_PAUSED } from '@/lib/user-facing-messages';
 
 async function requestWithFallback<T>(
   request: (path: string) => Promise<{ data: T }>,
@@ -20,9 +21,7 @@ async function requestWithFallback<T>(
     }
   }
   if (axios.isAxiosError(lastError) && lastError.response?.status === 404) {
-    throw new Error(
-      'Membership API routes not found. Restart the Church API (port 4000): pnpm --filter @church-hub/api dev',
-    );
+    throw new Error(FEATURE_PAUSED);
   }
   throw lastError;
 }

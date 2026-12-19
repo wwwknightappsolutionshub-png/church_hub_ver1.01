@@ -19,6 +19,8 @@ import { MinistryCellsLeadershipNav } from '@/components/ministry-cells/Ministry
 import { ScrollableTabStrip } from '@/components/ui/scrollable-tab-strip';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { useClientListPagination } from '@/lib/hooks/use-client-list-pagination';
+import { ClientListPaginationBar } from '@/components/ui/client-list-pagination-bar';
 
 type CellMinisterApiRow = {
   id: string;
@@ -79,6 +81,9 @@ export function CellMinistersPage() {
 
   const loading = ctxLoading || (allowed && ministersLoading);
   const error = ctxError || ministersError;
+  const pagination = useClientListPagination(ministers, { pageSize: 25 });
+  const pageMinisters = pagination.slice;
+  const rowOffset = (pagination.page - 1) * pagination.pageSize;
   const canViewOrg =
     ctx?.canViewOrgStructure ?? (ctx?.role === 'admin' || ctx?.role === 'pastor');
 
@@ -210,14 +215,16 @@ export function CellMinistersPage() {
                     No cell ministers assigned yet. Use New Cell Min to assign a leader to an unassigned cell.
                   </li>
                 ) : null}
-                {ministers.map((row, index) => (
+                {pageMinisters.map((row, index) => (
                   <li key={row.id} className="space-y-2 p-4" data-testid="cell-minister-row">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="font-medium">{row.ministerName}</p>
                         <p className="text-sm text-muted-foreground">{row.cellName}</p>
                       </div>
-                      <span className="text-xs tabular-nums text-muted-foreground">#{index + 1}</span>
+                      <span className="text-xs tabular-nums text-muted-foreground">
+                        #{rowOffset + index + 1}
+                      </span>
                     </div>
                     <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
                       <div>
@@ -272,14 +279,14 @@ export function CellMinistersPage() {
                         </td>
                       </tr>
                     ) : (
-                      ministers.map((row, index) => (
+                      pageMinisters.map((row, index) => (
                         <tr
                           key={row.id}
                           className="border-t border-border/70 odd:bg-background even:bg-muted/10"
                           data-testid="cell-minister-row"
                         >
                           <td className="px-3 py-2.5 tabular-nums text-muted-foreground">
-                            {index + 1}
+                            {rowOffset + index + 1}
                           </td>
                           <td className="px-3 py-2.5 font-medium">{row.ministerName}</td>
                           <td className="px-3 py-2.5">{row.cellName}</td>
@@ -307,6 +314,16 @@ export function CellMinistersPage() {
                   </tbody>
                 </table>
               </div>
+              <ClientListPaginationBar
+                idPrefix="cell-ministers"
+                className="border-t border-border/60 px-4 py-3"
+                page={pagination.page}
+                totalPages={pagination.totalPages}
+                total={pagination.total}
+                pageSize={pagination.pageSize}
+                onPage={pagination.setPage}
+                onPageSizeChange={pagination.setPageSize}
+              />
             </CardContent>
           </Card>
         )}

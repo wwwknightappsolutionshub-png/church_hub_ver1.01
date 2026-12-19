@@ -1,6 +1,6 @@
 'use client';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
 import { Toaster } from 'sonner';
 import { useEffect, useState } from 'react';
@@ -9,6 +9,7 @@ import { ChurchPwaRegister } from '@/components/church-landing/ChurchPwaRegister
 import { PwaInstallGate } from '@/components/pwa/PwaInstallGate';
 import { CookieConsentBanner } from '@/components/privacy/CookieConsentBanner';
 import { attachAuthRefreshInterceptor } from '@/lib/auth-refresh';
+import { isApiNetworkError } from '@/lib/api-reachability';
 
 let refreshAttached = false;
 
@@ -20,15 +21,34 @@ export function Providers({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  useEffect(() => {
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      if (isApiNetworkError(event.reason)) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    return () => window.removeEventListener('unhandledrejection', onUnhandledRejection);
+  }, []);
+
   const [queryClient] = useState(
     () =>
       new QueryClient({
+        queryCache: new QueryCache({
+          onError: (error) => {
+            if (isApiNetworkError(error)) return;
+          },
+        }),
         defaultOptions: {
           queries: {
             staleTime: 30_000,
             gcTime: 10 * 60_000,
             refetchOnWindowFocus: false,
-            retry: 1,
+            throwOnError: false,
+            retry: (count, error) => {
+              if (isApiNetworkError(error)) return false;
+              return count < 1;
+            },
           },
         },
       }),

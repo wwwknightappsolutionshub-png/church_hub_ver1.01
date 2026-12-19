@@ -17,6 +17,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { BranchRow } from '@/components/ministry-cells/types';
+import { useClientListPagination } from '@/lib/hooks/use-client-list-pagination';
+import { ClientListPaginationBar } from '@/components/ui/client-list-pagination-bar';
 
 type LeadRow = {
   followUpId: string;
@@ -47,6 +49,11 @@ export function CellMembershipLeadsPanel() {
   const [draftAddress, setDraftAddress] = useState<Record<string, string>>({});
 
   const items = data?.items ?? [];
+  const pagination = useClientListPagination(items, {
+    pageSize: 25,
+    resetKey: String(items.length),
+  });
+  const visibleItems = pagination.slice;
 
   const saveLead = async (lead: LeadRow) => {
     setBusyId(lead.followUpId);
@@ -113,7 +120,7 @@ export function CellMembershipLeadsPanel() {
           </tr>
         </thead>
         <tbody>
-          {items.map((lead) => {
+          {visibleItems.map((lead) => {
             const branchId = draftBranch[lead.followUpId] ?? lead.nearbyBranchId ?? '';
             const address = draftAddress[lead.followUpId] ?? lead.actualAddress ?? '';
             const busy = busyId === lead.followUpId;
@@ -179,6 +186,16 @@ export function CellMembershipLeadsPanel() {
           })}
         </tbody>
       </table>
+      <ClientListPaginationBar
+        idPrefix="cell-membership-leads"
+        className="px-3 pb-3"
+        page={pagination.page}
+        totalPages={pagination.totalPages}
+        total={pagination.total}
+        pageSize={pagination.pageSize}
+        onPage={pagination.setPage}
+        onPageSizeChange={pagination.setPageSize}
+      />
     </div>
   );
 }

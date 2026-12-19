@@ -7,6 +7,8 @@ import type { BranchRow } from '@/components/ministry-cells/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import { useClientListPagination } from '@/lib/hooks/use-client-list-pagination';
+import { ClientListPaginationBar } from '@/components/ui/client-list-pagination-bar';
 
 const COLS =
   'sm:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1.15fr)] sm:gap-x-8';
@@ -126,8 +128,7 @@ export function CollapsibleCellCardsSection({
   selectedBranchId,
   onSelectBranch,
   emptyMessage,
-  defaultCollapsed = true,
-  collapsedCount = 8,
+  paginationResetKey,
   showMapControls = false,
   onMapChanged,
   compact = false,
@@ -139,16 +140,17 @@ export function CollapsibleCellCardsSection({
   selectedBranchId: string | null;
   onSelectBranch: (id: string) => void;
   emptyMessage: string;
-  defaultCollapsed?: boolean;
-  collapsedCount?: number;
+  paginationResetKey?: string;
   showMapControls?: boolean;
   onMapChanged?: () => void;
   compact?: boolean;
   emptyAction?: ReactNode;
 }) {
-  const [expanded, setExpanded] = useState(!defaultCollapsed);
-  const visible = expanded ? branches : branches.slice(0, collapsedCount);
-  const canToggle = branches.length > collapsedCount;
+  const pagination = useClientListPagination(branches, {
+    pageSize: 15,
+    resetKey: paginationResetKey,
+  });
+  const visible = pagination.slice;
 
   return (
     <section className="min-w-0" aria-label={title}>
@@ -166,17 +168,6 @@ export function CollapsibleCellCardsSection({
             <span className="text-[11px] tabular-nums text-muted-foreground">
               {branches.length} cell{branches.length === 1 ? '' : 's'}
             </span>
-            {canToggle ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-[11px]"
-                onClick={() => setExpanded((v) => !v)}
-              >
-                {expanded ? 'Show less' : 'View all'}
-              </Button>
-            ) : null}
           </div>
         </div>
       ) : null}
@@ -216,17 +207,6 @@ export function CollapsibleCellCardsSection({
               <span className="hidden text-[11px] tabular-nums text-muted-foreground sm:inline">
                 {branches.length}
               </span>
-              {canToggle ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="hidden h-7 px-1.5 text-[11px] sm:inline-flex"
-                  onClick={() => setExpanded((v) => !v)}
-                >
-                  {expanded ? 'Less' : 'All'}
-                </Button>
-              ) : null}
             </div>
           </div>
           {visible.map((b) => (
@@ -239,6 +219,17 @@ export function CollapsibleCellCardsSection({
               onMapChanged={onMapChanged}
             />
           ))}
+          <ClientListPaginationBar
+            idPrefix="cell-directory"
+            className="px-2 pb-2"
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            total={pagination.total}
+            pageSize={pagination.pageSize}
+            onPage={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+            pageSizeOptions={[10, 15, 25, 50]}
+          />
         </div>
       )}
     </section>
@@ -305,7 +296,6 @@ export function CellBranchesList({
   canManage,
   search,
   onSearchChange,
-  defaultCollapsed = true,
 }: {
   branches: BranchRow[];
   selectedBranchId: string | null;
@@ -313,7 +303,6 @@ export function CellBranchesList({
   canManage: boolean;
   search: string;
   onSearchChange: (value: string) => void;
-  defaultCollapsed?: boolean;
 }) {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase().replace(/\s+/g, '');
@@ -362,7 +351,7 @@ export function CellBranchesList({
         selectedBranchId={selectedBranchId}
         onSelectBranch={onSelectBranch}
         emptyMessage={emptyMessage}
-        defaultCollapsed={defaultCollapsed}
+        paginationResetKey={search}
       />
     </div>
   );

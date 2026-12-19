@@ -6,12 +6,63 @@ import type { MinistryCellsOrgRollupsDto } from '@church-hub/shared-types';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DateField } from '@/components/ui/date-field';
+import { useClientListPagination } from '@/lib/hooks/use-client-list-pagination';
+import { ClientListPaginationBar } from '@/components/ui/client-list-pagination-bar';
 
 const levelLabel: Record<string, string> = {
   province: 'Province',
   district: 'District',
   zone: 'Zone',
 };
+
+type RollupBranch = {
+  branchId: string;
+  name: string;
+  memberCount: number;
+  avgAttendance: number;
+  reportCompliance: number;
+};
+
+function OrgRollupBranchesTable({ branches }: { branches: RollupBranch[] }) {
+  const pagination = useClientListPagination(branches, { pageSize: 15 });
+  const pageBranches = pagination.slice;
+
+  return (
+    <>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b text-left text-muted-foreground">
+            <th className="py-2 pr-4 font-medium">Cell</th>
+            <th className="py-2 pr-4 font-medium">Members</th>
+            <th className="py-2 pr-4 font-medium">Avg attendance</th>
+            <th className="py-2 font-medium">Report %</th>
+          </tr>
+        </thead>
+        <tbody>
+          {pageBranches.map((b) => (
+            <tr key={b.branchId} className="border-b border-border/60">
+              <td className="py-2 pr-4">{b.name}</td>
+              <td className="py-2 pr-4">{b.memberCount}</td>
+              <td className="py-2 pr-4">{b.avgAttendance}</td>
+              <td className="py-2">{b.reportCompliance}%</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ClientListPaginationBar
+        idPrefix="org-rollup-branches"
+        className="mt-2"
+        page={pagination.page}
+        totalPages={pagination.totalPages}
+        total={pagination.total}
+        pageSize={pagination.pageSize}
+        onPage={pagination.setPage}
+        onPageSizeChange={pagination.setPageSize}
+        pageSizeOptions={[10, 15, 25, 50]}
+      />
+    </>
+  );
+}
 
 export function CellOrgRollupsPanel() {
   const [from, setFrom] = useState(() => {
@@ -90,26 +141,7 @@ export function CellOrgRollupsPanel() {
           </CardHeader>
           {unit.branches.length > 0 ? (
             <CardContent className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-muted-foreground">
-                    <th className="py-2 pr-4 font-medium">Cell</th>
-                    <th className="py-2 pr-4 font-medium">Members</th>
-                    <th className="py-2 pr-4 font-medium">Avg attendance</th>
-                    <th className="py-2 font-medium">Report %</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {unit.branches.map((b) => (
-                    <tr key={b.branchId} className="border-b border-border/60">
-                      <td className="py-2 pr-4">{b.name}</td>
-                      <td className="py-2 pr-4">{b.memberCount}</td>
-                      <td className="py-2 pr-4">{b.avgAttendance}</td>
-                      <td className="py-2">{b.reportCompliance}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <OrgRollupBranchesTable branches={unit.branches} />
             </CardContent>
           ) : (
             <CardContent className="text-sm text-muted-foreground">No cells linked to this area yet.</CardContent>

@@ -2,15 +2,16 @@ import axios from 'axios';
 import { api, setAuthTokens } from '@/lib/api';
 import { applyAuthSessionFromApi } from '@/lib/apply-auth-session';
 import type { LoginResult } from '@/lib/auth-login';
+import { NETWORK_ERROR_FALLBACK, toUserSafeMessage } from '@/lib/user-facing-messages';
 
 function apiMessage(err: unknown, fallback: string): string {
   if (axios.isAxiosError(err)) {
     if (!err.response) {
-      return 'Cannot reach the API. Please try again shortly.';
+      return NETWORK_ERROR_FALLBACK;
     }
     const msg = err.response.data?.message;
-    if (Array.isArray(msg)) return msg.join(', ');
-    if (typeof msg === 'string') return msg;
+    if (Array.isArray(msg)) return toUserSafeMessage(msg.join(', '), fallback);
+    if (typeof msg === 'string') return toUserSafeMessage(msg, fallback);
   }
   return fallback;
 }

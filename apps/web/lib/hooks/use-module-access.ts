@@ -1,6 +1,7 @@
 'use client';
 
 import { useApiQuery } from '@/lib/hooks/use-api-query';
+import { isApiNetworkError } from '@/lib/api-reachability';
 import type { ChurchTenantModulesMap } from '@church-hub/shared-types';
 import type { AuthMeResponse } from '@/lib/hooks/use-membership-access';
 import {
@@ -60,9 +61,10 @@ export function useModuleAccess() {
     {
       staleTime: 20_000,
       refetchOnWindowFocus: true,
-      refetchInterval: 30_000,
-      // No session → fail fast; avoid endless retry/spin when demo 2FA left tokens empty.
+      refetchInterval: (query) =>
+        isApiNetworkError(query.state.error) ? false : 30_000,
       retry: (count, err) => {
+        if (isApiNetworkError(err)) return false;
         const status = err.response?.status;
         if (status === 401 || status === 403 || status === 429) return false;
         if (status && status >= 500) return false;

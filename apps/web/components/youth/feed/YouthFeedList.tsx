@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/api-errors';
 import type { YouthFeedPage, YouthFeedPost } from '@church-hub/shared-types';
 import { YouthPostCard } from './YouthPostCard';
 
@@ -52,9 +53,9 @@ export function YouthFeedList({
         setPosts((prev) => (append ? [...prev, ...data.items] : data.items));
         setCursor(data.nextCursor);
         setHasMore(!!data.nextCursor);
-      } catch {
+      } catch (err) {
         setError(
-          'Feed API unavailable. Restart the API server (port 4000) so /youth/feed routes load.',
+          apiErrorMessage(err, 'We could not load the youth feed just now. Please try again.'),
         );
         if (!append) setPosts([]);
         setHasMore(false);

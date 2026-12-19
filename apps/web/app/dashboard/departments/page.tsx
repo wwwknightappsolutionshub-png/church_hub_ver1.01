@@ -7,6 +7,7 @@ import { AxiosError } from 'axios';
 import { DashboardPageSkeleton } from '@/components/dashboard/DashboardPageSkeleton';
 import { DashboardModuleShell } from '@/components/layout/DashboardModuleShell';
 import { MODULE_DESCRIPTIONS } from '@/lib/module-descriptions';
+import { formatAxiosUserError } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -34,29 +35,10 @@ const CODE_LABEL: Record<string, string> = {
 };
 
 function listErrorMessage(err: AxiosError | null): string {
-  const status = err?.response?.status;
-  if (status === 403) {
-    return 'Department tools are available to church admin, pastor, and department admin only.';
-  }
-  if (!err?.response) {
-    return 'Cannot reach the API. Ensure the Church API is running (default port 4000).';
-  }
-  if (status === 404) {
-    return 'Departments list API was not found. Restart the API after pulling the latest code.';
-  }
-  if (status && status >= 500) {
-    const detail =
-      typeof err?.response?.data === 'object' &&
-      err.response.data !== null &&
-      'message' in err.response.data
-        ? String((err.response.data as { message: unknown }).message).slice(0, 200)
-        : null;
-    return (
-      detail ??
-      'Server error loading departments. In apps/api run: npx prisma migrate deploy — then restart the API.'
-    );
-  }
-  return 'Could not load department units.';
+  return formatAxiosUserError(err, {
+    fallback: 'We could not load department units just now. Please try again.',
+    forbidden: 'Department tools are available to church admin, pastor, and department admin only.',
+  });
 }
 
 export default function DepartmentsPage() {

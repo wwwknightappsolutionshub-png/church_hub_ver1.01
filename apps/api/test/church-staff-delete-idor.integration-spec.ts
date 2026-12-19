@@ -5,6 +5,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { createHash, randomUUID } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import request from './supertest';
 import { AppModule } from '../src/app.module';
@@ -23,8 +24,15 @@ async function mintAccessToken(app: INestApplication, email: string): Promise<st
   if (!user) {
     throw new Error(`Seed user missing for church-staff IDOR test: ${email}`);
   }
+  const session = await prisma.refreshToken.create({
+    data: {
+      userId: user.id,
+      tokenHash: createHash('sha256').update(randomUUID()).digest('hex'),
+      expiresAt: new Date(Date.now() + 60 * 60_000),
+    },
+  });
   return jwt.signAsync(
-    { sub: user.id, churchId: user.churchId, email: user.email },
+    { sub: user.id, churchId: user.churchId, email: user.email, sid: session.id },
     {
       secret: config.getOrThrow<string>('JWT_ACCESS_SECRET'),
       expiresIn: '15m',

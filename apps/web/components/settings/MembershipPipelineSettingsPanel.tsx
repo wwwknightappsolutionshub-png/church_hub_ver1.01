@@ -237,7 +237,7 @@ export function MembershipPipelineSettingsPanel() {
   if (isError || !pipeline) {
     return (
       <p className="text-sm text-destructive">
-        Could not load membership pipeline. Ensure the API is running.
+        We could not load membership pipeline settings just now. Please try again.
       </p>
     );
   }

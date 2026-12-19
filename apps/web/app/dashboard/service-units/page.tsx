@@ -264,7 +264,7 @@ export default function ServiceUnitsPage() {
 
         {units.isError && (
           <p className="text-sm text-destructive">
-            Could not load service units — ensure the API is running and you are signed in.
+            We could not load service units just now. Please sign in and try again.
           </p>
         )}
 

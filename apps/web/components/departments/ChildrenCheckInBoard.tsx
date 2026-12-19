@@ -6,7 +6,7 @@ import type { AxiosError } from 'axios';
 import { ArrowRight, CheckCircle2, Loader2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
-import { apiErrorMessage } from '@/lib/api-errors';
+import { apiErrorMessage, formatAxiosUserError } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { deptToolsApiBase } from '@/lib/dept-module-catalog';
 import { Badge } from '@/components/ui/badge';
@@ -399,28 +399,11 @@ export function ChildrenCheckInBoard({
 }
 
 function pickupBoardErrorMessage(err: AxiosError | null): string {
-  const status = err?.response?.status;
-  const apiMessage =
-    typeof err?.response?.data === 'object' &&
-    err.response.data !== null &&
-    'message' in err.response.data &&
-    typeof (err.response.data as { message: unknown }).message === 'string'
-      ? (err.response.data as { message: string }).message
-      : null;
-
-  if (status === 404) {
-    return 'Pickup board API not found. Restart the Church API so the latest routes load, then retry.';
-  }
-  if (status === 403) {
-    return (
-      apiMessage ??
-      "Check-in is limited to Church Admin, Pastor, or Children Church Admin. Ask a leader to grant access."
-    );
-  }
-  if (!err?.response) {
-    return 'Cannot reach the Church API. Ensure it is running on port 4000.';
-  }
-  return apiMessage ?? 'Could not load the pickup board.';
+  return formatAxiosUserError(err, {
+    fallback: 'We could not load the pickup board just now. Please try again.',
+    forbidden:
+      'Check-in is limited to Church Admin, Pastor, or Children Church Admin. Ask a leader to grant access.',
+  });
 }
 
 function ChildTile({

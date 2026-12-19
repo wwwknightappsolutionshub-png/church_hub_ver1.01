@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { formatAxiosUserError } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import {
   FollowUpPipeline,
@@ -109,11 +110,10 @@ interface PastoralNote {
 }
 
 function followUpErrorMessage(err: AxiosError | null) {
-  const status = err?.response?.status;
-  if (status === 401) return 'Session expired — please sign in again.';
-  if (status === 403) return 'You do not have permission to view Establishment.';
-  if (status && status >= 500) return 'Server error — check API logs.';
-  return 'Could not reach the API — ensure it is running on port 4000 with Postgres.';
+  return formatAxiosUserError(err, {
+    fallback: 'We could not load Establishment just now. Please try again.',
+    forbidden: 'You do not have permission to view Establishment.',
+  });
 }
 
 function FollowUpPageContent() {

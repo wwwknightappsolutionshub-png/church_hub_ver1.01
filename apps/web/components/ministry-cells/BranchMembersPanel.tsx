@@ -11,6 +11,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FormSelect } from '@/components/ui/form-select';
+import { useClientListPagination } from '@/lib/hooks/use-client-list-pagination';
+import { ClientListPaginationBar } from '@/components/ui/client-list-pagination-bar';
 
 interface BranchMember {
   id: string;
@@ -119,6 +121,12 @@ export function BranchMembersPanel({
   };
 
   const noSearchMatch = !isLoading && search.trim().length > 0 && filtered.length === 0;
+
+  const memberPagination = useClientListPagination(members, {
+    pageSize: 20,
+    resetKey: branchId,
+  });
+  const pageMembers = memberPagination.slice;
 
   return (
     <div className="space-y-2">
@@ -230,8 +238,8 @@ export function BranchMembersPanel({
         </div>
       )}
 
-      <ul className="grid max-h-36 gap-1.5 overflow-y-auto sm:grid-cols-2">
-        {members.map((m) => (
+      <ul className="grid gap-1.5 sm:grid-cols-2">
+        {pageMembers.map((m) => (
           <li
             key={m.id}
             className="flex items-center justify-between gap-1.5 rounded-md border border-border/60 px-2 py-1 text-xs"
@@ -265,6 +273,16 @@ export function BranchMembersPanel({
           <li className="text-sm text-muted-foreground">No members on this branch yet.</li>
         )}
       </ul>
+      <ClientListPaginationBar
+        idPrefix={`branch-members-${branchId}`}
+        page={memberPagination.page}
+        totalPages={memberPagination.totalPages}
+        total={memberPagination.total}
+        pageSize={memberPagination.pageSize}
+        onPage={memberPagination.setPage}
+        onPageSizeChange={memberPagination.setPageSize}
+        pageSizeOptions={[10, 20, 50]}
+      />
 
       {showCongregantEditor && canManage && (
         <LazyCongregantEditorForm

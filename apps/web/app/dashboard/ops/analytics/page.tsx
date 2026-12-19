@@ -142,7 +142,7 @@ export default function PlatformAnalyticsPage() {
           <p className="max-w-md text-sm text-muted-foreground">
             {apiErrorMessage(
               error,
-              'The analytics API is unavailable. Restart the API server (pnpm run dev in apps/api) so new routes load.',
+              'We could not load platform analytics just now. Please try again in a moment.',
             )}
           </p>
           <Button variant="outline" className="gap-2" onClick={() => void refetch()} disabled={isFetching}>

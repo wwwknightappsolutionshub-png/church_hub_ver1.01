@@ -10,14 +10,14 @@ import { AppSplashGate } from '@/components/app/AppSplashGate';
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <AppSplashGate>
-      <DashboardShell>
-        <DashboardAuthGate>
+      <DashboardAuthGate>
+        <DashboardShell>
           <ChangePasswordGate>
             <IdleSessionTimeout />
             <PlatformRouteGuard>{children}</PlatformRouteGuard>
           </ChangePasswordGate>
-        </DashboardAuthGate>
-      </DashboardShell>
+        </DashboardShell>
+      </DashboardAuthGate>
     </AppSplashGate>
   );
 }

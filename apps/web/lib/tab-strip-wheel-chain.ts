@@ -23,10 +23,41 @@ export function findVerticalScrollParent(
         style.overflowY === 'overlay') &&
       parent.scrollHeight > parent.clientHeight + 1;
     if (canScrollY) return parent;
-    if (parent.id === mainContentId) return parent;
+    if (parent.id === mainContentId) {
+      return parent.scrollHeight > parent.clientHeight + 1 ? parent : null;
+    }
     parent = parent.parentElement;
   }
-  return typeof document !== 'undefined' ? document.getElementById(mainContentId) : null;
+  const main =
+    typeof document !== 'undefined' ? document.getElementById(mainContentId) : null;
+  if (main && main.scrollHeight > main.clientHeight + 1) return main;
+  return null;
+}
+
+/** Apply wheel delta; returns whether scroll position changed. */
+export function applyVerticalWheelScroll(el: HTMLElement, deltaY: number): boolean {
+  if (!deltaY) return false;
+  const max = el.scrollHeight - el.clientHeight;
+  if (max <= 1) return false;
+  const before = el.scrollTop;
+  el.scrollTop = before + deltaY;
+  return el.scrollTop !== before;
+}
+
+function chainVerticalWheelFrom(
+  start: HTMLElement | null,
+  deltaY: number,
+  mainContentId: string,
+): boolean {
+  let node: HTMLElement | null = start;
+  const visited = new Set<HTMLElement>();
+  while (node && !visited.has(node)) {
+    visited.add(node);
+    if (applyVerticalWheelScroll(node, deltaY)) return true;
+    if (node.id === mainContentId) break;
+    node = findVerticalScrollParent(node.parentElement, mainContentId);
+  }
+  return false;
 }
 
 export function handleTabStripWheel(event: WheelEvent, mainContentId = 'main-content'): boolean {
@@ -45,16 +76,22 @@ export function handleTabStripWheel(event: WheelEvent, mainContentId = 'main-con
     if (absX > absY) {
       const maxX = horizontal.scrollWidth - horizontal.clientWidth;
       if (maxX > 2) {
+        const before = horizontal.scrollLeft;
         horizontal.scrollLeft += event.deltaX;
-        event.preventDefault();
-        return true;
+        if (horizontal.scrollLeft !== before) {
+          event.preventDefault();
+          return true;
+        }
       }
       return false;
     }
     if (absY > absX) {
-      const scrollParent = findVerticalScrollParent(horizontal, mainContentId);
-      if (scrollParent) {
-        scrollParent.scrollTop += event.deltaY;
+      const scrolled = chainVerticalWheelFrom(
+        findVerticalScrollParent(horizontal.parentElement, mainContentId),
+        event.deltaY,
+        mainContentId,
+      );
+      if (scrolled) {
         event.preventDefault();
         return true;
       }
@@ -63,12 +100,17 @@ export function handleTabStripWheel(event: WheelEvent, mainContentId = 'main-con
   }
 
   if (vertical && absY > absX) {
-    const maxY = vertical.scrollHeight - vertical.clientHeight;
-    if (maxY > 2) {
-      vertical.scrollTop += event.deltaY;
+    if (applyVerticalWheelScroll(vertical, event.deltaY)) {
       event.preventDefault();
       return true;
     }
+    const main =
+      typeof document !== 'undefined' ? document.getElementById(mainContentId) : null;
+    if (main && applyVerticalWheelScroll(main, event.deltaY)) {
+      event.preventDefault();
+      return true;
+    }
+    return false;
   }
 
   return false;

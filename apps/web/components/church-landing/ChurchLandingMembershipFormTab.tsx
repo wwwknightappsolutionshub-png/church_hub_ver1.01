@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { SERVICE_UNAVAILABLE_BANNER, toUserSafeMessage } from '@/lib/user-facing-messages';
 
 export function ChurchLandingMembershipFormTab() {
   const queryClient = useQueryClient();
@@ -109,17 +110,14 @@ export function ChurchLandingMembershipFormTab() {
   }
 
   if (isError || !form) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : 'Could not load membership form settings.';
+    const message = toUserSafeMessage(
+      error instanceof Error ? error.message : null,
+      'We could not load membership form settings just now. Please try again.',
+    );
     return (
       <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-6 text-center">
         <p className="text-sm text-muted-foreground">{message}</p>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Ensure the API is running on port 4000, then restart it:{' '}
-          <code className="rounded bg-muted px-1">pnpm --filter @church-hub/api dev</code>
-        </p>
+        <p className="mt-2 text-xs text-muted-foreground">{SERVICE_UNAVAILABLE_BANNER}</p>
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           <Button type="button" variant="outline" onClick={() => refetch()}>
             Retry

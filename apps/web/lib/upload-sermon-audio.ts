@@ -1,5 +1,6 @@
 import { AxiosError } from 'axios';
 import { api } from '@/lib/api';
+import { toUserSafeMessage, UPLOAD_UNAVAILABLE } from '@/lib/user-facing-messages';
 
 export interface SermonAudioUploadResult {
   url: string;
@@ -15,12 +16,10 @@ export async function uploadSermonAudio(file: File): Promise<SermonAudioUploadRe
     return data;
   } catch (err) {
     if (err instanceof AxiosError && err.response?.status === 404) {
-      throw new Error(
-        'Sermon audio upload API not found. Restart the API: pnpm --filter @church-hub/api dev',
-      );
+      throw new Error(UPLOAD_UNAVAILABLE);
     }
     if (err instanceof AxiosError && typeof err.response?.data?.message === 'string') {
-      throw new Error(err.response.data.message);
+      throw new Error(toUserSafeMessage(err.response.data.message, UPLOAD_UNAVAILABLE));
     }
     throw err;
   }

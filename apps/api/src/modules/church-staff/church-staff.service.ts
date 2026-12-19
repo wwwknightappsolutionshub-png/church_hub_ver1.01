@@ -22,10 +22,9 @@ import {
   UpdateChurchStaffDto,
 } from './dto/church-staff.dto';
 import { detachUserReferences } from '../../common/detach-user-references';
+import { offboardChurchStaffInTransaction } from '../../common/offboard-church-staff';
 import { SecurityAuditService } from '../../common/security/security-audit.service';
 import { ChurchContactIdentityService } from '../../common/identity/church-contact-identity.service';
-import type { Prisma } from '@prisma/client';
-
 @Injectable()
 export class ChurchStaffService {
   private readonly logger = new Logger(ChurchStaffService.name);
@@ -380,6 +379,18 @@ export class ChurchStaffService {
     });
     if (!user) throw new NotFoundException('Staff user not found');
 
+    if (dto.isActive === false) {
+      await this.assertStaffOffboardAllowed(churchId, id, actorUserId, user);
+      if (!user.isActive) {
+        return this.findOne(churchId, id);
+      }
+      await this.runStaffOffboard(churchId, id, actorUserId, {
+        hardDelete: false,
+        auditReason: 'staff_deactivated',
+      });
+      return this.findOne(churchId, id);
+    }
+
     if (dto.roles?.length) {
       this.assertStaffRoleGrantTarget(user.roles.map((r) => r.role.name));
     }
@@ -453,10 +464,7 @@ export class ChurchStaffService {
       });
     }
 
-    const shouldRevokeSessions =
-      Boolean(dto.password) ||
-      dto.isActive === false ||
-      Boolean(dto.roles?.length);
+    const shouldRevokeSessions = Boolean(dto.password) || Boolean(dto.roles?.length);
     if (shouldRevokeSessions) {
       await this.auth.revokeRefreshTokensForUser(id);
       if (dto.password) {
@@ -464,15 +472,6 @@ export class ChurchStaffService {
           churchId,
           actorId: actorUserId,
           action: 'STAFF_PASSWORD_CHANGED',
-          targetType: 'User',
-          targetId: id,
-        });
-      }
-      if (dto.isActive === false) {
-        await this.securityAudit.append({
-          churchId,
-          actorId: actorUserId,
-          action: 'STAFF_DEACTIVATED',
           targetType: 'User',
           targetId: id,
         });
@@ -533,38 +532,9 @@ export class ChurchStaffService {
     });
     if (!user) throw new NotFoundException('Staff user not found');
 
-    if (id === actorUserId) {
-      throw new BadRequestException('You cannot delete your own account');
-    }
-
-    await this.assertCanModify(actorUserId, churchId, user);
-
-    const roleNames = user.roles.map((r) => r.role.name);
-    if (roleNames.includes('PLATFORM_ADMIN')) {
-      throw new ForbiddenException('Cannot delete a platform admin account');
-    }
-
-    if (roleNames.includes('PASTOR')) {
-      throw new BadRequestException(
-        'The church pastor account cannot be deleted here. Deactivate the account or transfer pastoral leadership first.',
-      );
-    }
-
-    if (roleNames.includes('ADMIN')) {
-      const activeAdmins = await this.prisma.user.count({
-        where: {
-          churchId,
-          isActive: true,
-          id: { not: id },
-          roles: { some: { role: { name: 'ADMIN' } } },
-        },
-      });
-      if (activeAdmins === 0) {
-        throw new BadRequestException(
-          'Cannot delete the last active church admin. Assign another admin first or deactivate this account instead.',
-        );
-      }
-    }
+    await this.assertStaffOffboardAllowed(churchId, id, actorUserId, user, {
+      forbidLeadPastor: true,
+    });
 
     const pastoralAuthored = await this.prisma.pastoralNote.count({
       where: { churchId, authorId: id },
@@ -575,37 +545,107 @@ export class ChurchStaffService {
       );
     }
 
-    await this.auth.revokeRefreshTokensForUser(id);
+    await this.runStaffOffboard(churchId, id, actorUserId, {
+      hardDelete: true,
+      auditReason: 'staff_account_deleted',
+    });
 
+    return { success: true, deleted: true };
+  }
+
+  private async assertStaffOffboardAllowed(
+    churchId: string,
+    targetUserId: string,
+    actorUserId: string,
+    user: {
+      id: string;
+      roles: { role: { name: string } }[];
+    },
+    opts?: { forbidLeadPastor?: boolean },
+  ) {
+    if (targetUserId === actorUserId) {
+      throw new BadRequestException('You cannot remove your own staff account here');
+    }
+
+    await this.assertCanModify(actorUserId, churchId, user);
+
+    const roleNames = user.roles.map((r) => r.role.name);
+    if (roleNames.includes('PLATFORM_ADMIN')) {
+      throw new ForbiddenException('Cannot remove a platform admin account');
+    }
+
+    if (opts?.forbidLeadPastor && roleNames.includes('PASTOR')) {
+      throw new BadRequestException(
+        'The church pastor account cannot be deleted here. Deactivate the account or transfer pastoral leadership first.',
+      );
+    }
+
+    if (roleNames.includes('ADMIN')) {
+      const activeAdmins = await this.prisma.user.count({
+        where: {
+          churchId,
+          isActive: true,
+          id: { not: targetUserId },
+          roles: { some: { role: { name: 'ADMIN' } } },
+        },
+      });
+      if (activeAdmins === 0) {
+        throw new BadRequestException(
+          'Cannot remove the last active church admin. Assign another admin first.',
+        );
+      }
+    }
+  }
+
+  private async runStaffOffboard(
+    churchId: string,
+    userId: string,
+    actorUserId: string,
+    opts: {
+      hardDelete: boolean;
+      auditReason: 'staff_deactivated' | 'staff_account_deleted';
+    },
+  ) {
+    await this.auth.revokeRefreshTokensForUser(userId);
+
+    let memberId: string | null = null;
     let provinceReassignments: Array<{
       provinceId: string;
       previousLeaderUserId: string;
       newLeaderUserId: string;
     }> = [];
+
     await this.prisma.$transaction(async (tx) => {
-      provinceReassignments = await this.reassignCellProvincesFromDeletedUser(
-        tx as unknown as Prisma.TransactionClient,
+      const result = await offboardChurchStaffInTransaction(tx as never, {
         churchId,
-        id,
+        userId,
         actorUserId,
-      );
-      await detachUserReferences(tx as never, [id], { churchId });
-      await tx.user.delete({ where: { id } });
+        deleteUser: opts.hardDelete,
+      });
+      memberId = result.memberId;
+      provinceReassignments = result.provinceReassignments;
+      await detachUserReferences(tx as never, [userId], { churchId });
+      if (opts.hardDelete) {
+        const removed = await tx.user.deleteMany({ where: { id: userId, churchId } });
+        if (removed.count !== 1) {
+          throw new NotFoundException('Staff user not found');
+        }
+      }
     });
 
     await this.securityAudit.append({
       churchId,
       actorId: actorUserId,
-      action: 'STAFF_DEACTIVATED',
+      action: 'STAFF_OFFBOARDED',
       targetType: 'User',
-      targetId: id,
+      targetId: userId,
       metadata: {
-        reason: 'staff_account_deleted',
+        reason: opts.auditReason,
+        memberId,
+        hardDelete: opts.hardDelete,
         provinceLeaderReassignments: provinceReassignments,
       },
     });
-
-    return { success: true, deleted: true };
   }
 
   /** Lead PASTOR+ADMIN dual role is platform provisioning only — block privilege cloning via church APIs. */
@@ -882,86 +922,6 @@ export class ChurchStaffService {
         });
       }
     }
-  }
-
-  private async findProvincialLeaderReplacement(
-    tx: Prisma.TransactionClient,
-    churchId: string,
-    excludeUserId: string,
-    preferUserId: string,
-  ): Promise<string | null> {
-    const existingLeaders = await tx.cellProvince.findMany({
-      where: { churchId },
-      select: { leaderUserId: true },
-    });
-    const leaderSet = new Set(existingLeaders.map((p) => p.leaderUserId));
-    if (preferUserId !== excludeUserId && !leaderSet.has(preferUserId)) {
-      const preferred = await tx.user.findFirst({
-        where: { id: preferUserId, churchId, isActive: true },
-        select: { id: true },
-      });
-      if (preferred) return preferred.id;
-    }
-    const candidates = await tx.user.findMany({
-      where: {
-        churchId,
-        isActive: true,
-        id: { not: excludeUserId },
-        roles: {
-          some: {
-            role: { name: { in: ['ADMIN', 'PASTOR', 'ASSISTANT_PASTOR', 'PROVINCIAL_LEADER'] } },
-          },
-        },
-      },
-      select: { id: true },
-      orderBy: { createdAt: 'asc' },
-    });
-    for (const c of candidates) {
-      if (!leaderSet.has(c.id)) return c.id;
-    }
-    return null;
-  }
-
-  private async reassignCellProvincesFromDeletedUser(
-    tx: Prisma.TransactionClient,
-    churchId: string,
-    deletedUserId: string,
-    actorUserId: string,
-  ): Promise<
-    Array<{ provinceId: string; previousLeaderUserId: string; newLeaderUserId: string }>
-  > {
-    const provinces = await tx.cellProvince.findMany({
-      where: { churchId, leaderUserId: deletedUserId },
-      select: { id: true, name: true },
-    });
-    const reassignments: Array<{
-      provinceId: string;
-      previousLeaderUserId: string;
-      newLeaderUserId: string;
-    }> = [];
-    for (const province of provinces) {
-      const replacement = await this.findProvincialLeaderReplacement(
-        tx,
-        churchId,
-        deletedUserId,
-        actorUserId,
-      );
-      if (!replacement) {
-        throw new BadRequestException(
-          `Cannot delete this account: province “${province.name}” needs another provincial leader assigned in Ministry/Cells first.`,
-        );
-      }
-      await tx.cellProvince.update({
-        where: { id: province.id, churchId },
-        data: { leaderUserId: replacement },
-      });
-      reassignments.push({
-        provinceId: province.id,
-        previousLeaderUserId: deletedUserId,
-        newLeaderUserId: replacement,
-      });
-    }
-    return reassignments;
   }
 
   private toStaffDto(

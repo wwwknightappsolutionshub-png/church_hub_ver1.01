@@ -18,6 +18,7 @@ import {
 import { invalidateMembershipQueries } from '@/lib/membership/invalidate-membership';
 import { CONGREGANTS_ROUTES } from '@/lib/membership/routes';
 import { DashboardPageSkeleton } from '@/components/dashboard/DashboardPageSkeleton';
+import { formatAxiosUserError } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { useMembershipAccess } from '@/lib/hooks/use-membership-access';
 import {
@@ -59,20 +60,10 @@ interface Family {
 }
 
 function membershipErrorMessage(err: AxiosError | null): string {
-  const status = err?.response?.status;
-  if (status === 401) {
-    return 'Session expired or invalid — sign out and sign in again at /shortpush.';
-  }
-  if (status === 403) {
-    return 'You do not have permission to view members.';
-  }
-  if (status && status >= 500) {
-    return 'Server error loading members — check the API terminal logs.';
-  }
-  if (!err?.response) {
-    return 'Cannot reach the API — start Church API on port 4000 (pnpm dev in apps/api) and confirm Postgres is running.';
-  }
-  return 'Could not load members — ensure API and database are running.';
+  return formatAxiosUserError(err, {
+    fallback: 'We could not load your member directory just now. Please try again.',
+    forbidden: 'You do not have permission to view members.',
+  });
 }
 
 export function CongregantsMembersView() {
