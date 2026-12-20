@@ -145,6 +145,33 @@ describe('church contact identity policy', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it('allows staff edit when both excludeUserId and excludeMemberId match linked rows', async () => {
+    const memberFindFirst = jest.fn().mockResolvedValue(null);
+    const prisma = {
+      user: { findFirst: jest.fn().mockResolvedValue(null) },
+      member: {
+        findFirst: memberFindFirst,
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      memberContactPhone: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const conflicts = await findChurchContactConflicts(prisma as never, churchId, {
+      emails: ['pastor@test.com'],
+      excludeUserId: actorId,
+      excludeMemberId: 'member-self',
+    });
+    expect(conflicts).toEqual([]);
+    expect(memberFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          churchId,
+          deletedAt: null,
+          id: { not: 'member-self' },
+        }),
+      }),
+    );
+  });
+
   it('allows staff edit email when member row is linked to excludeUserId', async () => {
     const prisma = {
       user: { findFirst: jest.fn().mockResolvedValue(null) },

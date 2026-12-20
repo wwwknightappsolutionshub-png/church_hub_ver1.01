@@ -140,12 +140,12 @@ function OrgUnitEditor({
   };
 
   const remove = async () => {
-    if (unit.levelKey === 'province' || !canConfigure) return;
-    if (
-      !confirm(
-        `Remove this ${unit.levelKey} and any sub-units? Cells stay; zone assignments under removed zones are cleared.`,
-      )
-    ) {
+    if (!canConfigure) return;
+    const confirmMessage =
+      unit.levelKey === 'province'
+        ? `Remove province "${unit.name}" and all districts and zones under it? Cells stay; zone assignments are cleared; province coverage is removed from the registry.`
+        : `Remove this ${unit.levelKey} and any sub-units? Cells stay; zone assignments under removed zones are cleared.`;
+    if (!confirm(confirmMessage)) {
       return;
     }
     setBusy(true);
@@ -238,9 +238,9 @@ function OrgUnitEditor({
         <Button type="button" size="sm" disabled={busy} onClick={save}>
           Save unit
         </Button>
-        {canConfigure && unit.levelKey !== 'province' ? (
+        {canConfigure ? (
           <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => void remove()}>
-            Remove unit
+            {unit.levelKey === 'province' ? 'Remove province' : 'Remove unit'}
           </Button>
         ) : null}
       </div>

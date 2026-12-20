@@ -571,15 +571,17 @@ export class CellOrgHierarchyService {
     const { enabled } = parseMinistryCellsOrgFromSettings(settings);
     if (!enabled) throw new BadRequestException('Org hierarchy is not enabled');
     await this.assertOrgAdmin(user, churchId);
-    const unit = await this.getUnit(churchId, unitId);
-    const level = levelKeyFromPrisma(unit.levelKey);
-    if (level === 'province') {
-      throw new BadRequestException('Delete provinces from province management');
-    }
+    await this.getUnit(churchId, unitId);
 
     const all = await this.prisma.cellOrgUnit.findMany({
       where: { churchId },
-      select: { id: true, parentId: true, levelKey: true, leaderUserId: true },
+      select: {
+        id: true,
+        parentId: true,
+        levelKey: true,
+        leaderUserId: true,
+        cellProvinceId: true,
+      },
     });
     const childrenByParent = new Map<string, string[]>();
     for (const row of all) {
@@ -595,6 +597,19 @@ export class CellOrgHierarchyService {
       subtreeIds.push(id);
       for (const childId of childrenByParent.get(id) ?? []) stack.push(childId);
     }
+    const subtreeSet = new Set(subtreeIds);
+    const linkedProvinceIds = [
+      ...new Set(
+        all
+          .filter(
+            (row) =>
+              subtreeSet.has(row.id) &&
+              row.levelKey === 'PROVINCE' &&
+              row.cellProvinceId,
+          )
+          .map((row) => row.cellProvinceId as string),
+      ),
+    ];
 
     const zoneIds = all
       .filter((row) => subtreeIds.includes(row.id) && row.levelKey === 'ZONE')
@@ -621,6 +636,24 @@ export class CellOrgHierarchyService {
       }
       await this.prisma.cellOrgUnitAssistant.deleteMany({ where: { orgUnitId: id, churchId } });
       await this.prisma.cellOrgUnit.deleteMany({ where: { id, churchId } });
+    }
+
+    for (const provinceId of linkedProvinceIds) {
+      const former = await this.prisma.cellProvince.findFirst({
+        where: { id: provinceId, churchId },
+        select: { leaderUserId: true },
+      });
+      await this.prisma.cellProvince.deleteMany({
+        where: { id: provinceId, churchId },
+      });
+      if (former?.leaderUserId) {
+        await syncWsfOrgMinisterRolesForUser(
+          this.prisma,
+          churchId,
+          former.leaderUserId,
+        );
+        await revokeRefreshTokensForUser(this.prisma, former.leaderUserId);
+      }
     }
 
     await this.securityAudit.append({

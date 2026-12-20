@@ -10,7 +10,11 @@ import {
 import { MultiStepFormDialog } from '@/components/membership/MultiStepFormDialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { filterPhoneTyping, flexiblePhoneFormatError } from '@/lib/contact-validation';
+import {
+  filterPhoneTyping,
+  flexiblePhoneFormatError,
+  parseOptionalUkPhone,
+} from '@/lib/contact-validation';
 import {
   CONTACT_IDENTITY_EXISTS_MESSAGE,
   checkContactIdentity,
@@ -31,12 +35,21 @@ export type AccessTypeId =
 
 export interface StaffWizardInitial {
   id?: string;
+  memberId?: string | null;
   email: string;
   firstName: string;
   lastName: string;
   phone?: string | null;
   roles: string[];
   serviceUnitIds: string[];
+}
+
+function normalizedStaffEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function normalizedStaffPhone(value: string): string {
+  return parseOptionalUkPhone(value) ?? '';
 }
 
 export interface ServiceUnitOption {
@@ -306,12 +319,23 @@ export function StaffAccountWizard({
           setContactExists(false);
           return;
         }
+        if (
+          mode === 'edit' &&
+          initial &&
+          normalizedStaffEmail(email) === normalizedStaffEmail(initial.email) &&
+          normalizedStaffPhone(phone) === normalizedStaffPhone(initial.phone ?? '')
+        ) {
+          setContactExists(false);
+          return;
+        }
         setContactChecking(true);
         try {
           const result = await checkContactIdentity({
             email,
             phone: phone.trim() && !phoneErr ? phone : undefined,
             excludeUserId: mode === 'edit' ? initial?.id : undefined,
+            excludeMemberId:
+              mode === 'edit' && initial?.memberId ? initial.memberId : undefined,
           });
           setContactExists(!result.available);
         } catch {
@@ -322,7 +346,7 @@ export function StaffAccountWizard({
       })();
     }, 400);
     return () => window.clearTimeout(t);
-  }, [step, email, phone, mode, initial?.id]);
+  }, [step, email, phone, mode, initial?.id, initial?.email, initial?.phone, initial?.memberId]);
 
   const accessOptions =
     pastoralOfficersOnly && mode === 'create'

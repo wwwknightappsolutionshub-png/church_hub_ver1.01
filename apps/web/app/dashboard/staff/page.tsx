@@ -31,6 +31,7 @@ interface LedServiceUnit {
 
 interface StaffUser {
   id: string;
+  memberId?: string | null;
   email: string;
   firstName: string;
   lastName: string;
@@ -82,6 +83,7 @@ export default function ChurchStaffPage() {
   const openEdit = (u: StaffUser) => {
     setEditing({
       id: u.id,
+      memberId: u.memberId ?? null,
       email: u.email,
       firstName: u.firstName,
       lastName: u.lastName,
