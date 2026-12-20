@@ -50,6 +50,26 @@ export class AuthSecurityEventsService {
     void this.record('USER_LOGOUT', input.userId, input.churchId, input.ip, {});
   }
 
+  recordMagicLinkBatchIssued(input: {
+    batchId: string;
+    optionCount: number;
+    emailFingerprint: string;
+    ip?: string | null;
+  }): void {
+    void this.audit.append({
+      churchId: null,
+      actorId: null,
+      action: 'MAGIC_LINK_BATCH_ISSUED',
+      targetType: 'Authz',
+      targetId: input.batchId,
+      ip: input.ip ?? null,
+      metadata: {
+        optionCount: String(input.optionCount),
+        emailFingerprint: input.emailFingerprint,
+      },
+    });
+  }
+
   recordPasswordChanged(input: {
     userId: string;
     churchId: string | null;

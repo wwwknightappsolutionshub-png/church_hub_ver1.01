@@ -1,6 +1,7 @@
 /** Obscured web routes + API auth paths (single source of truth). */
 export const APP_PATHS = {
   signIn: '/shortpush',
+  platformSignIn: '/opspush',
   magicSignIn: '/shortpush/swift',
   register: '/comein',
   forgotPassword: '/thanksforhelp',

@@ -606,11 +606,13 @@ model AuthLinkToken {
   tokenHash  String          @unique
   expiresAt  DateTime
   consumedAt DateTime?
+  batchId    String?
   createdAt  DateTime        @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, purpose])
+  @@index([batchId, purpose])
   @@map("auth_link_tokens")
 }
 

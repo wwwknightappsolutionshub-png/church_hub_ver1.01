@@ -53,6 +53,7 @@ export class ChurchLandingPublicController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 8, ttl: 60_000 } })
   @Post(':slug/membership/register')
   @ApiOperation({ summary: 'Register membership from public landing page' })
   registerMembership(

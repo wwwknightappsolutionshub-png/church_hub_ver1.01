@@ -80,6 +80,7 @@ describe('offboardChurchStaffInTransaction', () => {
         updateMany: jest.fn(async () => ({})),
       },
       userRole: { deleteMany: jest.fn(async () => ({})) },
+      refreshToken: { updateMany: jest.fn(async () => ({ count: 1 })) },
     };
 
     const result = await offboardChurchStaffInTransaction(tx as never, {
@@ -101,6 +102,10 @@ describe('offboardChurchStaffInTransaction', () => {
     expect(tx.user.updateMany).toHaveBeenCalledWith({
       where: { id: 'user-1', churchId: 'church-1' },
       data: { isActive: false },
+    });
+    expect(tx.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1', revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
     });
   });
 });

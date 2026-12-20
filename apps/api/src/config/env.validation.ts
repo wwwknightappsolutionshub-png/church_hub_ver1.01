@@ -14,6 +14,7 @@ const EnvSchema = z
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
     JWT_REFRESH_SECRET: z.string().min(32).optional(),
+    WELCOME_GATE_JWT_SECRET: z.string().min(32).optional(),
     JWT_ACCESS_EXPIRES_IN: z.string().optional(),
     JWT_REFRESH_EXPIRES_IN: z.string().optional(),
     API_PORT: z.string().optional(),
@@ -64,6 +65,15 @@ const EnvSchema = z
         code: z.ZodIssueCode.custom,
         path: ['CHOP_DEVICE_HASH_SECRET'],
         message: 'CHOP_DEVICE_HASH_SECRET is required in production',
+      });
+    }
+
+    if (!env.WELCOME_GATE_JWT_SECRET?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['WELCOME_GATE_JWT_SECRET'],
+        message:
+          'WELCOME_GATE_JWT_SECRET is required in production (dedicated signing key for welcome-back cookies)',
       });
     }
 

@@ -23,4 +23,4 @@
 - [x] `pnpm audit` gate in CI for high/critical CVEs (`.github/workflows/ci.yml`).
 - [ ] `AUDIT_ARCHIVE_ENABLED` when offsite backup bucket ready.
 
-**Shipped:** `productionBrowserSourceMaps: false`; public route catalog in `OBSCURED-PATHS.md`.
+**Shipped:** `productionBrowserSourceMaps: false`; public route catalog in `OBSCURED-PATHS.md`. Periodic DAST: see [DAST.md](./DAST.md) (OWASP ZAP baseline + GitHub workflow).

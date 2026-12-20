@@ -52,3 +52,52 @@ export function buildAuthLinkEmail(params: {
 
   return { subject, text, html };
 }
+
+export function buildMultiMagicLinkEmail(params: {
+  firstName: string;
+  options: Array<{ label: string; actionUrl: string }>;
+  expiresMinutes: number;
+}): { subject: string; text: string; html: string } {
+  const subject = 'Your Church_Hub sign-in options';
+  const headline = 'Sign in to Church_Hub';
+  const expiryNote = `Each link expires in ${params.expiresMinutes} minutes and can only be used once.`;
+  const intro = `Hi ${params.firstName}, use one of the secure sign-in links below. Only choose the option that applies to you.`;
+
+  const linkBlocksHtml = params.options
+    .map(
+      (opt) => `
+    <div style="margin:0 0 16px;">
+      <p style="margin:0 0 8px;font-size:14px;font-weight:600;color:#0f172a;">${opt.label}</p>
+      ${marketingCta(opt.actionUrl, 'Sign in', MARKETING_BRAND)}
+    </div>`,
+    )
+    .join('');
+
+  const bodyHtml = `
+    <p style="margin:0 0 16px;">${intro}</p>
+    ${linkBlocksHtml}
+    <p style="margin:0 0 12px;font-size:13px;color:#64748b;">${expiryNote}</p>
+    <p style="margin:0;font-size:13px;color:#64748b;">If you did not request this, you can safely ignore this email.</p>
+  `;
+
+  const html = marketingEmailShell({
+    eyebrow: 'Church_Hub',
+    headline,
+    subhead: expiryNote,
+    bodyHtml,
+    accentColor: MARKETING_ACCENT,
+  }).replace('{{churchName}}', 'Account security');
+
+  const textLines = [
+    subject,
+    '',
+    intro,
+    '',
+    ...params.options.flatMap((opt) => [opt.label, opt.actionUrl, '']),
+    expiryNote,
+    '',
+    'If you did not request this, you can safely ignore this email.',
+  ];
+
+  return { subject, text: textLines.join('\n'), html };
+}

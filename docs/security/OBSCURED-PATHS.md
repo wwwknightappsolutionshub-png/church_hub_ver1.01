@@ -6,7 +6,8 @@ Single source of truth: `packages/shared-types/src/app-paths.ts`.
 
 | Purpose | Path |
 |---------|------|
-| Sign in | `/shortpush` |
+| Church sign in | `/shortpush` |
+| Platform operator sign in | `/opspush` |
 | Magic link consume | `/shortpush/swift` |
 | Tenant signup | `/comein` |
 | Forgot password | `/thanksforhelp` |
@@ -20,7 +21,9 @@ Legacy paths (`/login`, `/register`, …) are **not** redirected — they hit th
 
 | Purpose | Path |
 |---------|------|
-| Sign in | `POST /api/v1/auth/shortpush` |
+| Church sign in | `POST /api/v1/auth/shortpush` |
+| Platform magic link | `POST /api/v1/auth/platform/magic-link` |
+| Tenant magic link | `POST /api/v1/auth/magic-link` |
 | Sign-in OTP | `POST /api/v1/auth/shortpush/2fa` |
 | Leadership inbox | `GET /api/v1/communications/church-reports` |
 

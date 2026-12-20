@@ -10,6 +10,10 @@ const DEFAULT_ACCOUNT_LOCK_SEC = 12 * 60 * 60;
 const DEFAULT_UNKNOWN_ROUTE_MAX = 5;
 const DEFAULT_UNKNOWN_ROUTE_WINDOW_SEC = 15 * 60;
 const DEFAULT_UNKNOWN_ROUTE_LOCK_SEC = 12 * 60 * 60;
+/** Magic-link request caps (rolling 24h per email / per IP). */
+const DEFAULT_MAGIC_LINK_EMAIL_DAILY_MAX = 5;
+const DEFAULT_MAGIC_LINK_IP_DAILY_MAX = 30;
+const DEFAULT_MAGIC_LINK_DAILY_WINDOW_SEC = 24 * 60 * 60;
 
 function parsePositiveInt(raw: string | undefined, fallback: number): number {
   const n = parseInt(raw ?? '', 10);
@@ -45,8 +49,54 @@ export class AuthAccessLimitService {
     process.env.AUTH_UNKNOWN_ROUTE_LOCK_SEC,
     DEFAULT_UNKNOWN_ROUTE_LOCK_SEC,
   );
+  private readonly magicLinkEmailDailyMax = parsePositiveInt(
+    process.env.AUTH_MAGIC_LINK_EMAIL_DAILY_MAX,
+    DEFAULT_MAGIC_LINK_EMAIL_DAILY_MAX,
+  );
+  private readonly magicLinkIpDailyMax = parsePositiveInt(
+    process.env.AUTH_MAGIC_LINK_IP_DAILY_MAX,
+    DEFAULT_MAGIC_LINK_IP_DAILY_MAX,
+  );
+  private readonly magicLinkDailyWindowSec = parsePositiveInt(
+    process.env.AUTH_MAGIC_LINK_DAILY_WINDOW_SEC,
+    DEFAULT_MAGIC_LINK_DAILY_WINDOW_SEC,
+  );
 
   constructor(private readonly cache: RedisCacheService) {}
+
+  /**
+   * Returns false when the email or IP exceeded the 24h magic-link request cap.
+   * Call before sending; callers should still return the generic success message.
+   */
+  async tryConsumeMagicLinkRequestQuota(
+    emailKey: string,
+    clientIp: string | null | undefined,
+    options?: { countTowardEmailCap?: boolean },
+  ): Promise<boolean> {
+    const countEmail = options?.countTowardEmailCap !== false;
+    const email = emailKey.trim().toLowerCase();
+    if (!email) return false;
+    if (countEmail) {
+      const emailCount = await this.cache.increment(
+        `auth:magic-req:email:${email}`,
+        this.magicLinkDailyWindowSec,
+      );
+      if (emailCount > this.magicLinkEmailDailyMax) {
+        return false;
+      }
+    }
+    const ip = this.normalizeIp(clientIp);
+    if (ip !== 'unknown') {
+      const ipCount = await this.cache.increment(
+        `auth:magic-req:ip:${ip}`,
+        this.magicLinkDailyWindowSec,
+      );
+      if (ipCount > this.magicLinkIpDailyMax) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   async assertGlobalIpAllowed(clientIp: string | null | undefined): Promise<void> {
     const ip = this.normalizeIp(clientIp);

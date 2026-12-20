@@ -145,6 +145,10 @@ export async function offboardChurchStaffInTransaction(
     if (deactivated.count !== 1) {
       throw new Error('offboardChurchStaffInTransaction: tenant user deactivate failed');
     }
+    await tx.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
   }
 
   return {

@@ -124,6 +124,17 @@ export async function resendPasswordSetupLink(
   }
 }
 
+export async function requestPlatformMagicLink(
+  email: string,
+): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
+  try {
+    const res = await api.post<{ message: string }>('/auth/platform/magic-link', { email });
+    return { ok: true, message: res.data.message };
+  } catch (err) {
+    return { ok: false, message: apiMessage(err, 'Could not send sign-in link') };
+  }
+}
+
 export async function requestMagicLink(
   email: string,
   churchSlug?: string | null,

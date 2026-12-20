@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Loader2, LogIn } from 'lucide-react';
 import { APP_PATHS } from '@/lib/app-paths';
 import { getLastChurchSlug } from '@/lib/church-slug';
-import { publicApi, storeWelcomeGateClient } from '@/lib/public-api';
+import { publicApi } from '@/lib/public-api';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -44,7 +44,7 @@ export function WelcomeBackLoginModal({ open, onOpenChange }: Props) {
     try {
       const honeypot = String(new FormData(form).get('companyWebsite') ?? '');
       const churchSlug = getLastChurchSlug();
-      const { data } = await publicApi.post<{ allowed: boolean }>(
+      await publicApi.post(
         '/auth/welcome-back/probe',
         {
           email: normalized,
@@ -55,13 +55,8 @@ export function WelcomeBackLoginModal({ open, onOpenChange }: Props) {
       );
       onOpenChange(false);
       setEmail('');
-      if (data.allowed) {
-        storeWelcomeGateClient(normalized, churchSlug);
-        const qs = churchSlug ? `?${new URLSearchParams({ church: churchSlug })}` : '';
-        router.push(`${APP_PATHS.signIn}${qs}`);
-        return;
-      }
-      router.push('/');
+      const qs = churchSlug ? `?${new URLSearchParams({ church: churchSlug })}` : '';
+      router.push(`${APP_PATHS.signIn}${qs}`);
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (status === 429) {

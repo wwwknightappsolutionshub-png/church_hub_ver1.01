@@ -69,6 +69,7 @@ jobs:
           DATABASE_URL: postgresql://churchhub:churchhub@localhost:5432/churchhub
           JWT_ACCESS_SECRET: test-access-secret-min-32-characters-long
           JWT_REFRESH_SECRET: test-refresh-secret-min-32-characters-long
+          WELCOME_GATE_JWT_SECRET: test-welcome-gate-secret-min-32-characters
           REDIS_ENABLED: 'false'
 
       - name: API unit tests
@@ -77,6 +78,7 @@ jobs:
           DATABASE_URL: postgresql://churchhub:churchhub@localhost:5432/churchhub
           JWT_ACCESS_SECRET: test-access-secret-min-32-characters-long
           JWT_REFRESH_SECRET: test-refresh-secret-min-32-characters-long
+          WELCOME_GATE_JWT_SECRET: test-welcome-gate-secret-min-32-characters
           REDIS_ENABLED: 'false'
 
       - name: Web unit tests
@@ -93,6 +95,7 @@ jobs:
           DATABASE_URL: postgresql://churchhub:churchhub@localhost:5432/churchhub
           JWT_ACCESS_SECRET: test-access-secret-min-32-characters-long
           JWT_REFRESH_SECRET: test-refresh-secret-min-32-characters-long
+          WELCOME_GATE_JWT_SECRET: test-welcome-gate-secret-min-32-characters
           REDIS_ENABLED: 'false'
 
       - name: Build API

@@ -26,7 +26,7 @@ import { EmailAdapter } from '../notifications/adapters/email.adapter';
 import { SmsAdapter } from '../notifications/adapters/sms.adapter';
 import { trySendWhatsApp } from '../notifications/try-send-whatsapp';
 import { RedisCacheService } from '../../common/cache/redis-cache.service';
-import { buildAuthLinkEmail } from './auth-link-email';
+import { buildAuthLinkEmail, buildMultiMagicLinkEmail } from './auth-link-email';
 import { userRequiresLogin2fa } from './login-2fa.constants';
 import { AuthAccessLimitService } from './auth-access-limit.service';
 import { AuthSecurityEventsService } from './auth-security-events.service';
@@ -846,17 +846,168 @@ export class AuthService {
     return candidates[0]!;
   }
 
-  /** Request a magic sign-in email. Always returns the same message (no email enumeration). */
-  async requestMagicLink(email: string, churchSlug?: string) {
-    const recipient = await this.resolveAuthLinkRecipient(
-      email.trim().toLowerCase(),
-      churchSlug,
-      { conflictIfAmbiguous: true },
-    );
-    if (recipient) {
-      await this.issueAuthLinkForUser(recipient, AuthLinkPurpose.MAGIC_LOGIN);
+  /** Request a tenant magic sign-in email. Always returns the same message (no email enumeration). */
+  async requestMagicLink(email: string, churchSlug?: string, ctx?: AuthRequestContext) {
+    const emailKey = email.trim().toLowerCase();
+    const slug = churchSlug?.trim().toLowerCase() || undefined;
+    const tenants = await this.findActiveTenantUsersForMagicLink(emailKey);
+
+    let willSend = false;
+    if (slug) {
+      const churchId = await resolveChurchIdForSlug(this.prisma, slug);
+      const pool = churchId ? tenants.filter((u) => u.churchId === churchId) : [];
+      willSend = pool.length === 1;
+    } else {
+      willSend = tenants.length > 0;
+    }
+
+    if (
+      !(await this.accessLimit.tryConsumeMagicLinkRequestQuota(emailKey, ctx?.clientIp, {
+        countTowardEmailCap: willSend,
+      }))
+    ) {
+      return { success: true, message: GENERIC_LINK_SENT };
+    }
+
+    if (slug) {
+      const churchId = await resolveChurchIdForSlug(this.prisma, slug);
+      const pool = churchId ? tenants.filter((u) => u.churchId === churchId) : [];
+      if (pool.length === 1) {
+        await this.issueAuthLinkForUser(pool[0]!, AuthLinkPurpose.MAGIC_LOGIN);
+      }
+      return { success: true, message: GENERIC_LINK_SENT };
+    }
+
+    if (tenants.length === 0) {
+      return { success: true, message: GENERIC_LINK_SENT };
+    }
+    if (tenants.length === 1) {
+      await this.issueAuthLinkForUser(tenants[0]!, AuthLinkPurpose.MAGIC_LOGIN);
+    } else {
+      await this.issueMagicLinkBatch(tenants, ctx);
     }
     return { success: true, message: GENERIC_LINK_SENT };
+  }
+
+  /** Platform operators only (not tenant multi-link bundles). */
+  async requestPlatformMagicLink(email: string, ctx?: AuthRequestContext) {
+    const emailKey = email.trim().toLowerCase();
+    const operators = await this.findActivePlatformUsersForMagicLink(emailKey);
+    const willSend = operators.length > 0;
+
+    if (
+      !(await this.accessLimit.tryConsumeMagicLinkRequestQuota(emailKey, ctx?.clientIp, {
+        countTowardEmailCap: willSend,
+      }))
+    ) {
+      return { success: true, message: GENERIC_LINK_SENT };
+    }
+
+    if (operators.length === 0) {
+      return { success: true, message: GENERIC_LINK_SENT };
+    }
+    if (operators.length === 1) {
+      await this.issueAuthLinkForUser(operators[0]!, AuthLinkPurpose.MAGIC_LOGIN);
+    } else {
+      await this.issueMagicLinkBatch(operators, ctx);
+    }
+    return { success: true, message: GENERIC_LINK_SENT };
+  }
+
+  private isPlatformOperatorUser(user: {
+    roles: Array<{ role: { name: string; scope: string } }>;
+  }): boolean {
+    return user.roles.some(
+      (r) => r.role.name === 'PLATFORM_ADMIN' || r.role.scope === 'PLATFORM',
+    );
+  }
+
+  private async findActiveTenantUsersForMagicLink(emailKey: string) {
+    const users = await this.prisma.user.findMany({
+      where: {
+        email: { equals: emailKey, mode: 'insensitive' },
+        isActive: true,
+        churchId: { not: null },
+      },
+      take: 12,
+      select: {
+        id: true,
+        email: true,
+        phone: true,
+        firstName: true,
+        churchId: true,
+        roles: { include: { role: { select: { name: true, scope: true } } } },
+      },
+    });
+    return users.filter((u) => !this.isPlatformOperatorUser(u));
+  }
+
+  private async findActivePlatformUsersForMagicLink(emailKey: string) {
+    const users = await this.prisma.user.findMany({
+      where: { email: { equals: emailKey, mode: 'insensitive' }, isActive: true },
+      take: 8,
+      select: {
+        id: true,
+        email: true,
+        phone: true,
+        firstName: true,
+        churchId: true,
+        roles: { include: { role: { select: { name: true, scope: true } } } },
+      },
+    });
+    return users.filter((u) => this.isPlatformOperatorUser(u));
+  }
+
+  private async issueMagicLinkBatch(
+    users: Array<{
+      id: string;
+      email: string;
+      phone: string | null;
+      firstName: string;
+      churchId: string | null;
+    }>,
+    ctx?: AuthRequestContext,
+  ) {
+    if (users.length < 2) return;
+    const batchId = randomUUID();
+    const ttlMinutes = MAGIC_LINK_TTL_MINUTES;
+    const options: Array<{ label: string; actionUrl: string }> = [];
+
+    for (let i = 0; i < users.length; i++) {
+      const { actionUrl } = await this.createAuthLinkToken(
+        users[i]!.id,
+        AuthLinkPurpose.MAGIC_LOGIN,
+        batchId,
+      );
+      options.push({ label: `Sign-in option ${i + 1}`, actionUrl });
+    }
+
+    const firstName = users[0]?.firstName?.trim() || 'there';
+    const rendered = buildMultiMagicLinkEmail({ firstName, options, expiresMinutes: ttlMinutes });
+    const toEmail = users[0]!.email;
+
+    try {
+      await this.email.send({
+        to: toEmail,
+        subject: rendered.subject,
+        body: rendered.text,
+        html: rendered.html,
+        churchId: null,
+        purpose: 'auth',
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Magic link batch email failed for ${toEmail}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+
+    const emailFingerprint = createHash('sha256').update(toEmail.trim().toLowerCase()).digest('hex').slice(0, 16);
+    this.securityEvents.recordMagicLinkBatchIssued({
+      batchId,
+      optionCount: users.length,
+      emailFingerprint,
+      ip: ctx?.clientIp,
+    });
   }
 
   async resetPasswordWithToken(token: string, newPassword: string, ctx?: AuthRequestContext) {
@@ -963,11 +1114,66 @@ export class AuthService {
     }
 
     const roleNames = user.roles.map((r) => r.role.name);
+    if (record.batchId) {
+      const now = new Date();
+      await this.prisma.authLinkToken.updateMany({
+        where: {
+          batchId: record.batchId,
+          purpose: AuthLinkPurpose.MAGIC_LOGIN,
+          consumedAt: null,
+          id: { not: record.id },
+        },
+        data: { consumedAt: now },
+      });
+    }
+
     if (userRequiresLogin2fa(roleNames) && !this.shouldSkipLogin2fa()) {
       return this.startLogin2faChallenge(user);
     }
 
-    return this.completeLoginSession(user, { ip: ctx?.clientIp, method: 'magic_link' });
+    const loginMethod = record.batchId ? 'magic_link_multi' : 'magic_link';
+    return this.completeLoginSession(user, { ip: ctx?.clientIp, method: loginMethod });
+  }
+
+  private resolveAppUrl(): string {
+    return (
+      this.config.get<string>('APP_URL') ??
+      this.config.get<string>('NEXT_PUBLIC_APP_URL') ??
+      process.env.WEB_APP_URL ??
+      'http://localhost:3001'
+    );
+  }
+
+  private async createAuthLinkToken(
+    userId: string,
+    purpose: AuthLinkPurpose,
+    batchId?: string | null,
+  ): Promise<{ actionUrl: string; ttlMinutes: number }> {
+    await this.prisma.authLinkToken.updateMany({
+      where: { userId, purpose, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+
+    const rawToken = randomBytes(32).toString('hex');
+    const ttlMinutes =
+      purpose === AuthLinkPurpose.MAGIC_LOGIN ? MAGIC_LINK_TTL_MINUTES : AUTH_LINK_TTL_MINUTES;
+    const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+    await this.prisma.authLinkToken.create({
+      data: {
+        userId,
+        purpose,
+        tokenHash: this.hashToken(rawToken),
+        expiresAt,
+        batchId: batchId ?? null,
+      },
+    });
+
+    const appUrl = this.resolveAppUrl();
+    const actionUrl =
+      purpose === AuthLinkPurpose.PASSWORD_RESET
+        ? resetPasswordUrl(appUrl, rawToken)
+        : magicConsumeUrl(appUrl, rawToken);
+    return { actionUrl, ttlMinutes };
   }
 
   private async issueAuthLinkForUser(
@@ -980,33 +1186,7 @@ export class AuthService {
     },
     purpose: AuthLinkPurpose,
   ) {
-    await this.prisma.authLinkToken.updateMany({
-      where: { userId: user.id, purpose, consumedAt: null },
-      data: { consumedAt: new Date() },
-    });
-
-    const rawToken = randomBytes(32).toString('hex');
-    const ttlMinutes =
-      purpose === AuthLinkPurpose.MAGIC_LOGIN ? MAGIC_LINK_TTL_MINUTES : AUTH_LINK_TTL_MINUTES;
-    const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
-    await this.prisma.authLinkToken.create({
-      data: {
-        userId: user.id,
-        purpose,
-        tokenHash: this.hashToken(rawToken),
-        expiresAt,
-      },
-    });
-
-    const appUrl =
-      this.config.get<string>('APP_URL') ??
-      this.config.get<string>('NEXT_PUBLIC_APP_URL') ??
-      process.env.WEB_APP_URL ??
-      'http://localhost:3001';
-    const actionUrl =
-      purpose === AuthLinkPurpose.PASSWORD_RESET
-        ? resetPasswordUrl(appUrl, rawToken)
-        : magicConsumeUrl(appUrl, rawToken);
+    const { actionUrl, ttlMinutes } = await this.createAuthLinkToken(user.id, purpose);
 
     const rendered = buildAuthLinkEmail({
       firstName: user.firstName || 'there',

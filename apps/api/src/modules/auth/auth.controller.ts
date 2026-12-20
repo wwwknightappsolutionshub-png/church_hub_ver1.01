@@ -125,7 +125,10 @@ export class AuthController {
   @AuthAccessScope('welcome-back-probe')
   @Throttle({ default: { limit: 8, ttl: 60_000 } })
   @Post('welcome-back/probe')
-  @ApiOperation({ summary: 'Landing welcome-back email gate (sets 12h cookie when account exists)' })
+  @ApiOperation({
+    summary:
+      'Landing welcome-back email gate (always succeeds; httpOnly cookie enables prefill when account exists)',
+  })
   async welcomeBackProbe(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
@@ -138,18 +141,16 @@ export class AuthController {
       body.churchSlug,
     );
     const isProd = (process.env.NODE_ENV ?? '').toLowerCase() === 'production';
-    if (result.gateToken) {
-      const cookieDomain = process.env.WELCOME_GATE_COOKIE_DOMAIN?.trim();
-      res.cookie(WELCOME_GATE_COOKIE, result.gateToken, {
-        httpOnly: true,
-        secure: isProd,
-        sameSite: 'lax',
-        maxAge: 12 * 60 * 60 * 1000,
-        path: '/',
-        ...(cookieDomain ? { domain: cookieDomain } : {}),
-      });
-    }
-    return { allowed: result.allowed };
+    const cookieDomain = process.env.WELCOME_GATE_COOKIE_DOMAIN?.trim();
+    res.cookie(WELCOME_GATE_COOKIE, result.gateToken, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: 'lax',
+      maxAge: 12 * 60 * 60 * 1000,
+      path: '/',
+      ...(cookieDomain ? { domain: cookieDomain } : {}),
+    });
+    return { allowed: true };
   }
 
   @Public()
@@ -228,8 +229,17 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('magic-link')
   @ApiOperation({ summary: 'Email a one-time magic sign-in link' })
-  requestMagicLink(@Body() body: RequestMagicLinkDto) {
-    return this.authService.requestMagicLink(body.email, body.churchSlug);
+  requestMagicLink(@Req() req: Request, @Body() body: RequestMagicLinkDto) {
+    return this.authService.requestMagicLink(body.email, body.churchSlug, authCtx(req));
+  }
+
+  @Public()
+  @AuthAccessScope('platform-magic-link')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('platform/magic-link')
+  @ApiOperation({ summary: 'Email a one-time magic sign-in link for platform operators' })
+  requestPlatformMagicLink(@Req() req: Request, @Body() body: RequestMagicLinkDto) {
+    return this.authService.requestPlatformMagicLink(body.email, authCtx(req));
   }
 
   @Public()

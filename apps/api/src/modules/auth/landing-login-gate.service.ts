@@ -1,4 +1,4 @@
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -6,17 +6,22 @@ import { RedisCacheService } from '../../common/cache/redis-cache.service';
 import { PrismaService } from '../../prisma/prisma.module';
 import { AuthAccessLimitService } from './auth-access-limit.service';
 import { resolveChurchIdForSlug } from './auth-church-slug.util';
+import { resolveWelcomeGateJwtSecret } from './welcome-gate-jwt.util';
 
 const FAILS_BEFORE_LOCK = 3;
 const LOCK_12H_SEC = 12 * 60 * 60;
 const LOCK_3D_SEC = 3 * 24 * 60 * 60;
 const GATE_TTL_SEC = 12 * 60 * 60;
+/** Minimum wall time per probe so existence checks are harder to time. */
+const PROBE_MIN_DURATION_MS = 100;
+const PROBE_JITTER_MS = 40;
 export const WELCOME_GATE_COOKIE = 'ch_welcome_gate';
 
 export type WelcomeGatePayload = {
-  email: string;
+  email?: string;
   typ: 'welcome_gate';
   churchId?: string | null;
+  jti?: string;
 };
 
 @Injectable()
@@ -36,40 +41,46 @@ export class LandingLoginGateService {
     clientIp: string | undefined,
     honeypot?: string,
     churchSlug?: string,
-  ): Promise<{ allowed: boolean; gateToken?: string }> {
-    const ip = (clientIp ?? '').trim() || 'unknown';
-    await this.accessLimit.assertGlobalIpAllowed(ip);
-    const emailKey = email.trim().toLowerCase();
-    await this.assertEmailLandingLock(emailKey);
+  ): Promise<{ gateToken: string }> {
+    const startedAt = Date.now();
+    try {
+      const ip = (clientIp ?? '').trim() || 'unknown';
+      await this.accessLimit.assertGlobalIpAllowed(ip);
+      const emailKey = email.trim().toLowerCase();
+      await this.assertEmailLandingLock(emailKey);
 
-    const churchId = await resolveChurchIdForSlug(this.prisma, churchSlug);
-    const user = await this.prisma.user.findFirst({
-      where: {
-        email: { equals: emailKey, mode: 'insensitive' },
-        isActive: true,
-        ...(churchId ? { churchId } : {}),
-      },
-      select: { id: true, churchId: true },
-    });
+      const churchId = await resolveChurchIdForSlug(this.prisma, churchSlug);
+      const user = await this.prisma.user.findFirst({
+        where: {
+          email: { equals: emailKey, mode: 'insensitive' },
+          isActive: true,
+          ...(churchId ? { churchId } : {}),
+        },
+        select: { id: true, churchId: true },
+      });
 
-    if (honeypot?.trim()) {
-      this.logger.warn('Welcome-back honeypot filled');
-      if (!user) {
-        await this.recordProbeFailure(emailKey, ip);
-      } else if (ip !== 'unknown') {
-        await this.accessLimit.recordFailure(ip, 'welcome-back-probe', emailKey);
+      if (honeypot?.trim()) {
+        this.logger.warn('Welcome-back honeypot filled');
+        if (!user) {
+          await this.recordProbeFailure(emailKey, ip);
+        } else if (ip !== 'unknown') {
+          await this.accessLimit.recordFailure(ip, 'welcome-back-probe', emailKey);
+        }
+        return { gateToken: await this.signDecoyGateToken() };
       }
-      return { allowed: false };
-    }
 
-    if (user) {
-      await this.clearProbeFailures(emailKey, ip);
-      const gateToken = await this.signGateToken(emailKey, user.churchId ?? churchId ?? null);
-      return { allowed: true, gateToken };
-    }
+      if (user) {
+        await this.clearProbeFailures(emailKey, ip);
+        return {
+          gateToken: await this.signGateToken(emailKey, user.churchId ?? churchId ?? null),
+        };
+      }
 
-    await this.recordProbeFailure(emailKey, ip);
-    return { allowed: false };
+      await this.recordProbeFailure(emailKey, ip);
+      return { gateToken: await this.signDecoyGateToken() };
+    } finally {
+      await this.ensureMinProbeDuration(startedAt);
+    }
   }
 
   async readGateFromToken(
@@ -78,7 +89,7 @@ export class LandingLoginGateService {
     if (!token?.trim()) return null;
     try {
       const payload = await this.jwt.verifyAsync<WelcomeGatePayload>(token, {
-        secret: this.config.getOrThrow('JWT_ACCESS_SECRET'),
+        secret: resolveWelcomeGateJwtSecret(this.config),
       });
       if (payload.typ !== 'welcome_gate' || !payload.email?.trim()) return null;
       const email = payload.email.trim().toLowerCase();
@@ -96,14 +107,38 @@ export class LandingLoginGateService {
     }
   }
 
+  private gateJwtSecret(): string {
+    return resolveWelcomeGateJwtSecret(this.config);
+  }
+
   private async signGateToken(emailKey: string, churchId: string | null): Promise<string> {
     return this.jwt.signAsync(
       { email: emailKey, typ: 'welcome_gate', churchId } satisfies WelcomeGatePayload,
       {
-        secret: this.config.getOrThrow('JWT_ACCESS_SECRET'),
+        secret: this.gateJwtSecret(),
         expiresIn: GATE_TTL_SEC,
       },
     );
+  }
+
+  /** Opaque cookie for non-matches — prefill rejects (no email claim). */
+  private async signDecoyGateToken(): Promise<string> {
+    return this.jwt.signAsync(
+      { typ: 'welcome_gate', jti: randomUUID() } satisfies WelcomeGatePayload,
+      {
+        secret: this.gateJwtSecret(),
+        expiresIn: GATE_TTL_SEC,
+      },
+    );
+  }
+
+  private async ensureMinProbeDuration(startedAt: number): Promise<void> {
+    const jitter = Math.floor(Math.random() * PROBE_JITTER_MS);
+    const target = PROBE_MIN_DURATION_MS + jitter;
+    const wait = target - (Date.now() - startedAt);
+    if (wait > 0) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
   }
 
   private async assertEmailLandingLock(emailKey: string): Promise<void> {

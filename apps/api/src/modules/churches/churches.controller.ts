@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Header, Param, Patch, Post, Req } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { Request } from 'express';
 import { PublicMembershipRegisterDto } from './dto/public-membership-register.dto';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
@@ -97,6 +98,7 @@ export class ChurchesController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 8, ttl: 60_000 } })
   @Post(':slug/membership/register')
   @ApiOperation({ summary: 'Register membership from public landing page' })
   registerMembership(

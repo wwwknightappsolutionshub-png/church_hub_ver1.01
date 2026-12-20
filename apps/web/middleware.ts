@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 
 const AUTH_NO_STORE_PATHS = new Set([
   '/shortpush',
+  '/opspush',
   '/comein',
   '/thanksforhelp',
   '/letsnotforget',
@@ -48,6 +49,7 @@ export const config = {
   matcher: [
     '/shortpush',
     '/shortpush/swift',
+    '/opspush',
     '/comein',
     '/thanksforhelp',
     '/letsnotforget',

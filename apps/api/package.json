@@ -11,6 +11,7 @@
     "type-check": "tsc --noEmit",
     "test": "jest",
     "test:security": "jest --testPathPattern=security",
+    "test:security:idor-matrix": "jest src/modules/security/security-idor-matrix.regression.spec.ts",
     "test:security:idor-e2e": "jest --config test/jest-e2e.json --runInBand --forceExit --testPathPattern=idor",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",

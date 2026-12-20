@@ -12,6 +12,7 @@ export type AuthAccessScope =
   | 'reset-validate'
   | 'reset-resend'
   | 'magic-link'
+  | 'platform-magic-link'
   | 'magic-consume'
   | 'refresh'
   | 'logout'

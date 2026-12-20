@@ -343,16 +343,9 @@ export default function LoginPage() {
     }
     setLoading(true);
     const churchSlug =
-      loginChurchSlug?.trim().toLowerCase() ||
-      churchFromUrl?.trim().toLowerCase() ||
-      getLastChurchSlug();
+      loginChurchSlug?.trim().toLowerCase() || churchFromUrl?.trim().toLowerCase() || undefined;
     const result = await requestMagicLink(parsed.data.email, churchSlug);
     setLoading(false);
-    if (!result.ok && result.workspaceRequired && result.workspaces?.length) {
-      setWorkspaceChoices(result.workspaces);
-      toast.message('Choose your church workspace');
-      return;
-    }
     if (!result.ok) {
       toast.error(result.message);
       return;
@@ -495,7 +488,8 @@ export default function LoginPage() {
                 <p className="mt-3 font-semibold">Check your email</p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   If an account exists for <strong>{getValues('email')}</strong>, we sent a
-                  one-time sign-in link. It expires in 5 minutes.
+                  one-time sign-in link (or numbered options if you use the same email at more than
+                  one church). Links expire in 5 minutes.
                 </p>
                 <Button
                   type="button"
