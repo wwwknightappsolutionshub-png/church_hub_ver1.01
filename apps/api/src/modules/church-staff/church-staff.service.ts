@@ -14,6 +14,7 @@ import { AuthService } from '../auth/auth.service';
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
 import { SmsAdapter } from '../notifications/adapters/sms.adapter';
 import { trySendWhatsApp } from '../notifications/try-send-whatsapp';
+import { signInUrl } from '@church-hub/shared-types';
 import {
   CHURCH_ASSIGNABLE_ROLES,
   type ChurchAssignableRole,
@@ -290,8 +291,15 @@ export class ChurchStaffService {
     try {
       const church = await this.prisma.church.findUnique({
         where: { id: churchId },
-        select: { name: true },
+        select: { name: true, slug: true },
       });
+      const appUrl =
+        process.env.APP_URL ??
+        process.env.NEXT_PUBLIC_APP_URL ??
+        process.env.WEB_APP_URL ??
+        'http://localhost:3001';
+      const signIn =
+        church?.slug != null ? signInUrl(appUrl, { church: church.slug }) : signInUrl(appUrl);
       const roleLabel = data.roles.join(', ');
       const rendered = await this.emailTemplates.render(churchId, 'STAFF_WELCOME', {
         churchName: church?.name ?? 'Your church',
@@ -299,6 +307,7 @@ export class ChurchStaffService {
         lastName: data.lastName,
         fullName: `${data.firstName} ${data.lastName}`.trim(),
         email: data.email,
+        signInUrl: signIn,
         setPasswordUrl:
           data.setPasswordUrl ||
           'Contact your church admin to set your password.',

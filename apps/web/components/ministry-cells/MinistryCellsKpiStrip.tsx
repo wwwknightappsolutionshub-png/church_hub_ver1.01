@@ -9,11 +9,14 @@ export function MinistryCellsKpiStrip({
   branches,
   className,
   disableScrollStrip = false,
+  omitIncidentsAndUnassigned = false,
 }: {
   branches: BranchRow[];
   className?: string;
   /** WSF Command Centre: avoid horizontal scroll chrome when KPIs fit on one row. */
   disableScrollStrip?: boolean;
+  /** Org district/zonal ministers: cells + members only. */
+  omitIncidentsAndUnassigned?: boolean;
 }) {
   const totalMembers = branches.reduce((n, b) => n + b.memberCount, 0);
   const totalIncidents = branches.reduce((n, b) => n + b.incidentCount, 0);
@@ -22,13 +25,17 @@ export function MinistryCellsKpiStrip({
   const items = [
     { label: 'Cells', value: branches.length, icon: Network },
     { label: 'Members', value: totalMembers, icon: Users },
-    { label: 'Incidents', value: totalIncidents, icon: AlertTriangle, alert: totalIncidents > 0 },
-    {
-      label: 'Unassigned Cells',
-      value: unassigned,
-      icon: UserCircle,
-      muted: unassigned === 0,
-    },
+    ...(omitIncidentsAndUnassigned
+      ? []
+      : [
+          { label: 'Incidents', value: totalIncidents, icon: AlertTriangle, alert: totalIncidents > 0 },
+          {
+            label: 'Unassigned Cells',
+            value: unassigned,
+            icon: UserCircle,
+            muted: unassigned === 0,
+          },
+        ]),
   ];
 
   const strip = (

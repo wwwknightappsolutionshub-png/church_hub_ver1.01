@@ -107,9 +107,10 @@ export default function LoginPage() {
   useEffect(() => {
     if (emailFromRegistration) return;
     const cached = readWelcomeGateClient();
+    const churchFromQuery = churchFromUrl?.trim().toLowerCase() || null;
     if (cached) {
       setValue('email', cached.email);
-      if (cached.churchSlug) setLoginChurchSlug(cached.churchSlug);
+      if (cached.churchSlug && !churchFromQuery) setLoginChurchSlug(cached.churchSlug);
       return;
     }
     let cancelled = false;
@@ -118,12 +119,12 @@ export default function LoginPage() {
       .then(({ data }) => {
         if (cancelled) return;
         if (data.email) setValue('email', data.email);
-        if (data.churchSlug) setLoginChurchSlug(data.churchSlug);
+        if (data.churchSlug && !churchFromQuery) setLoginChurchSlug(data.churchSlug);
       });
     return () => {
       cancelled = true;
     };
-  }, [emailFromRegistration, setValue]);
+  }, [churchFromUrl, emailFromRegistration, setValue]);
 
   useEffect(() => {
     if (loginChurchSlug || !churchFromUrl) return;
@@ -276,9 +277,23 @@ export default function LoginPage() {
 
   const pickWorkspace = async (slug: string) => {
     const email = getValues('email').trim();
-    const password = pendingPassword ?? getValues('password');
-    if (!email || !password) return;
+    if (!email) return;
     setLoginChurchSlug(slug);
+    if (mode === 'magic') {
+      setLoading(true);
+      const result = await requestMagicLink(email, slug);
+      setLoading(false);
+      setWorkspaceChoices(null);
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      setMagicSent(true);
+      toast.success(result.message);
+      return;
+    }
+    const password = pendingPassword ?? getValues('password');
+    if (!password) return;
     setLoading(true);
     const result = await loginWithCredentials(email, password, slug);
     setLoading(false);
@@ -327,8 +342,17 @@ export default function LoginPage() {
       return;
     }
     setLoading(true);
-    const result = await requestMagicLink(parsed.data.email);
+    const churchSlug =
+      loginChurchSlug?.trim().toLowerCase() ||
+      churchFromUrl?.trim().toLowerCase() ||
+      getLastChurchSlug();
+    const result = await requestMagicLink(parsed.data.email, churchSlug);
     setLoading(false);
+    if (!result.ok && result.workspaceRequired && result.workspaces?.length) {
+      setWorkspaceChoices(result.workspaces);
+      toast.message('Choose your church workspace');
+      return;
+    }
     if (!result.ok) {
       toast.error(result.message);
       return;
@@ -527,7 +551,13 @@ export default function LoginPage() {
                   </label>
                   {!trialToken ? (
                     <Link
-                      href="/thanksforhelp"
+                      href={
+                        loginChurchSlug || churchFromUrl
+                          ? `/thanksforhelp?church=${encodeURIComponent(
+                              (loginChurchSlug || churchFromUrl)!,
+                            )}`
+                          : '/thanksforhelp'
+                      }
                       className="text-sm font-medium text-primary hover:underline"
                     >
                       Forgot password?

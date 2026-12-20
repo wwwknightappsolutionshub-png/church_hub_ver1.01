@@ -307,8 +307,21 @@ export function MinistryCellsApp() {
 
   useEffect(() => {
     if (!ctx) return;
+    const orgScope =
+      ctx.hubOrgRole ??
+      (ctx.role === 'districtLeader' || ctx.role === 'zonalLeader' || ctx.role === 'provincialLeader'
+        ? ctx.role
+        : null);
+    if (
+      !ctx.canManage &&
+      orgScope === 'zonalLeader' &&
+      tab === 'branches'
+    ) {
+      setTab('map');
+      return;
+    }
     if (tab === 'org' && !(ctx.canViewOrgStructure ?? (ctx.canConfigureOrgLadder ?? (ctx.role === 'admin' || ctx.role === 'pastor')))) {
-      setTab('branches');
+      setTab(orgScope === 'zonalLeader' ? 'map' : 'branches');
     }
   }, [ctx, tab]);
 
@@ -505,6 +518,13 @@ export function MinistryCellsApp() {
   }
 
   const isCellWorkspace = ctx.role === 'cellLeader' && !ctx.hubOrgRole;
+  const orgHubScope =
+    ctx.hubOrgRole ??
+    (ctx.role === 'districtLeader' || ctx.role === 'zonalLeader' || ctx.role === 'provincialLeader'
+      ? ctx.role
+      : null);
+  const isOrgHubLeader = !ctx.canManage && orgHubScope != null;
+  const zonalOnlyHub = isOrgHubLeader && orgHubScope === 'zonalLeader';
   const canViewLeads = !!ctx.canViewLeads;
   const canViewOrgRollups = !!ctx.canViewOrgRollups;
   const canViewReportPackages = !!ctx.canViewReportPackages;
@@ -524,7 +544,7 @@ export function MinistryCellsApp() {
         mapTab,
       ]
     : [
-        { id: 'branches' as const, label: 'All Cells', icon: Network },
+        ...(zonalOnlyHub ? [] : [{ id: 'branches' as const, label: 'All Cells', icon: Network }]),
         mapTab,
         ...(ctx.canViewAnalytics
           ? [{ id: 'analytics' as const, label: 'Performance Analytics', icon: BarChart3 }]
@@ -647,7 +667,10 @@ export function MinistryCellsApp() {
         <div className="space-y-5">
           {!isCellWorkspace && !showWorkspace && (
             <div className="flex flex-col gap-2 sm:gap-3">
-              <MinistryCellsKpiStrip branches={branches} />
+              <MinistryCellsKpiStrip
+                branches={branches}
+                omitIncidentsAndUnassigned={isOrgHubLeader}
+              />
               {ctx.canManage && (
                 <ScrollableTabStrip
                   className="max-sm:-mx-1"

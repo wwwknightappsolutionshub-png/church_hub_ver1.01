@@ -87,6 +87,7 @@ import {
   DISTRICT_LEADER_ASSIGNABLE_ROLE_NAMES,
   PROVINCIAL_LEADER_ASSIGNABLE_ROLE_NAMES,
   ZONAL_LEADER_ASSIGNABLE_ROLE_NAMES,
+  signInUrl,
 } from '@church-hub/shared-types';
 import {
   assertDistrictLeaderEligible,
@@ -3817,8 +3818,15 @@ export class MinistryCellsService {
     try {
       const church = await this.prisma.church.findUnique({
         where: { id: churchId },
-        select: { name: true },
+        select: { name: true, slug: true },
       });
+      const appUrl =
+        process.env.APP_URL ??
+        process.env.NEXT_PUBLIC_APP_URL ??
+        process.env.WEB_APP_URL ??
+        'http://localhost:3001';
+      const signIn =
+        church?.slug != null ? signInUrl(appUrl, { church: church.slug }) : signInUrl(appUrl);
       const hasLink = Boolean(setPasswordUrl);
       const setPasswordBlock = hasLink
         ? `<p style="margin:0;"><a href="${setPasswordUrl}" style="display:inline-block;background:#1e3a5f;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:600;">Set your password</a></p>
@@ -3832,6 +3840,7 @@ export class MinistryCellsService {
         lastName: user.lastName,
         fullName: `${user.firstName} ${user.lastName}`.trim(),
         email: user.email,
+        signInUrl: signIn,
         setPasswordUrl:
           setPasswordUrl || 'Contact your church admin if you need a password reset.',
         passwordSetupBlurb: hasLink

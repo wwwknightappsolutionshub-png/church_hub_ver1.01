@@ -10,11 +10,14 @@ import {
   WORKFORCE_LEADER_NAV,
   CELL_MINISTER_NAV,
   WSF_OPERATIONS_NAV,
-  MINISTRY_CELLS_ORG_NAV,
   type DashboardNavItem,
 } from '@/lib/member-nav';
 import { isWorkforceOversightUnitName, menuModeForUnitName } from '@/lib/unit-menu-profile';
-import { isWsfOperationsNavPath } from '@/lib/wsf-operations-nav';
+import {
+  buildOrgMinisterOperationsNav,
+  isOrgMinisterNavPath,
+  isWsfOperationsNavPath,
+} from '@/lib/wsf-operations-nav';
 
 const HUB_ITEM: DashboardNavItem = {
   href: '/dashboard/service-units',
@@ -205,7 +208,10 @@ export function resolveOversightMenu(input: {
     return { mode: 'wsf-command', leadership: withHub(WSF_OPERATIONS_NAV, showHub) };
   }
   if (activeHat === MINISTRY_CELLS_HAT_HUB) {
-    return { mode: 'wsf-command', leadership: withHub(MINISTRY_CELLS_ORG_NAV, showHub) };
+    return {
+      mode: 'wsf-command',
+      leadership: withHub(buildOrgMinisterOperationsNav(roles), showHub),
+    };
   }
   if (activeHat === MINISTRY_CELLS_HAT_CELL_MINISTER) {
     return { mode: 'cell-minister', leadership: withHub(CELL_MINISTER_NAV, showHub) };
@@ -215,8 +221,11 @@ export function resolveOversightMenu(input: {
     return { mode: 'wsf-command', leadership: withHub(WSF_OPERATIONS_NAV, showHub) };
   }
 
-  if (onCells && isOrgMinister && !isWsfOps) {
-    return { mode: 'wsf-command', leadership: withHub(MINISTRY_CELLS_ORG_NAV, showHub) };
+  if (isOrgMinister && !isWsfOps && (onCells || isOrgMinisterNavPath(input.pathname))) {
+    return {
+      mode: 'wsf-command',
+      leadership: withHub(buildOrgMinisterOperationsNav(roles), showHub),
+    };
   }
 
   if (
@@ -274,6 +283,12 @@ export function resolveOversightMenu(input: {
   }
   if (input.isCellBranchWorkspaceUser) {
     return { mode: 'cell-minister', leadership: withHub(CELL_MINISTER_NAV, showHub) };
+  }
+  if (isOrgMinister && !isWsfOps) {
+    return {
+      mode: 'wsf-command',
+      leadership: withHub(buildOrgMinisterOperationsNav(roles), showHub),
+    };
   }
   return { mode: 'passthrough', leadership: null };
 }

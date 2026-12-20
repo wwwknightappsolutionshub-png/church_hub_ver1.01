@@ -12,6 +12,7 @@ import {
   resetPasswordWithToken,
   validatePasswordResetToken,
 } from '@/lib/auth-links';
+import { setLastChurchSlug } from '@/lib/church-slug';
 import { AuthMobileBrand } from '@/components/auth/AuthMobileBrand';
 import { AuthSideVisual } from '@/components/auth/AuthSideVisual';
 import { Button } from '@/components/ui/button';
@@ -126,7 +127,12 @@ export default function ResetPasswordPage() {
       return;
     }
     toast.success(result.message);
-    router.push('/shortpush');
+    if (result.churchSlug) setLastChurchSlug(result.churchSlug);
+    const q = new URLSearchParams();
+    if (result.churchSlug) q.set('church', result.churchSlug);
+    if (result.email) q.set('email', result.email);
+    const qs = q.toString();
+    router.push(qs ? `/shortpush?${qs}` : '/shortpush');
   };
 
   const onRequestNewLink = async () => {

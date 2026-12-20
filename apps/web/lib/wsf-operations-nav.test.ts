@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildOrgMinisterOperationsNav,
   buildWsfOperationsNav,
+  isOrgMinisterNavPath,
   isWsfNavItemActive,
   isWsfOperationsNavPath,
+  isZonalOnlyOrgMinister,
   ministryCellsHref,
 } from './wsf-operations-nav';
 
@@ -26,5 +29,20 @@ describe('wsf-operations-nav', () => {
 
   it('builds deep links for ministry cells tabs', () => {
     expect(ministryCellsHref('analytics')).toBe('/dashboard/ministry-cells?tab=analytics');
+  });
+
+  it('omits Command Centre and All Cells for zonal-only org ministers', () => {
+    expect(isZonalOnlyOrgMinister(['WSF_ZONAL_MINISTER'])).toBe(true);
+    expect(isZonalOnlyOrgMinister(['WSF_ZONAL_MINISTER', 'WSF_DISTRICT_MINISTER'])).toBe(false);
+    const nav = buildOrgMinisterOperationsNav(['WSF_ZONAL_MINISTER']);
+    expect(nav.map((i) => i.label)).not.toContain('Command Centre');
+    expect(nav.map((i) => i.label)).not.toContain('All Cells');
+    expect(nav.map((i) => i.label)).toContain('Outreach');
+  });
+
+  it('keeps org minister nav on outreach without command centre path', () => {
+    expect(isOrgMinisterNavPath('/dashboard/outreach')).toBe(true);
+    expect(isOrgMinisterNavPath('/dashboard/wsf')).toBe(false);
+    expect(isOrgMinisterNavPath('/dashboard/wsf/calendar')).toBe(true);
   });
 });

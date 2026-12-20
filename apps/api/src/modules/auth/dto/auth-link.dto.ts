@@ -1,4 +1,4 @@
-import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { Transform } from 'class-transformer';
 
 function trimLower(value: unknown) {
@@ -10,6 +10,14 @@ export class ForgotPasswordDto {
   @IsEmail()
   @MaxLength(255)
   email!: string;
+
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toLowerCase().slice(0, 64) : value,
+  )
+  @IsString()
+  @MaxLength(64)
+  churchSlug?: string;
 }
 
 export class RequestMagicLinkDto {
@@ -17,6 +25,14 @@ export class RequestMagicLinkDto {
   @IsEmail()
   @MaxLength(255)
   email!: string;
+
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toLowerCase().slice(0, 64) : value,
+  )
+  @IsString()
+  @MaxLength(64)
+  churchSlug?: string;
 }
 
 export class ResetPasswordDto {

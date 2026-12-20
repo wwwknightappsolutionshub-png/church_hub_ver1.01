@@ -26,7 +26,8 @@ const SYSTEM_DEFAULTS: Record<
 <p style="margin:0;"><a href="{{setPasswordUrl}}" style="display:inline-block;background:${BRAND};color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:600;">Set your password</a></p>
 <p style="margin:12px 0 0;font-size:12px;color:#94a3b8;word-break:break-all;">Or copy this link:<br/>{{setPasswordUrl}}</p>
 </td></tr></table>
-<p>After setting your password, sign in at your church dashboard to get started.</p>`,
+<p>After setting your password, <a href="{{signInUrl}}">sign in at your church dashboard</a> to get started.</p>
+<p style="font-size:12px;color:#94a3b8;word-break:break-all;margin-top:8px;">Sign-in page: {{signInUrl}}</p>`,
     }),
   },
   UNIT_LEADER_WELCOME: {
@@ -64,7 +65,7 @@ const SYSTEM_DEFAULTS: Record<
 <p style="margin:0 0 12px;font-size:13px;color:#64748b;">{{passwordSetupBlurb}}</p>
 {{setPasswordBlock}}
 </td></tr></table>
-<p>After you can sign in, open your Cell Minister workspace for roll call, members, and reminders.</p>`,
+<p>After you can sign in, <a href="{{signInUrl}}">open your church sign-in page</a>, then use your Cell Minister workspace for roll call, members, and reminders.</p>`,
     }),
   },
   ABSENTEE_FOLLOWUP: {
@@ -175,6 +176,21 @@ export class AutomationEmailTemplatesService {
         code === 'STAFF_WELCOME' &&
         existing.isSystem &&
         existing.bodyHtml.includes('expires in 48 hours')
+      ) {
+        await this.prisma.automationEmailTemplate.update({
+          where: { id: existing.id },
+          data: {
+            subject: def.subject,
+            bodyHtml: def.bodyHtml,
+            name: def.name,
+          },
+        });
+        continue;
+      }
+      if (
+        (code === 'STAFF_WELCOME' || code === 'CELL_MINISTER_WELCOME') &&
+        existing.isSystem &&
+        !existing.bodyHtml.includes('signInUrl')
       ) {
         await this.prisma.automationEmailTemplate.update({
           where: { id: existing.id },

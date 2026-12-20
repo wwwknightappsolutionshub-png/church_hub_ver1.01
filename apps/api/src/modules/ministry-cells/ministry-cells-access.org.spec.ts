@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { MinistryCellsAccessService } from './ministry-cells-access.service';
 
 describe('MinistryCellsAccessService org hierarchy roles', () => {
@@ -22,6 +23,7 @@ describe('MinistryCellsAccessService org hierarchy roles', () => {
       },
       cellOrgUnitAssistant: { findFirst: jest.fn().mockResolvedValue(null) },
       cellProvince: { findFirst: jest.fn().mockResolvedValue(null) },
+      user: { findFirst: jest.fn().mockResolvedValue({ id: userId, isActive: true }) },
       cellBranch: { findFirst: jest.fn().mockResolvedValue(null) },
       cellLeadershipDeputy: { findMany: jest.fn().mockResolvedValue([]) },
     };
@@ -114,5 +116,43 @@ describe('MinistryCellsAccessService org hierarchy roles', () => {
       churchId,
     );
     expect(hub.role).toBe('zonalLeader');
+  });
+
+  it('denies zonal leader access to branch outside scoped zone', async () => {
+    const { service, prisma } = serviceWithOrg();
+    prisma.cellBranch.findFirst.mockImplementation(
+      ({ where }: { where: { id?: string; zoneOrgUnitId?: { in: string[] } } }) => {
+        if (where.id === 'branch-out' && where.zoneOrgUnitId?.in?.includes('zone-1')) {
+          return Promise.resolve(null);
+        }
+        return Promise.resolve(null);
+      },
+    );
+    await expect(
+      service.assertBranchAccess(
+        { userId, churchId, roles: [] } as never,
+        churchId,
+        'branch-out',
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('allows zonal leader access to branch inside scoped zone', async () => {
+    const { service, prisma } = serviceWithOrg();
+    prisma.cellBranch.findFirst.mockImplementation(
+      ({ where }: { where: { id?: string; zoneOrgUnitId?: { in: string[] } } }) => {
+        if (where.id === 'branch-in' && where.zoneOrgUnitId?.in?.includes('zone-1')) {
+          return Promise.resolve({ id: 'branch-in' });
+        }
+        return Promise.resolve(null);
+      },
+    );
+    const ctx = await service.assertBranchAccess(
+      { userId, churchId, roles: [] } as never,
+      churchId,
+      'branch-in',
+    );
+    expect(ctx.role).toBe('zonalLeader');
+    expect(ctx.scopedZoneOrgUnitIds).toEqual(['zone-1']);
   });
 });

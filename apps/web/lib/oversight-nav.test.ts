@@ -176,6 +176,17 @@ describe('resolveOversightMenu', () => {
     expect(menu.mode).toBe('cell-minister');
   });
 
+  it('uses org minister nav on lounge without command centre or hub hat', () => {
+    const menu = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/lounge',
+      userRoles: ['WSF_ZONAL_MINISTER'],
+    });
+    expect(menu.mode).toBe('wsf-command');
+    expect(menu.leadership?.map((item) => item.label)).toContain('Cell map');
+    expect(menu.leadership?.map((item) => item.label)).not.toContain('Command Centre');
+  });
+
   it('uses org minister nav when the hub hat is active on lounge', () => {
     const menu = resolveOversightMenu({
       ...base,
@@ -183,7 +194,19 @@ describe('resolveOversightMenu', () => {
       userRoles: ['WSF_ZONAL_MINISTER'],
       activeUnitId: MINISTRY_CELLS_HAT_HUB,
     });
-    expect(menu.leadership?.map((item) => item.label)).toContain('Ministry/Cells');
+    expect(menu.leadership?.map((item) => item.label)).toContain('Cell map');
+    expect(menu.leadership?.map((item) => item.label)).toContain('Outreach');
+    expect(menu.leadership?.map((item) => item.label)).not.toContain('All Cells');
+    expect(menu.leadership?.map((item) => item.label)).not.toContain('Command Centre');
+  });
+
+  it('shows All Cells in org nav for district ministers', () => {
+    const menu = resolveOversightMenu({
+      ...base,
+      pathname: '/dashboard/ministry-cells',
+      userRoles: ['WSF_DISTRICT_MINISTER'],
+    });
+    expect(menu.leadership?.map((item) => item.label)).toContain('All Cells');
     expect(menu.leadership?.map((item) => item.label)).not.toContain('Command Centre');
   });
 

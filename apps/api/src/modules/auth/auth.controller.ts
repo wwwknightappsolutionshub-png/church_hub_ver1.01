@@ -191,7 +191,7 @@ export class AuthController {
   @Post('forgot-password')
   @ApiOperation({ summary: 'Email a one-time password reset link' })
   forgotPassword(@Body() body: ForgotPasswordDto) {
-    return this.authService.requestPasswordReset(body.email);
+    return this.authService.requestPasswordReset(body.email, body.churchSlug);
   }
 
   @Public()
@@ -229,7 +229,7 @@ export class AuthController {
   @Post('magic-link')
   @ApiOperation({ summary: 'Email a one-time magic sign-in link' })
   requestMagicLink(@Body() body: RequestMagicLinkDto) {
-    return this.authService.requestMagicLink(body.email);
+    return this.authService.requestMagicLink(body.email, body.churchSlug);
   }
 
   @Public()

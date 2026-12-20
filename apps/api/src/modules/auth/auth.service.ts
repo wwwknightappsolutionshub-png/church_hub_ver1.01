@@ -594,8 +594,15 @@ export class AuthService {
   }
 
   /** Request a password-reset email. Always returns the same message (no email enumeration). */
-  async requestPasswordReset(email: string) {
-    await this.issueAuthLink(email.trim().toLowerCase(), AuthLinkPurpose.PASSWORD_RESET);
+  async requestPasswordReset(email: string, churchSlug?: string) {
+    const recipient = await this.resolveAuthLinkRecipient(
+      email.trim().toLowerCase(),
+      churchSlug,
+      { conflictIfAmbiguous: true },
+    );
+    if (recipient) {
+      await this.issueAuthLinkForUser(recipient, AuthLinkPurpose.PASSWORD_RESET);
+    }
     return { success: true, message: GENERIC_LINK_SENT };
   }
 
@@ -654,6 +661,8 @@ export class AuthService {
   ): Promise<{
     status: 'valid' | 'unusable';
     expiresAt?: string;
+    churchSlug?: string | null;
+    email?: string;
   }> {
     const tokenHash = this.hashToken(rawToken.trim());
     const record = await this.prisma.authLinkToken.findUnique({
@@ -668,7 +677,26 @@ export class AuthService {
       await this.accessLimit.recordFailure(ctx?.clientIp, 'reset-validate');
       return { status: 'unusable' };
     }
-    return { status: 'valid', expiresAt: record.expiresAt.toISOString() };
+    const signIn = await this.passwordResetSignInContext(record.userId);
+    return {
+      status: 'valid',
+      expiresAt: record.expiresAt.toISOString(),
+      ...(signIn ?? {}),
+    };
+  }
+
+  private async passwordResetSignInContext(
+    userId: string,
+  ): Promise<{ email: string; churchSlug: string | null } | null> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, isActive: true },
+      select: { email: true, church: { select: { slug: true } } },
+    });
+    if (!user) return null;
+    return {
+      email: user.email.trim().toLowerCase(),
+      churchSlug: user.church?.slug ?? null,
+    };
   }
 
   /**
@@ -760,9 +788,74 @@ export class AuthService {
     ].join('\n');
   }
 
+  private async resolveAuthLinkRecipient(
+    emailKey: string,
+    churchSlug: string | undefined,
+    options: { conflictIfAmbiguous: boolean },
+  ): Promise<{
+    id: string;
+    email: string;
+    phone: string | null;
+    firstName: string;
+    churchId: string | null;
+  } | null> {
+    const churchId = churchSlug?.trim()
+      ? await resolveChurchIdForSlug(this.prisma, churchSlug)
+      : null;
+
+    const candidates = await this.prisma.user.findMany({
+      where: { email: { equals: emailKey, mode: 'insensitive' }, isActive: true },
+      take: 12,
+      select: {
+        id: true,
+        email: true,
+        phone: true,
+        firstName: true,
+        churchId: true,
+        church: { select: { id: true, name: true, slug: true } },
+      },
+    });
+
+    if (candidates.length === 0) return null;
+
+    const pool = churchId
+      ? candidates.filter((u) => u.churchId === churchId)
+      : candidates;
+
+    if (churchId) {
+      return pool.length === 1 ? pool[0]! : null;
+    }
+
+    if (candidates.length > 1) {
+      if (options.conflictIfAmbiguous) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'LOGIN_WORKSPACE_REQUIRED',
+          message: 'Choose your church workspace',
+          workspaces: candidates
+            .filter((u) => u.church)
+            .map((u) => ({
+              slug: u.church!.slug,
+              name: u.church!.name,
+            })),
+        });
+      }
+      return null;
+    }
+
+    return candidates[0]!;
+  }
+
   /** Request a magic sign-in email. Always returns the same message (no email enumeration). */
-  async requestMagicLink(email: string) {
-    await this.issueAuthLink(email.trim().toLowerCase(), AuthLinkPurpose.MAGIC_LOGIN);
+  async requestMagicLink(email: string, churchSlug?: string) {
+    const recipient = await this.resolveAuthLinkRecipient(
+      email.trim().toLowerCase(),
+      churchSlug,
+      { conflictIfAmbiguous: true },
+    );
+    if (recipient) {
+      await this.issueAuthLinkForUser(recipient, AuthLinkPurpose.MAGIC_LOGIN);
+    }
     return { success: true, message: GENERIC_LINK_SENT };
   }
 
@@ -845,7 +938,12 @@ export class AuthService {
         });
       }
     }
-    return { success: true, message: 'Password updated. You can sign in with your new password.' };
+    const signIn = link ? await this.passwordResetSignInContext(link.userId) : null;
+    return {
+      success: true,
+      message: 'Password updated. You can sign in with your new password.',
+      ...(signIn ?? {}),
+    };
   }
 
   async consumeMagicLink(token: string, ctx?: AuthRequestContext) {
@@ -872,19 +970,16 @@ export class AuthService {
     return this.completeLoginSession(user, { ip: ctx?.clientIp, method: 'magic_link' });
   }
 
-  private async issueAuthLink(email: string, purpose: AuthLinkPurpose) {
-    const user = await this.prisma.user.findFirst({
-      where: { email: { equals: email, mode: 'insensitive' }, isActive: true },
-      select: {
-        id: true,
-        email: true,
-        phone: true,
-        firstName: true,
-        churchId: true,
-      },
-    });
-    if (!user) return;
-
+  private async issueAuthLinkForUser(
+    user: {
+      id: string;
+      email: string;
+      phone: string | null;
+      firstName: string;
+      churchId: string | null;
+    },
+    purpose: AuthLinkPurpose,
+  ) {
     await this.prisma.authLinkToken.updateMany({
       where: { userId: user.id, purpose, consumedAt: null },
       data: { consumedAt: new Date() },

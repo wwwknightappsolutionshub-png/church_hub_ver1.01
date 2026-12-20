@@ -1258,7 +1258,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
         <div
           className={cn(
             'flex h-[100dvh] max-h-[100dvh] min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-[padding] duration-200',
-            sidebarExpanded ? 'xl:pl-64' : 'xl:pl-16',
+            sidebarExpanded ? 'xl:pl-[17rem]' : 'xl:pl-[4.75rem]',
           )}
         >
           {/* Mobile / tablet app header */}

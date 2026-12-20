@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { ArrowLeft, Loader2, Mail } from 'lucide-react';
 import { requestMagicLink, requestPasswordReset } from '@/lib/auth-links';
+import { getLastChurchSlug } from '@/lib/church-slug';
 import { AuthMobileBrand } from '@/components/auth/AuthMobileBrand';
 import { AuthSideVisual } from '@/components/auth/AuthSideVisual';
 import { Button } from '@/components/ui/button';
@@ -13,26 +14,64 @@ import { Input } from '@/components/ui/input';
 
 type Mode = 'reset' | 'magic';
 
+function useForgotSearchParams() {
+  const [church, setChurch] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>('reset');
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    setChurch(sp.get('church'));
+    if (sp.get('mode') === 'magic') setMode('magic');
+  }, []);
+  return { churchFromUrl: church, initialMode: mode };
+}
+
 export default function ForgotPasswordPage() {
+  const { churchFromUrl, initialMode } = useForgotSearchParams();
   const [mode, setMode] = useState<Mode>('reset');
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [churchSlug, setChurchSlug] = useState<string | null>(null);
+  const [workspaceChoices, setWorkspaceChoices] = useState<
+    Array<{ slug: string; name: string }> | null
+  >(null);
   const { register, handleSubmit, getValues } = useForm<{ email: string }>({
     defaultValues: { email: '' },
   });
 
   useEffect(() => {
-    const sp = new URLSearchParams(window.location.search);
-    if (sp.get('mode') === 'magic') setMode('magic');
-  }, []);
+    setMode(initialMode);
+  }, [initialMode]);
+
+  useEffect(() => {
+    const fromQuery = churchFromUrl?.trim().toLowerCase() || null;
+    if (fromQuery) {
+      setChurchSlug(fromQuery);
+      return;
+    }
+    setChurchSlug(getLastChurchSlug());
+  }, [churchFromUrl]);
+
+  const sendLink = async (email: string, slug: string | null | undefined) => {
+    const resolved =
+      slug?.trim().toLowerCase() ||
+      churchFromUrl?.trim().toLowerCase() ||
+      churchSlug?.trim().toLowerCase() ||
+      getLastChurchSlug();
+    return mode === 'reset'
+      ? await requestPasswordReset(email, resolved)
+      : await requestMagicLink(email, resolved);
+  };
 
   const onSubmit = async (data: { email: string }) => {
     setLoading(true);
-    const result =
-      mode === 'reset'
-        ? await requestPasswordReset(data.email)
-        : await requestMagicLink(data.email);
+    const result = await sendLink(data.email.trim(), churchSlug);
     setLoading(false);
+    if (!result.ok && result.workspaceRequired && result.workspaces?.length) {
+      setWorkspaceChoices(result.workspaces);
+      toast.message('Choose your church workspace');
+      return;
+    }
+    setWorkspaceChoices(null);
     if (!result.ok) {
       toast.error(result.message);
       return;
@@ -41,6 +80,28 @@ export default function ForgotPasswordPage() {
     toast.success(result.message);
   };
 
+  const pickWorkspace = async (slug: string) => {
+    const email = getValues('email').trim();
+    if (!email) return;
+    setChurchSlug(slug);
+    setLoading(true);
+    const result = await sendLink(email, slug);
+    setLoading(false);
+    setWorkspaceChoices(null);
+    if (!result.ok) {
+      toast.error(result.message);
+      return;
+    }
+    setSent(true);
+    toast.success(result.message);
+  };
+
+  const backToSignInHref = churchSlug
+    ? `/shortpush?church=${encodeURIComponent(churchSlug)}`
+    : churchFromUrl
+      ? `/shortpush?church=${encodeURIComponent(churchFromUrl)}`
+      : '/shortpush';
+
   return (
     <div className="flex min-h-[100dvh] flex-col lg:flex-row">
       <AuthMobileBrand />
@@ -48,7 +109,7 @@ export default function ForgotPasswordPage() {
       <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto bg-background p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6 lg:min-h-[100dvh]">
         <div className="w-full max-w-md">
           <Link
-            href="/shortpush"
+            href={backToSignInHref}
             className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -73,6 +134,7 @@ export default function ForgotPasswordPage() {
               onClick={() => {
                 setMode('reset');
                 setSent(false);
+                setWorkspaceChoices(null);
               }}
             >
               Reset password
@@ -85,6 +147,7 @@ export default function ForgotPasswordPage() {
               onClick={() => {
                 setMode('magic');
                 setSent(false);
+                setWorkspaceChoices(null);
               }}
             >
               Magic link
@@ -122,6 +185,23 @@ export default function ForgotPasswordPage() {
                   required
                 />
               </div>
+              {workspaceChoices?.length ? (
+                <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3">
+                  <p className="text-sm font-medium">Select your church</p>
+                  {workspaceChoices.map((w) => (
+                    <Button
+                      key={w.slug}
+                      type="button"
+                      variant="outline"
+                      className="w-full justify-start"
+                      disabled={loading}
+                      onClick={() => void pickWorkspace(w.slug)}
+                    >
+                      {w.name}
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
               <Button type="submit" className="w-full shadow-brand" disabled={loading}>
                 {loading ? (
                   <>

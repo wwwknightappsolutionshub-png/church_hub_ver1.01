@@ -143,6 +143,45 @@ export function buildWsfOperationsNav(): WsfNavItem[] {
   ];
 }
 
+/** Zonal org minister without district/provincial JWT — no All Cells sidebar entry. */
+export function isZonalOnlyOrgMinister(userRoles: string[]): boolean {
+  const set = new Set(userRoles);
+  if (!set.has('WSF_ZONAL_MINISTER')) return false;
+  return (
+    !set.has('WSF_DISTRICT_MINISTER') &&
+    !set.has('WSF_PROVINCIAL_MINISTER') &&
+    !set.has('PROVINCIAL_LEADER')
+  );
+}
+
+/** District / zonal / provincial org ministers — WSF ops subset (no Command Centre). */
+export function buildOrgMinisterOperationsNav(userRoles: string[]): WsfNavItem[] {
+  const zonalOnly = isZonalOnlyOrgMinister(userRoles);
+  return buildWsfOperationsNav().filter((item) => {
+    if (item.href === '/dashboard/wsf') return false;
+    if (item.href === '/dashboard/ministry-cells/ministers') return false;
+    if (item.ministryCellsTab === 'org' || item.ministryCellsTab === 'leads') return false;
+    if (zonalOnly && item.ministryCellsTab === 'branches') return false;
+    return true;
+  });
+}
+
+/** Org ministers keep sidebar on outreach/CHOP/calendar/ministry-cells (not Command Centre). */
+export function isOrgMinisterNavPath(pathname: string): boolean {
+  if (pathname === '/dashboard/wsf' || pathname.startsWith('/dashboard/wsf/')) {
+    return pathname === '/dashboard/wsf/calendar' || pathname.startsWith('/dashboard/wsf/calendar/');
+  }
+  if (pathname === '/dashboard/ministry-cells' || pathname.startsWith('/dashboard/ministry-cells/')) {
+    if (pathname.startsWith('/dashboard/ministry-cells/ministers')) return false;
+    return true;
+  }
+  if (pathname === '/dashboard/outreach' || pathname.startsWith('/dashboard/outreach/')) return true;
+  if (pathname === '/dashboard/chop-attendance' || pathname.startsWith('/dashboard/chop-attendance/')) {
+    return true;
+  }
+  return false;
+}
+
 /** Paths where WSF Secretary / Lead Pastor keep the WSF operations sidebar. */
 export function isWsfOperationsNavPath(pathname: string): boolean {
   if (pathname === '/dashboard/wsf' || pathname.startsWith('/dashboard/wsf/')) return true;

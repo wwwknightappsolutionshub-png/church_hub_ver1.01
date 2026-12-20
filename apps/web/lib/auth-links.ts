@@ -16,11 +16,41 @@ function apiMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
-export async function requestPasswordReset(email: string): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
+export async function requestPasswordReset(
+  email: string,
+  churchSlug?: string | null,
+): Promise<
+  | { ok: true; message: string }
+  | {
+      ok: false;
+      message: string;
+      workspaceRequired?: boolean;
+      workspaces?: Array<{ slug: string; name: string }>;
+    }
+> {
   try {
-    const res = await api.post<{ message: string }>('/auth/forgot-password', { email });
+    const res = await api.post<{ message: string }>('/auth/forgot-password', {
+      email,
+      ...(churchSlug?.trim() ? { churchSlug: churchSlug.trim().toLowerCase() } : {}),
+    });
     return { ok: true, message: res.data.message };
   } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 409) {
+      const data = err.response.data as {
+        message?: string | { message?: string; code?: string; workspaces?: Array<{ slug: string; name: string }> };
+        code?: string;
+        workspaces?: Array<{ slug: string; name: string }>;
+      };
+      const nested = typeof data.message === 'object' ? data.message : null;
+      const workspaces = nested?.workspaces ?? data.workspaces;
+      const code = nested?.code ?? data.code;
+      if (code === 'LOGIN_WORKSPACE_REQUIRED' && workspaces?.length) {
+        const msg =
+          (typeof data.message === 'string' ? data.message : nested?.message) ??
+          'Choose your church workspace';
+        return { ok: false, message: msg, workspaceRequired: true, workspaces };
+      }
+    }
     return { ok: false, message: apiMessage(err, 'Could not send reset email') };
   }
 }
@@ -28,13 +58,25 @@ export async function requestPasswordReset(email: string): Promise<{ ok: true; m
 export async function resetPasswordWithToken(
   token: string,
   newPassword: string,
-): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
+): Promise<
+  | { ok: true; message: string; churchSlug?: string | null; email?: string }
+  | { ok: false; message: string }
+> {
   try {
-    const res = await api.post<{ message: string }>('/auth/reset-password', {
+    const res = await api.post<{
+      message: string;
+      churchSlug?: string | null;
+      email?: string;
+    }>('/auth/reset-password', {
       token,
       newPassword,
     });
-    return { ok: true, message: res.data.message };
+    return {
+      ok: true,
+      message: res.data.message,
+      churchSlug: res.data.churchSlug,
+      email: res.data.email,
+    };
   } catch (err) {
     return { ok: false, message: apiMessage(err, 'Could not reset password') };
   }
@@ -50,8 +92,16 @@ export async function validatePasswordResetToken(
     const res = await api.post<{
       status: 'valid' | 'unusable';
       expiresAt?: string;
+      churchSlug?: string | null;
+      email?: string;
     }>('/auth/reset-password/validate', { token });
-    return { ok: true, status: res.data.status, expiresAt: res.data.expiresAt };
+    return {
+      ok: true,
+      status: res.data.status,
+      expiresAt: res.data.expiresAt,
+      churchSlug: res.data.churchSlug,
+      email: res.data.email,
+    };
   } catch (err) {
     return { ok: false, message: apiMessage(err, 'Could not validate reset link') };
   }
@@ -68,11 +118,41 @@ export async function resendPasswordSetupLink(
   }
 }
 
-export async function requestMagicLink(email: string): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
+export async function requestMagicLink(
+  email: string,
+  churchSlug?: string | null,
+): Promise<
+  | { ok: true; message: string }
+  | {
+      ok: false;
+      message: string;
+      workspaceRequired?: boolean;
+      workspaces?: Array<{ slug: string; name: string }>;
+    }
+> {
   try {
-    const res = await api.post<{ message: string }>('/auth/magic-link', { email });
+    const res = await api.post<{ message: string }>('/auth/magic-link', {
+      email,
+      ...(churchSlug?.trim() ? { churchSlug: churchSlug.trim().toLowerCase() } : {}),
+    });
     return { ok: true, message: res.data.message };
   } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 409) {
+      const data = err.response.data as {
+        message?: string | { message?: string; code?: string; workspaces?: Array<{ slug: string; name: string }> };
+        code?: string;
+        workspaces?: Array<{ slug: string; name: string }>;
+      };
+      const nested = typeof data.message === 'object' ? data.message : null;
+      const workspaces = nested?.workspaces ?? data.workspaces;
+      const code = nested?.code ?? data.code;
+      if (code === 'LOGIN_WORKSPACE_REQUIRED' && workspaces?.length) {
+        const msg =
+          (typeof data.message === 'string' ? data.message : nested?.message) ??
+          'Choose your church workspace';
+        return { ok: false, message: msg, workspaceRequired: true, workspaces };
+      }
+    }
     return { ok: false, message: apiMessage(err, 'Could not send sign-in link') };
   }
 }
