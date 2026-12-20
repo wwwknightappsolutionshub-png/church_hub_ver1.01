@@ -114,7 +114,7 @@ export default function PlatformSignInPage() {
         </div>
       </div>
 
-      <AuthSideVisual />
+      <AuthSideVisual variant="login" />
     </div>
   );
 }
