@@ -230,7 +230,7 @@ export default function SettingsPage() {
       mergeSavedIntoCache(saved);
       toast.success('Profile updated');
     } catch (err) {
-      toast.error(apiErrorMessage(err));
+      toast.error(apiErrorMessage(err, 'Could not update profile'));
     } finally {
       setBusy(false);
     }
@@ -439,7 +439,7 @@ export default function SettingsPage() {
                         URL.revokeObjectURL(url);
                         toast.success('Data export downloaded');
                       } catch (err) {
-                        toast.error(apiErrorMessage(err));
+                        toast.error(apiErrorMessage(err, 'Could not export your data'));
                       } finally {
                         setBusy(false);
                       }
@@ -475,7 +475,7 @@ export default function SettingsPage() {
                           window.location.href = '/shortpush';
                         }
                       } catch (err) {
-                        toast.error(apiErrorMessage(err));
+                        toast.error(apiErrorMessage(err, 'Could not submit erasure request'));
                       } finally {
                         setBusy(false);
                       }

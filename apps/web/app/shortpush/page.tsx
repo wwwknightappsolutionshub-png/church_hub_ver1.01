@@ -152,7 +152,7 @@ export default function LoginPage() {
       })
       .catch((err) => {
         if (cancelled) return;
-        toast.error(apiErrorMessage(err));
+        toast.error(apiErrorMessage(err, 'Could not load trial access'));
       })
       .finally(() => {
         if (!cancelled) setTrialLoading(false);
@@ -225,7 +225,7 @@ export default function LoginPage() {
         toast.success('Trial access verified');
         router.push('/comein');
       } catch (err) {
-        toast.error(apiErrorMessage(err));
+        toast.error(apiErrorMessage(err, 'Could not verify trial password'));
       } finally {
         setLoading(false);
       }

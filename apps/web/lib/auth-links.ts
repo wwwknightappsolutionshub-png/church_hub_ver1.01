@@ -85,7 +85,13 @@ export async function resetPasswordWithToken(
 export async function validatePasswordResetToken(
   token: string,
 ): Promise<
-  | { ok: true; status: 'valid' | 'unusable'; expiresAt?: string }
+  | {
+      ok: true;
+      status: 'valid' | 'unusable';
+      expiresAt?: string;
+      churchSlug?: string | null;
+      email?: string;
+    }
   | { ok: false; message: string }
 > {
   try {
