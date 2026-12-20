@@ -35,6 +35,10 @@ import { Input } from '@/components/ui/input';
 import { DateTimeField } from '@/components/ui/date-field';
 import { cn } from '@/lib/utils';
 import {
+  DASHBOARD_DRAWER_Z,
+  DASHBOARD_OVERLAY_Z,
+} from '@/components/ui/dashboard-overlay-portal';
+import {
   ProgressStageDialog,
   type ProgressFormValues,
 } from '@/components/follow-up/ProgressStageDialog';
@@ -454,27 +458,9 @@ export function FollowUpDetailPanel({
 
   return createPortal(
     <>
-      <ProgressStageDialog
-        open={showAdvance && !!nxt}
-        contactName={followUp.contactName}
-        nextStage={nxt ?? ''}
-        nextStageLabel={
-          nxt ? shorts[nxt] ?? labels[nxt] ?? nxt : undefined
-        }
-        submitting={advancing}
-        onClose={() => {
-          if (!advancing) setShowAdvance(false);
-        }}
-        onSubmit={async (values: ProgressFormValues) => {
-          if (!nxt || !onAdvance) return;
-          await onAdvance(followUp.id, { ...values, stage: nxt });
-          setShowAdvance(false);
-          onUpdated();
-        }}
-      />
       <button
         type="button"
-        className="fixed inset-0 z-[200] bg-slate-900/40 backdrop-blur-sm"
+        className={cn('fixed inset-0 bg-slate-900/40 backdrop-blur-sm', DASHBOARD_OVERLAY_Z)}
         aria-label="Close panel"
         onClick={onClose}
       />
@@ -483,7 +469,8 @@ export function FollowUpDetailPanel({
         aria-modal
         aria-label={`${followUp.contactName} details`}
         className={cn(
-          'fixed inset-y-0 right-0 z-[210] flex h-[100dvh] w-full max-w-lg flex-col border-l shadow-2xl',
+          'fixed inset-y-0 right-0 flex h-[100dvh] w-full max-w-lg flex-col border-l shadow-2xl',
+          DASHBOARD_DRAWER_Z,
           followUp.journeyDiscontinuedAt
             ? 'border-red-400 bg-red-50'
             : 'border-border bg-card',
@@ -922,6 +909,24 @@ export function FollowUpDetailPanel({
         )}
       </div>
       </div>
+      <ProgressStageDialog
+        open={showAdvance && !!nxt}
+        contactName={followUp.contactName}
+        nextStage={nxt ?? ''}
+        nextStageLabel={
+          nxt ? shorts[nxt] ?? labels[nxt] ?? nxt : undefined
+        }
+        submitting={advancing}
+        onClose={() => {
+          if (!advancing) setShowAdvance(false);
+        }}
+        onSubmit={async (values: ProgressFormValues) => {
+          if (!nxt || !onAdvance) return;
+          await onAdvance(followUp.id, { ...values, stage: nxt });
+          setShowAdvance(false);
+          onUpdated();
+        }}
+      />
     </>,
     document.body,
   );

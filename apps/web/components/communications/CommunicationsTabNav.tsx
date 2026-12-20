@@ -9,6 +9,7 @@ import {
   type CommTabId,
 } from '@/lib/communications';
 import { cn } from '@/lib/utils';
+import { moduleSubnavStickyClass } from '@/components/layout/EnterpriseModuleShell';
 
 export function CommunicationsTabNav({
   active,
@@ -42,7 +43,10 @@ export function CommunicationsTabNav({
 
   return (
     <nav
-      className="sticky top-0 z-20 border-b border-slate-200/80 bg-gradient-to-b from-slate-50 to-white/95 backdrop-blur-md dark:border-slate-800 dark:from-slate-950 dark:to-slate-950/95"
+      className={cn(
+        moduleSubnavStickyClass,
+        'bg-gradient-to-b from-slate-50 to-background backdrop-blur-none dark:from-slate-950 dark:to-background',
+      )}
       aria-label={ariaLabel}
     >
       {/* Mobile & tablet: group switcher + tabs in group (wrap, no horizontal scroll) */}

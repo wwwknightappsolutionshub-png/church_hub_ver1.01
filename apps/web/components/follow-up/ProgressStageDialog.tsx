@@ -5,6 +5,7 @@ import { Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { DASHBOARD_STACKED_MODAL_Z } from '@/components/ui/dashboard-overlay-portal';
 import { ResponsiveDashboardModal } from '@/components/ui/responsive-dashboard-modal';
 import { STAGE_LABELS, STAGE_SHORT } from '@/lib/follow-up';
 
@@ -63,6 +64,7 @@ export function ProgressStageDialog({
     <ResponsiveDashboardModal
       open={open}
       onClose={onClose}
+      overlayClassName={DASHBOARD_STACKED_MODAL_Z}
       panelClassName="max-w-md overflow-y-auto bg-card p-5"
       aria-labelledby="progress-stage-title"
     >

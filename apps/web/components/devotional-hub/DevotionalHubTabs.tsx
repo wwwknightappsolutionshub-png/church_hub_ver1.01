@@ -2,6 +2,11 @@
 
 import { DEVOTIONAL_HUB_TABS, type DevotionalHubTabId } from '@/lib/devotional-hub';
 import { SectionTabNav } from '@/components/ui/section-tab-nav';
+import {
+  moduleSubnavInnerClass,
+  moduleSubnavStickyClass,
+} from '@/components/layout/EnterpriseModuleShell';
+import { cn } from '@/lib/utils';
 
 interface DevotionalHubTabsProps {
   tab: DevotionalHubTabId;
@@ -13,10 +18,10 @@ export function DevotionalHubTabs({ tab, onTabChange }: DevotionalHubTabsProps) 
 
   return (
     <div
-      className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95"
+      className={cn(moduleSubnavStickyClass, 'backdrop-blur-none')}
       data-testid="devotional-hub-tabs"
     >
-      <div className="w-full px-4 py-3 sm:px-6 md:px-8">
+      <div className={moduleSubnavInnerClass}>
         <SectionTabNav
           items={DEVOTIONAL_HUB_TABS.map((t) => ({
             id: t.id,

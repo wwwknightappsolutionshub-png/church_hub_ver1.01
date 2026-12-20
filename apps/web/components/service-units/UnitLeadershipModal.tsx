@@ -17,7 +17,10 @@ import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { formatMemberName } from '@/lib/service-unit-utils';
 import { Button } from '@/components/ui/button';
-import { ChurchRosterMemberAutosuggest } from '@/components/service-units/ChurchRosterMemberAutosuggest';
+import {
+  ChurchRosterMemberAutosuggest,
+  type RosterMemberHit,
+} from '@/components/service-units/ChurchRosterMemberAutosuggest';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -74,6 +77,8 @@ export function UnitLeadershipModal({
   const [mode, setMode] = useState<Mode>('roster');
   const [busy, setBusy] = useState(false);
   const [memberId, setMemberId] = useState('');
+  /** Roster autosuggest selection (add-leader); rosterOptions is empty for that variant. */
+  const [rosterPick, setRosterPick] = useState<RosterMemberHit | null>(null);
   const [deputySlot, setDeputySlot] = useState<DeputySlot | 'LEADER'>(
     deputiesOnly ? 'ASSISTANT' : 'LEADER',
   );
@@ -130,7 +135,8 @@ export function UnitLeadershipModal({
   const reset = () => {
     setMode('roster');
     setMemberId('');
-    setDeputySlot('ASSISTANT');
+    setRosterPick(null);
+    setDeputySlot(deputiesOnly ? 'ASSISTANT' : 'LEADER');
     setForm({ firstName: '', lastName: '', email: '', phone: '' });
     setBusy(false);
   };
@@ -180,9 +186,13 @@ export function UnitLeadershipModal({
             return;
           }
         }
+        // UX hint only — API enforces invite email before provisioning Unit Leader login.
         if (mode === 'roster' && (deputiesOnly ? false : deputySlot === 'LEADER')) {
-          const selected = rosterOptions.find((m) => m.id === memberId);
-          const memberHasEmail = Boolean(selected?.email?.trim() || selected?.hasEmail);
+          const fromUnitRoster = rosterOptions.find((m) => m.id === memberId);
+          const selected = fromUnitRoster ?? (rosterPick?.id === memberId ? rosterPick : null);
+          const memberHasEmail =
+            Boolean(selected?.email?.trim()) ||
+            Boolean(selected?.hasEmail);
           if (!memberHasEmail) {
             toast.error(
               'Selected member needs an email on their profile before they can receive a login invite',
@@ -331,7 +341,10 @@ export function UnitLeadershipModal({
               id="ul-roster"
               unitId={unitId}
               value={memberId}
-              onChange={setMemberId}
+              onChange={(id, member) => {
+                setMemberId(id);
+                setRosterPick(member ?? null);
+              }}
               excludeMemberIds={excludeLeaderRosterIds}
               disabled={busy}
               required

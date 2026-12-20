@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ServiceUnitsService } from './service-units.service';
 
 function serviceForUnitAdmin() {
@@ -25,6 +25,56 @@ function serviceForUnitAdmin() {
     }),
     canManageServiceUnit: jest.fn().mockReturnValue(true),
     canAssignUnitAdmin: jest.fn().mockReturnValue(false),
+    canAssignUnitDeputies: jest.fn().mockReturnValue(true),
+    canManageUnitLeaders: jest.fn().mockReturnValue(true),
+  };
+  const membership = { createMember: jest.fn() };
+  const auth = { revokeRefreshTokensForUser: jest.fn() };
+  const audit = { append: jest.fn() };
+  const svc = new ServiceUnitsService(
+    prisma as never,
+    {} as never,
+    moduleAccess as never,
+    {} as never,
+    membership as never,
+    {} as never,
+    {} as never,
+    auth as never,
+    audit as never,
+    {} as never,
+    {} as never,
+  );
+  return { svc, prisma, membership, auth, audit };
+}
+
+function serviceForChurchStaff() {
+  const prisma = {
+    serviceUnit: {
+      findFirst: jest.fn().mockResolvedValue({
+        id: 'unit-1',
+        churchId: 'church-1',
+        name: 'Choir',
+      }),
+    },
+    member: { findFirst: jest.fn(), findMany: jest.fn() },
+    serviceUnitLeader: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      upsert: jest.fn(),
+      findMany: jest.fn(),
+    },
+    serviceUnitMember: {
+      upsert: jest.fn(),
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+    },
+  };
+  const moduleAccess = {
+    resolveContext: jest.fn().mockResolvedValue({
+      userRoles: ['ADMIN'],
+      unitAdminUnitIds: [],
+    }),
+    canManageServiceUnit: jest.fn().mockReturnValue(true),
+    canAssignUnitAdmin: jest.fn().mockReturnValue(true),
     canAssignUnitDeputies: jest.fn().mockReturnValue(true),
     canManageUnitLeaders: jest.fn().mockReturnValue(true),
   };
@@ -112,4 +162,21 @@ describe('service unit leadership assignment', () => {
     expect(JSON.stringify(rows)).not.toContain('ada@example.com');
     expect(JSON.stringify(rows)).not.toContain('+447700900000');
   });
+
+  it('rejects Unit Leader assign when roster member has no invite email (before DB write)', async () => {
+    const memberId = '11111111-1111-4111-8111-111111111111';
+    const { svc, prisma } = serviceForChurchStaff();
+    prisma.member.findFirst
+      .mockResolvedValueOnce({ id: memberId })
+      .mockResolvedValueOnce({ email: null, workEmail: null });
+    await expect(
+      svc.addLeader('pastor-1', 'church-1', 'unit-1', {
+        memberId,
+        isUnitAdmin: true,
+        role: 'LEADER',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.serviceUnitLeader.upsert).not.toHaveBeenCalled();
+  });
+
 });

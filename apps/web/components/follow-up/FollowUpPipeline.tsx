@@ -564,7 +564,7 @@ export function FollowUpPipeline({
           </p>
         ) : (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="relative z-0 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {visibleItems.map((item) => (
                 <LeadCard
                   key={item.id}

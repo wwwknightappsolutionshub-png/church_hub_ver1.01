@@ -8,6 +8,11 @@ import {
 } from '@/lib/membership/routes';
 import { useMembershipAccess } from '@/lib/hooks/use-membership-access';
 import { SectionTabNav, type SectionTabItem } from '@/components/ui/section-tab-nav';
+import {
+  moduleSubnavInnerClass,
+  moduleSubnavStickyClass,
+} from '@/components/layout/EnterpriseModuleShell';
+import { cn } from '@/lib/utils';
 
 const NAV_ICONS = {
   [CONGREGANTS_ROUTES.members]: Users,
@@ -74,11 +79,11 @@ export function CongregantsFeatureNav() {
 
   return (
     <nav
-      className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95"
+      className={cn(moduleSubnavStickyClass, 'backdrop-blur-none')}
       aria-label="Congregants sections"
       data-testid="congregants-feature-nav"
     >
-      <div className="w-full px-4 py-2 sm:px-6 md:px-8">
+      <div className={cn(moduleSubnavInnerClass, 'py-2')}>
         <SectionTabNav
           items={items}
           activeId={activeId}

@@ -56,6 +56,58 @@ import {
 /** Holding unit for members/records moved off deleted service units. */
 export const UNCATEGORIZED_UNIT_NAME = 'Uncategorized';
 
+type MemberEmailFields = { email?: string | null; workEmail?: string | null };
+
+/** Login / invite address (primary email, then work email). */
+function memberInviteEmail(member: MemberEmailFields): string | null {
+  const raw = member.email?.trim() || member.workEmail?.trim();
+  return raw ? raw.toLowerCase() : null;
+}
+
+type RosterSearchMemberRow = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  workEmail: string | null;
+};
+
+/** Church staff see emails; unit admins get {@link hasEmail} only (no address harvesting). */
+function rosterSearchTokenFilter(token: string, churchStaff: boolean): Prisma.MemberWhereInput {
+  const or: Prisma.MemberWhereInput[] = [
+    { firstName: { contains: token, mode: 'insensitive' } },
+    { lastName: { contains: token, mode: 'insensitive' } },
+    { email: { contains: token, mode: 'insensitive' } },
+    { workEmail: { contains: token, mode: 'insensitive' } },
+  ];
+  if (churchStaff) {
+    or.push(
+      { phone: { contains: token, mode: 'insensitive' } },
+      { cellPhone: { contains: token, mode: 'insensitive' } },
+    );
+  }
+  return { OR: or };
+}
+
+function mapRosterSearchRow(row: RosterSearchMemberRow, churchStaff: boolean) {
+  const inviteEmail = memberInviteEmail(row);
+  if (churchStaff) {
+    return {
+      id: row.id,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      email: inviteEmail,
+      hasEmail: Boolean(inviteEmail),
+    };
+  }
+  return {
+    id: row.id,
+    firstName: row.firstName,
+    lastName: row.lastName,
+    hasEmail: Boolean(inviteEmail),
+  };
+}
+
 const unitInclude = {
   members: {
     include: {
@@ -2427,8 +2479,9 @@ export class ServiceUnitsService {
     serviceUnitId: string,
     query: { q?: string; includeMemberId?: string; excludeMemberIds?: string[] },
   ) {
-    await this.requireUnitManager(userId, churchId, serviceUnitId);
+    const ctx = await this.requireUnitManager(userId, churchId, serviceUnitId);
     await this.getUnit(churchId, serviceUnitId);
+    const churchStaff = this.moduleAccess.canAssignUnitAdmin(ctx);
 
     const q = (query.q?.trim() ?? '').slice(0, 80);
     const inUnit = await this.prisma.serviceUnitMember.findMany({
@@ -2452,16 +2505,29 @@ export class ServiceUnitsService {
         },
         select: { id: true, firstName: true, lastName: true, email: true, workEmail: true },
       });
-      return one
-        ? [
-            {
-              id: one.id,
-              firstName: one.firstName,
-              lastName: one.lastName,
-              email: (one.email ?? one.workEmail)?.trim() ?? null,
-            },
-          ]
-        : [];
+      return one ? [mapRosterSearchRow(one, churchStaff)] : [];
+    }
+
+    // Volunteer unit admins: email lookup only (no congregation-wide name browse).
+    if (!churchStaff) {
+      if (!q.includes('@')) {
+        return [];
+      }
+      const rows = await this.prisma.member.findMany({
+        where: {
+          churchId,
+          deletedAt: null,
+          OR: [
+            { email: { contains: q, mode: 'insensitive' } },
+            { workEmail: { contains: q, mode: 'insensitive' } },
+          ],
+        },
+        select: { id: true, firstName: true, lastName: true, email: true, workEmail: true },
+        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+        take: 15,
+      });
+      const filtered = rows.filter((row) => !shouldExclude(row.id));
+      return filtered.slice(0, 10).map((row) => mapRosterSearchRow(row, churchStaff));
     }
 
     const tokens = q.split(/\s+/).filter((t) => t.length > 0);
@@ -2469,16 +2535,7 @@ export class ServiceUnitsService {
       where: {
         churchId,
         deletedAt: null,
-        AND: tokens.map((token) => ({
-          OR: [
-            { firstName: { contains: token, mode: 'insensitive' } },
-            { lastName: { contains: token, mode: 'insensitive' } },
-            { email: { contains: token, mode: 'insensitive' } },
-            { workEmail: { contains: token, mode: 'insensitive' } },
-            { phone: { contains: token, mode: 'insensitive' } },
-            { cellPhone: { contains: token, mode: 'insensitive' } },
-          ],
-        })),
+        AND: tokens.map((token) => rosterSearchTokenFilter(token, churchStaff)),
       },
       select: { id: true, firstName: true, lastName: true, email: true, workEmail: true },
       orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
@@ -2486,12 +2543,9 @@ export class ServiceUnitsService {
     });
 
     const filtered = rows.filter((row) => !shouldExclude(row.id));
-    const mapped = filtered.slice(0, 25).map((row) => ({
-      id: row.id,
-      firstName: row.firstName,
-      lastName: row.lastName,
-      email: (row.email ?? row.workEmail)?.trim() ?? null,
-    }));
+    const mapped = filtered
+      .slice(0, 25)
+      .map((row) => mapRosterSearchRow(row, churchStaff));
 
     if (
       query.includeMemberId &&
@@ -2501,13 +2555,8 @@ export class ServiceUnitsService {
         where: { id: query.includeMemberId, churchId, deletedAt: null },
         select: { id: true, firstName: true, lastName: true, email: true, workEmail: true },
       });
-      if (extra) {
-        mapped.unshift({
-          id: extra.id,
-          firstName: extra.firstName,
-          lastName: extra.lastName,
-          email: (extra.email ?? extra.workEmail)?.trim() ?? null,
-        });
+      if (extra && !shouldExclude(extra.id)) {
+        mapped.unshift(mapRosterSearchRow(extra, churchStaff));
       }
     }
 
@@ -2573,6 +2622,18 @@ export class ServiceUnitsService {
     }
 
     const memberId = await this.resolveLeaderMemberId(churchId, data);
+
+    if (makeUnitAdmin) {
+      const inviteTarget = await this.prisma.member.findFirst({
+        where: { id: memberId, churchId, deletedAt: null },
+        select: { email: true, workEmail: true },
+      });
+      if (!inviteTarget || !memberInviteEmail(inviteTarget)) {
+        throw new BadRequestException(
+          'Email is required to assign a Unit Leader so they can receive a login invite',
+        );
+      }
+    }
 
     if (!this.moduleAccess.canAssignUnitAdmin(ctx)) {
       const onRoster = await this.prisma.serviceUnitMember.findFirst({
@@ -2668,11 +2729,12 @@ export class ServiceUnitsService {
     memberId: string,
   ) {
     const member = await this.prisma.member.findFirst({
-      where: { id: memberId, churchId },
+      where: { id: memberId, churchId, deletedAt: null },
       select: {
         id: true,
         userId: true,
         email: true,
+        workEmail: true,
         firstName: true,
         lastName: true,
         phone: true,
@@ -2680,7 +2742,7 @@ export class ServiceUnitsService {
     });
     if (!member) throw new NotFoundException('Member not found');
 
-    const email = member.email?.trim().toLowerCase();
+    const email = memberInviteEmail(member);
     if (!email) {
       throw new BadRequestException(
         'Email is required to assign a Unit Leader so they can receive a login invite',
@@ -2867,7 +2929,7 @@ export class ServiceUnitsService {
     let memberId = data.memberId?.trim();
     if (memberId) {
       const exists = await this.prisma.member.findFirst({
-        where: { id: memberId, churchId },
+        where: { id: memberId, churchId, deletedAt: null },
         select: { id: true },
       });
       if (!exists) throw new NotFoundException('Member not found in this church');

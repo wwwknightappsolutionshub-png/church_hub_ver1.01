@@ -56,6 +56,8 @@ import {
   EnterpriseHero,
   EnterpriseShell,
   enterpriseHeroChipClass,
+  moduleSubnavInnerClass,
+  moduleSubnavStickyClass,
 } from '@/components/layout/EnterpriseModuleShell';
 import { Button } from '@/components/ui/button';
 import {
@@ -665,11 +667,11 @@ function FollowUpPageContent() {
 
       {isManager && view !== 'calendar' && view !== 'archived' ? (
         <nav
-          className="sticky top-[calc(3rem+env(safe-area-inset-top))] z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur xl:top-16 dark:border-slate-800 dark:bg-slate-950/95"
+          className={cn(moduleSubnavStickyClass, 'backdrop-blur-none')}
           aria-label="Pipeline stages"
           data-tour="pipeline-stage-tabs"
         >
-          <div className="w-full px-4 py-3 sm:px-6 md:px-8">
+          <div className={moduleSubnavInnerClass}>
             <div className="flex w-full items-center gap-2">
               <button
                 type="button"

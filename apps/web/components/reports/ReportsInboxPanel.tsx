@@ -20,6 +20,7 @@ import { apiErrorMessage } from '@/lib/api-errors';
 import { openAttendanceReportPdf } from '@/lib/attendance-report-pdf';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { DashboardModuleShell } from '@/components/layout/DashboardModuleShell';
+import { moduleSubnavStickyClass } from '@/components/layout/EnterpriseModuleShell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DASHBOARD_MODAL_OVERLAY_CN, dashboardModalPanelCn } from '@/components/ui/responsive-dashboard-modal';
@@ -1129,7 +1130,12 @@ export function ReportsInboxPanel({
 
         {/* Working surface */}
         <div className="min-w-0 flex-1 space-y-4 p-4 md:p-5">
-          <div className="sticky top-[calc(3rem+env(safe-area-inset-top))] z-10 -mx-4 border-b border-border bg-background/95 px-3 py-1.5 backdrop-blur md:-mx-5 md:px-4 xl:top-16">
+          <div
+            className={cn(
+              moduleSubnavStickyClass,
+              '-mx-4 border-border px-3 py-1.5 backdrop-blur-none md:-mx-5 md:px-4',
+            )}
+          >
             <div className="flex items-center justify-between gap-3">
               {!isOverview ? (
                 <button

@@ -148,6 +148,18 @@
   /* Main dashboard pane: only show scrollbar when content overflows (no reserved gutter on hero). */
   #main-content.app-main {
     scrollbar-gutter: auto;
+    --app-subnav-sticky-top: calc(3rem + env(safe-area-inset-top, 0px));
+  }
+
+  @media (min-width: 1280px) {
+  /* Module heroes use a floating app bar (out of flow); subnav sticks to the main scroll top. */
+    #main-content.app-main.app-main--module-hero {
+      --app-subnav-sticky-top: 0px;
+    }
+
+    #main-content.app-main:not(.app-main--module-hero) {
+      --app-subnav-sticky-top: 3.5rem;
+    }
   }
 
   .tab-scroll-hide {

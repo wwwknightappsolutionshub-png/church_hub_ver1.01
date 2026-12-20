@@ -168,7 +168,8 @@ export class ServiceUnitsController {
   @Get(':id/roster-search')
   @Throttle({ default: { limit: 40, ttl: 60_000 } })
   @ApiOperation({
-    summary: 'Search church roster to add service unit members (unit admin or church staff)',
+    summary:
+      'Search church roster to add service unit members (church staff: name/email; unit admin: email fragment only)',
   })
   rosterSearch(
     @ChurchId() churchId: string,

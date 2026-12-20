@@ -1193,8 +1193,9 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
         }
       : null;
   const pageTitle = getAppRouteTitle(pathname);
+  const hasModuleHero = hasModulePageChrome(pathname);
   const showMobileApp = !isPlatformOperator;
-  const showMobilePageTitle = showMobileApp && pageTitle && !hasModulePageChrome(pathname);
+  const showMobilePageTitle = showMobileApp && pageTitle && !hasModuleHero;
   const mobilePrimaryNav = useMemo(
     () => (useStaffStyleNav ? [...staffNav, ...discipleshipNav] : memberNav).slice(0, 4),
     [useStaffStyleNav, staffNav, discipleshipNav, memberNav],
@@ -1257,13 +1258,25 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
 
         <div
           className={cn(
-            'flex h-[100dvh] max-h-[100dvh] min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-[padding] duration-200',
-            sidebarExpanded ? 'xl:pl-[17rem]' : 'xl:pl-[4.75rem]',
+            'relative flex h-[100dvh] max-h-[100dvh] min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-[padding] duration-200',
+            sidebarExpanded ? 'xl:pl-64' : 'xl:pl-16',
           )}
         >
           {/* Mobile / tablet app header */}
-          <header className="app-top-bar sticky top-0 z-40 shrink-0 border-b border-border/80 bg-card/90 px-2 pb-2 pt-[calc(0.375rem+env(safe-area-inset-top))] backdrop-blur-xl sm:px-3 xl:flex xl:min-h-16 xl:items-center xl:px-6 xl:pb-2.5 xl:pt-3">
-            <div className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2 xl:min-h-[2.5rem]">
+          <header
+            className={cn(
+              'app-top-bar sticky top-0 z-40 shrink-0 border-b border-border/80 bg-card/90 px-2 pb-2 pt-[calc(0.375rem+env(safe-area-inset-top))] backdrop-blur-xl sm:px-3 xl:flex xl:min-h-14 xl:items-center xl:px-4 xl:pb-2 xl:pt-2',
+              hasModuleHero &&
+                'xl:absolute xl:inset-x-0 xl:top-0 xl:z-50 xl:border-b-0 xl:bg-transparent xl:shadow-none xl:backdrop-blur-none',
+            )}
+          >
+            <div
+              className={cn(
+                'flex w-full min-w-0 items-center gap-1.5 sm:gap-2 xl:min-h-[2.5rem]',
+                hasModuleHero &&
+                  'xl:justify-end xl:[&_button]:border-white/20 xl:[&_button]:text-white xl:[&_button:hover]:bg-white/10 xl:[&_a]:ring-white/30',
+              )}
+            >
               {isPlatformOperator ? (
                 <Button
                   type="button"
@@ -1361,6 +1374,7 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
             tabIndex={-1}
             className={cn(
               'app-main membership-hub-root min-h-0 flex-1 overflow-x-hidden overflow-y-auto focus:outline-none overscroll-y-contain',
+              hasModuleHero && 'app-main--module-hero',
               showMobileApp && 'pb-[calc(4.25rem+env(safe-area-inset-bottom))] xl:pb-0',
             )}
           >

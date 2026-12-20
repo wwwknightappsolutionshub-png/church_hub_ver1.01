@@ -13,6 +13,8 @@ export type RosterMemberHit = {
   firstName: string;
   lastName: string;
   email?: string | null;
+  /** Set when API redacts email (unit admin roster search). */
+  hasEmail?: boolean;
 };
 
 const MIN_SEARCH_LEN = 3;
@@ -42,8 +44,10 @@ export function ChurchRosterMemberAutosuggest({
   unitId,
   excludeMemberIds = [],
   disabled,
-  placeholder = 'Type at least 3 letters or an email address…',
+  placeholder,
   required,
+  /** Unit admins: API accepts email fragments only (no name browse). */
+  emailOnlySearch = false,
 }: {
   id?: string;
   label?: string;
@@ -55,7 +59,12 @@ export function ChurchRosterMemberAutosuggest({
   disabled?: boolean;
   placeholder?: string;
   required?: boolean;
+  emailOnlySearch?: boolean;
 }) {
+  const defaultPlaceholder = emailOnlySearch
+    ? 'Type part of their email (must include @)…'
+    : 'Type at least 3 letters or an email address…';
+  const inputPlaceholder = placeholder ?? defaultPlaceholder;
   const reactId = useId();
   const inputId = idProp ?? `roster-member-${reactId}`;
   const listId = `${inputId}-listbox`;
@@ -90,10 +99,12 @@ export function ChurchRosterMemberAutosuggest({
     return `?${params.toString()}`;
   }, [unitId, debounced]);
 
+  const debouncedReady = emailOnlySearch
+    ? debounced.includes('@') && debounced.length >= MIN_SEARCH_LEN
+    : debounced.length >= MIN_SEARCH_LEN;
+
   const unitSearchEnabled =
-    Boolean(unitId) &&
-    !disabled &&
-    (debounced.length >= MIN_SEARCH_LEN || Boolean(value));
+    Boolean(unitId) && !disabled && (debouncedReady || Boolean(value));
 
   const { data: unitHits = [], isFetching: unitFetching } = useApiQuery<RosterMemberHit[]>(
     ['service-unit-roster-search', unitId ?? '', debounced, value],
@@ -130,12 +141,12 @@ export function ChurchRosterMemberAutosuggest({
   }, [value, hits]);
 
   const showHint =
-    open && search.trim().length > 0 && search.trim().length < MIN_SEARCH_LEN;
-  const showEmpty =
     open &&
-    debounced.length >= MIN_SEARCH_LEN &&
-    !fetching &&
-    hits.length === 0;
+    search.trim().length > 0 &&
+    (search.trim().length < MIN_SEARCH_LEN ||
+      (emailOnlySearch && !search.includes('@')));
+  const showEmpty =
+    open && debouncedReady && !fetching && hits.length === 0;
   const showList =
     open &&
     (hits.length > 0 || fetching || showHint || showEmpty);
@@ -150,7 +161,7 @@ export function ChurchRosterMemberAutosuggest({
           className="pl-9"
           disabled={disabled}
           required={required && !value}
-          placeholder={placeholder}
+          placeholder={inputPlaceholder}
           value={open ? search : displayLabel || search}
           autoComplete="off"
           role="combobox"
@@ -178,10 +189,12 @@ export function ChurchRosterMemberAutosuggest({
           >
             {showHint ? (
               <li className="px-3 py-4 text-center text-sm text-muted-foreground">
-                Type at least {MIN_SEARCH_LEN} characters (name or email).
+                {emailOnlySearch
+                  ? 'Enter part of an email address (include @). Name-only search is reserved for church staff.'
+                  : `Type at least ${MIN_SEARCH_LEN} characters (name or email).`}
               </li>
             ) : null}
-            {fetching && debounced.length >= MIN_SEARCH_LEN ? (
+            {fetching && debouncedReady ? (
               <li className="flex items-center justify-center gap-2 px-3 py-6 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Searching…

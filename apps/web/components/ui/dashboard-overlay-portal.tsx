@@ -6,6 +6,10 @@ import { cn } from '@/lib/utils';
 
 /** Above {@link MobileTabBar} (`z-50`) when portaled to `document.body`. */
 export const DASHBOARD_OVERLAY_Z = 'z-[200]';
+/** Right-side detail drawers (e.g. Establishment contact panel). */
+export const DASHBOARD_DRAWER_Z = 'z-[210]';
+/** Center modals opened from inside a drawer (must sit above {@link DASHBOARD_DRAWER_Z}). */
+export const DASHBOARD_STACKED_MODAL_Z = 'z-[220]';
 
 export function useClientMounted() {
   const [mounted, setMounted] = useState(false);

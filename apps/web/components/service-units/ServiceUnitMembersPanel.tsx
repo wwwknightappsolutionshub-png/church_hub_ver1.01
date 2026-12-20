@@ -327,6 +327,7 @@ export function ServiceUnitMembersPanel({
                   onChange={setExistingMemberId}
                   disabled={busy}
                   required
+                  emailOnlySearch={!allowAssignUnitAdmin}
                 />
                 <RoleFields
                   unitRole={existingRole}
