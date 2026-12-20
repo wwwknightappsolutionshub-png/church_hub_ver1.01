@@ -40,4 +40,11 @@ describe('upload URL signing', () => {
     const { exp } = signUploadRelativePath(rel, secret, 60);
     expect(exp).toBeGreaterThan(Math.floor(Date.now() / 1000));
   });
+
+  it('does not sign auth fields (email, UUID challengeId)', () => {
+    const email = 'kuti0985@gmail.com';
+    const challengeId = 'a1b2c3d4-e5f6-4789-a012-3456789abcde';
+    expect(appendSignedUploadQuery(email, secret)).toBe(email);
+    expect(appendSignedUploadQuery(challengeId, secret)).toBe(challengeId);
+  });
 });

@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   appendSignedUploadQuery,
+  isProtectedUploadRelativePath,
   isPublicUploadRelativePath,
   parseUploadRelativePath,
   uploadSigningSecretFromEnv,
@@ -45,7 +46,9 @@ export class UploadUrlSigningService implements OnModuleInit {
     if (value == null || typeof value !== 'string') return value;
     if (!this.secret) return value;
     const rel = parseUploadRelativePath(value, this.publicBase);
-    if (!rel || isPublicUploadRelativePath(rel)) return value;
+    if (!rel || isPublicUploadRelativePath(rel) || !isProtectedUploadRelativePath(rel)) {
+      return value;
+    }
     return appendSignedUploadQuery(value, this.secret);
   }
 }

@@ -81,7 +81,9 @@ export function buildSignedUploadQuery(
 
 export function appendSignedUploadQuery(url: string, secret: string, ttlSeconds?: number): string {
   const rel = parseUploadRelativePath(url);
-  if (!rel || isPublicUploadRelativePath(rel)) return url.split('?')[0] ?? url;
+  if (!rel) return url;
+  if (isPublicUploadRelativePath(rel)) return url.split('?')[0] ?? url;
+  if (!isProtectedUploadRelativePath(rel)) return url;
   const base = url.split('?')[0] ?? url;
   const q = buildSignedUploadQuery(rel, secret, ttlSeconds);
   return `${base}?${q}`;
