@@ -10,6 +10,7 @@ import { join, extname } from 'path';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.module';
 import { assertBufferMatchesMimePattern } from './upload-magic';
+import { UploadUrlSigningService } from './upload-url-signing.service';
 
 export interface UploadResult {
   url: string;
@@ -25,6 +26,7 @@ export class UploadsService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    private readonly uploadSigning: UploadUrlSigningService,
   ) {
     this.rootDir = join(process.cwd(), 'uploads');
     const apiPublic =
@@ -227,9 +229,10 @@ export class UploadsService implements OnModuleInit {
 
   private toResult(relativePath: string): UploadResult {
     const normalized = relativePath.replace(/\\/g, '/');
+    const rawUrl = `${this.publicBase}/${normalized}`;
     return {
       path: normalized,
-      url: `${this.publicBase}/${normalized}`,
+      url: this.uploadSigning.signPublicUrlIfUpload(rawUrl) ?? rawUrl,
     };
   }
 

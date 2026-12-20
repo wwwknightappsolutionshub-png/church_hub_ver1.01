@@ -2420,6 +2420,100 @@ export class ServiceUnitsService {
     );
   }
 
+  /** Autosuggest church roster when adding unit members (min. 3 characters or email fragment). */
+  async searchUnitRosterMembers(
+    userId: string,
+    churchId: string,
+    serviceUnitId: string,
+    query: { q?: string; includeMemberId?: string; excludeMemberIds?: string[] },
+  ) {
+    await this.requireUnitManager(userId, churchId, serviceUnitId);
+    await this.getUnit(churchId, serviceUnitId);
+
+    const q = (query.q?.trim() ?? '').slice(0, 80);
+    const inUnit = await this.prisma.serviceUnitMember.findMany({
+      where: { serviceUnitId, member: { churchId, deletedAt: null } },
+      select: { memberId: true },
+    });
+    const alreadyInUnit = new Set(inUnit.map((row) => row.memberId));
+    const extraExclude = new Set(query.excludeMemberIds ?? []);
+    const shouldExclude = (memberId: string) => {
+      if (memberId === query.includeMemberId) return false;
+      return alreadyInUnit.has(memberId) || extraExclude.has(memberId);
+    };
+
+    if (q.length < 3) {
+      if (!query.includeMemberId) return [];
+      const one = await this.prisma.member.findFirst({
+        where: {
+          id: query.includeMemberId,
+          churchId,
+          deletedAt: null,
+        },
+        select: { id: true, firstName: true, lastName: true, email: true, workEmail: true },
+      });
+      return one
+        ? [
+            {
+              id: one.id,
+              firstName: one.firstName,
+              lastName: one.lastName,
+              email: (one.email ?? one.workEmail)?.trim() ?? null,
+            },
+          ]
+        : [];
+    }
+
+    const tokens = q.split(/\s+/).filter((t) => t.length > 0);
+    const rows = await this.prisma.member.findMany({
+      where: {
+        churchId,
+        deletedAt: null,
+        AND: tokens.map((token) => ({
+          OR: [
+            { firstName: { contains: token, mode: 'insensitive' } },
+            { lastName: { contains: token, mode: 'insensitive' } },
+            { email: { contains: token, mode: 'insensitive' } },
+            { workEmail: { contains: token, mode: 'insensitive' } },
+            { phone: { contains: token, mode: 'insensitive' } },
+            { cellPhone: { contains: token, mode: 'insensitive' } },
+          ],
+        })),
+      },
+      select: { id: true, firstName: true, lastName: true, email: true, workEmail: true },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+      take: 30,
+    });
+
+    const filtered = rows.filter((row) => !shouldExclude(row.id));
+    const mapped = filtered.slice(0, 25).map((row) => ({
+      id: row.id,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      email: (row.email ?? row.workEmail)?.trim() ?? null,
+    }));
+
+    if (
+      query.includeMemberId &&
+      !mapped.some((row) => row.id === query.includeMemberId)
+    ) {
+      const extra = await this.prisma.member.findFirst({
+        where: { id: query.includeMemberId, churchId, deletedAt: null },
+        select: { id: true, firstName: true, lastName: true, email: true, workEmail: true },
+      });
+      if (extra) {
+        mapped.unshift({
+          id: extra.id,
+          firstName: extra.firstName,
+          lastName: extra.lastName,
+          email: (extra.email ?? extra.workEmail)?.trim() ?? null,
+        });
+      }
+    }
+
+    return mapped;
+  }
+
   async addLeader(
     userId: string,
     churchId: string,

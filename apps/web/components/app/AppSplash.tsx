@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { BrandIcon } from '@/components/brand/BrandMark';
 import { cn } from '@/lib/utils';
 
@@ -15,6 +16,16 @@ const STATUS_LINES = [
 
 /** Full-screen branded boot splash shown while the app hydrates. */
 export function AppSplash({ exiting }: AppSplashProps) {
+  const [statusIndex, setStatusIndex] = useState(0);
+
+  useEffect(() => {
+    if (exiting) return;
+    const id = window.setInterval(() => {
+      setStatusIndex((i) => (i + 1) % STATUS_LINES.length);
+    }, 1500);
+    return () => window.clearInterval(id);
+  }, [exiting]);
+
   return (
     <div
       className={cn(
@@ -49,17 +60,12 @@ export function AppSplash({ exiting }: AppSplashProps) {
           <div className="app-splash-progress-bar h-1 rounded-full bg-gradient-to-r from-indigo-300 via-[hsl(43,74%,58%)] to-indigo-200" />
         </div>
 
-        <div className="app-splash-status relative mt-4 h-5 w-56 overflow-hidden text-xs font-medium tracking-wide text-white/55">
-          {STATUS_LINES.map((line, i) => (
-            <span
-              key={line}
-              className="app-splash-status-line absolute inset-x-0 top-0 text-center"
-              style={{ animationDelay: `${i * 1.5}s` }}
-            >
-              {line}
-            </span>
-          ))}
-        </div>
+        <p
+          key={statusIndex}
+          className="app-splash-status mt-4 h-5 w-56 text-center text-xs font-medium tracking-wide text-white/55"
+        >
+          {STATUS_LINES[statusIndex]}
+        </p>
       </div>
 
       <p className="absolute bottom-8 text-[11px] font-medium uppercase tracking-[0.18em] text-white/35">

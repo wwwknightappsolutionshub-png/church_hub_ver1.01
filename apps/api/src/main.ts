@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { uploadsStaticGuard } from './common/security/uploads-static.guard';
 import helmet from 'helmet';
 import { join } from 'path';
 import { AppModule } from './app.module';
@@ -96,6 +97,7 @@ async function bootstrap() {
     }),
   );
 
+  app.use('/api/v1/uploads', uploadsStaticGuard);
   app.useStaticAssets(join(process.cwd(), 'uploads'), {
     prefix: '/api/v1/uploads/',
   });

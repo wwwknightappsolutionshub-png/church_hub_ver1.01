@@ -12,8 +12,11 @@ import {
   flexiblePhoneFormatError,
   parseOptionalFlexiblePhone,
 } from '@/lib/contact-validation';
-import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { formatMemberName } from '@/lib/service-unit-utils';
+import {
+  ChurchRosterMemberAutosuggest,
+  type RosterMemberHit,
+} from '@/components/service-units/ChurchRosterMemberAutosuggest';
 import { MultiStepFormDialog } from '@/components/membership/MultiStepFormDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,12 +26,6 @@ import { FormSelect } from '@/components/ui/form-select';
 
 type MemberMode = 'roster' | 'new' | 'import';
 
-interface ChurchMemberOption {
-  id: string;
-  firstName: string;
-  lastName: string;
-  email?: string | null;
-}
 
 export type StagedUnitMember = {
   key: string;
@@ -124,20 +121,11 @@ export function CreateServiceUnitWizard({
     [],
   );
 
-  const { data: churchMembers = [] } = useApiQuery<ChurchMemberOption[]>(
-    ['membership-members-picker'],
-    '/membership/members',
-    { enabled: open },
-  );
+  const [rosterPick, setRosterPick] = useState<RosterMemberHit | null>(null);
 
   const stagedMemberIds = useMemo(
     () => new Set(members.map((m) => m.memberId).filter(Boolean) as string[]),
     [members],
-  );
-
-  const availableMembers = useMemo(
-    () => churchMembers.filter((m) => !stagedMemberIds.has(m.id)),
-    [churchMembers, stagedMemberIds],
   );
 
   if (!open) return null;
@@ -147,6 +135,7 @@ export function CreateServiceUnitWizard({
     setUnitForm({ name: '', description: '', activities: '' });
     setMemberMode('roster');
     setRosterMemberId('');
+    setRosterPick(null);
     setNewPerson({ firstName: '', lastName: '', email: '', phone: '' });
     setMembers([]);
     setLeader({ firstName: '', lastName: '', email: '', phone: '' });
@@ -199,9 +188,9 @@ export function CreateServiceUnitWizard({
       toast.error('Select a church member');
       return;
     }
-    const m = churchMembers.find((c) => c.id === rosterMemberId);
-    if (!m) {
-      toast.error('Member not found');
+    const m = rosterPick;
+    if (!m || m.id !== rosterMemberId) {
+      toast.error('Select a church member from the search results');
       return;
     }
     if (stagedMemberIds.has(m.id)) {
@@ -220,6 +209,7 @@ export function CreateServiceUnitWizard({
       },
     ]);
     setRosterMemberId('');
+    setRosterPick(null);
   };
 
   const addNewPerson = () => {
@@ -515,22 +505,16 @@ export function CreateServiceUnitWizard({
 
           {memberMode === 'roster' ? (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="min-w-0 flex-1 space-y-2">
-                <Label htmlFor="su-roster">Select church member</Label>
-                <FormSelect
+              <div className="min-w-0 flex-1">
+                <ChurchRosterMemberAutosuggest
                   id="su-roster"
-                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                   value={rosterMemberId}
-                  onChange={(e) => setRosterMemberId(e.target.value)}
-                >
-                  <option value="">Select church member…</option>
-                  {availableMembers.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {formatMemberName(m)}
-                      {m.email ? ` (${m.email})` : ''}
-                    </option>
-                  ))}
-                </FormSelect>
+                  onChange={(id, hit) => {
+                    setRosterMemberId(id);
+                    setRosterPick(hit ?? null);
+                  }}
+                  excludeMemberIds={[...stagedMemberIds]}
+                />
               </div>
               <Button type="button" onClick={addFromRoster} className="gap-1">
                 <Plus className="h-4 w-4" />

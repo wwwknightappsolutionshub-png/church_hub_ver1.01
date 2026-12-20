@@ -3,20 +3,33 @@ name: Security DAST (ZAP baseline)
 on:
   workflow_dispatch:
   schedule:
-    # Weekly Sunday 03:00 UTC — adjust or disable if no STAGING_URL secret
+    # Weekly Sunday 03:00 UTC — requires STAGING_URL repository secret
     - cron: '0 3 * * 0'
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main, master, develop]
 
 jobs:
   zap-baseline:
     runs-on: ubuntu-latest
-    if: ${{ secrets.STAGING_URL != '' }}
+    if: >
+      ${{ secrets.STAGING_URL != '' && (
+        github.event_name == 'workflow_dispatch' ||
+        github.event_name == 'schedule' ||
+        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+      ) }}
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
 
       - name: OWASP ZAP baseline
         run: |
           chmod +x scripts/security/zap-baseline.sh
-          STAGING_URL="${{ secrets.STAGING_URL }}" ./scripts/security/zap-baseline.sh
+          STAGING_URL="${{ secrets.STAGING_URL }}" ZAP_FAIL_ON_HIGH=true ./scripts/security/zap-baseline.sh
 
       - uses: actions/upload-artifact@v4
         if: always()

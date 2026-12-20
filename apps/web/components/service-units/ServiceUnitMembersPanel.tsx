@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import { ChurchRosterMemberAutosuggest } from '@/components/service-units/ChurchRosterMemberAutosuggest';
 import { FormSelect } from '@/components/ui/form-select';
 
 type UnitRole = 'MEMBER' | 'UNIT_ADMIN' | 'ASSISTANT' | 'SECRETARY';
@@ -42,13 +43,6 @@ interface UnitMemberRow {
     email?: string | null;
     phone?: string | null;
   };
-}
-
-interface ChurchMemberOption {
-  id: string;
-  firstName: string;
-  lastName: string;
-  email?: string | null;
 }
 
 interface FamilyOption {
@@ -94,12 +88,6 @@ export function ServiceUnitMembersPanel({
     `/service-units/${unitId}/members`,
   );
 
-  const { data: churchMembers = [] } = useApiQuery<ChurchMemberOption[]>(
-    ['membership-members-picker'],
-    '/membership/members',
-    { enabled: canManage },
-  );
-
   const { data: families = [] } = useApiQuery<FamilyOption[]>(
     ['membership-families'],
     '/membership/families',
@@ -107,11 +95,6 @@ export function ServiceUnitMembersPanel({
   );
 
   const unitMemberIds = useMemo(() => new Set(rows.map((r) => r.memberId)), [rows]);
-
-  const availableMembers = useMemo(
-    () => churchMembers.filter((m) => !unitMemberIds.has(m.id)),
-    [churchMembers, unitMemberIds],
-  );
 
   const occupiedRoles = useMemo(() => {
     const taken = { UNIT_ADMIN: false, ASSISTANT: false, SECRETARY: false };
@@ -338,20 +321,13 @@ export function ServiceUnitMembersPanel({
 
             {mode === 'existing' ? (
               <form onSubmit={addExistingMember} className="space-y-3">
-                <FormSelect
-                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                <ChurchRosterMemberAutosuggest
+                  unitId={unitId}
                   value={existingMemberId}
-                  onChange={(e) => setExistingMemberId(e.target.value)}
+                  onChange={setExistingMemberId}
+                  disabled={busy}
                   required
-                >
-                  <option value="">Select church member…</option>
-                  {availableMembers.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {formatMemberName(m)}
-                      {m.email ? ` (${m.email})` : ''}
-                    </option>
-                  ))}
-                </FormSelect>
+                />
                 <RoleFields
                   unitRole={existingRole}
                   designation={existingDesignation}

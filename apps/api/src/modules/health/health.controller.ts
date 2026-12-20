@@ -18,10 +18,13 @@ export class HealthController {
   @Get()
   async check() {
     await this.prisma.$queryRaw`SELECT 1`;
+    const isProd = (process.env.NODE_ENV ?? '').toLowerCase() === 'production';
     return {
       status: 'ok',
       service: 'church-hub-api',
-      build: process.env.GIT_COMMIT ?? process.env.BUILD_SHA ?? 'unknown',
+      ...(isProd
+        ? {}
+        : { build: process.env.GIT_COMMIT ?? process.env.BUILD_SHA ?? 'unknown' }),
       timestamp: new Date().toISOString(),
     };
   }

@@ -151,7 +151,7 @@ export class MembershipService {
     churchId: string,
     filters?: { status?: MemberStatus; search?: string; role?: MemberRoleType },
   ): Prisma.MemberWhereInput {
-    const where: Prisma.MemberWhereInput = { churchId };
+    const where: Prisma.MemberWhereInput = { churchId, deletedAt: null };
     if (filters?.status) where.status = filters.status;
     if (filters?.role) where.roles = { has: filters.role };
     if (filters?.search) {
@@ -167,7 +167,7 @@ export class MembershipService {
 
   async getMember(churchId: string, id: string) {
     const member = await this.prisma.member.findFirst({
-      where: { id, churchId },
+      where: { id, churchId, deletedAt: null },
       include: memberInclude,
     });
     if (!member) throw new NotFoundException('Member not found');

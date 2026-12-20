@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, master, develop]
     tags: ['v*', 'church_hub_*']
   pull_request:
     branches: [main]
@@ -70,6 +70,17 @@ jobs:
           JWT_ACCESS_SECRET: test-access-secret-min-32-characters-long
           JWT_REFRESH_SECRET: test-refresh-secret-min-32-characters-long
           WELCOME_GATE_JWT_SECRET: test-welcome-gate-secret-min-32-characters
+          UPLOAD_URL_SIGNING_SECRET: test-upload-signing-secret-32-chars-long
+          REDIS_ENABLED: 'false'
+
+      - name: API cross-tenant IDOR integration (Postgres)
+        run: pnpm --filter @church-hub/api test:security:idor-e2e
+        env:
+          DATABASE_URL: postgresql://churchhub:churchhub@localhost:5432/churchhub
+          JWT_ACCESS_SECRET: test-access-secret-min-32-characters-long
+          JWT_REFRESH_SECRET: test-refresh-secret-min-32-characters-long
+          WELCOME_GATE_JWT_SECRET: test-welcome-gate-secret-min-32-characters
+          UPLOAD_URL_SIGNING_SECRET: test-upload-signing-secret-32-chars-long
           REDIS_ENABLED: 'false'
 
       - name: API unit tests
@@ -79,6 +90,7 @@ jobs:
           JWT_ACCESS_SECRET: test-access-secret-min-32-characters-long
           JWT_REFRESH_SECRET: test-refresh-secret-min-32-characters-long
           WELCOME_GATE_JWT_SECRET: test-welcome-gate-secret-min-32-characters
+          UPLOAD_URL_SIGNING_SECRET: test-upload-signing-secret-32-chars-long
           REDIS_ENABLED: 'false'
 
       - name: Web unit tests
@@ -96,6 +108,7 @@ jobs:
           JWT_ACCESS_SECRET: test-access-secret-min-32-characters-long
           JWT_REFRESH_SECRET: test-refresh-secret-min-32-characters-long
           WELCOME_GATE_JWT_SECRET: test-welcome-gate-secret-min-32-characters
+          UPLOAD_URL_SIGNING_SECRET: test-upload-signing-secret-32-chars-long
           REDIS_ENABLED: 'false'
 
       - name: Build API

@@ -17,6 +17,7 @@ import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { useModuleAccess } from '@/lib/hooks/use-module-access';
 import { formatMemberName } from '@/lib/service-unit-utils';
 import { Button } from '@/components/ui/button';
+import { ChurchRosterMemberAutosuggest } from '@/components/service-units/ChurchRosterMemberAutosuggest';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -83,18 +84,6 @@ export function UnitLeadershipModal({
     phone: '',
   });
 
-  const rosterUrl = isChurchStaff
-    ? '/membership/members'
-    : `/service-units/${unitId}/leadership-roster`;
-
-  const { data: churchMembers = [] } = useApiQuery<ChurchMemberOption[]>(
-  isChurchStaff
-      ? ['membership-members-picker']
-      : ['service-unit-leadership-roster', unitId],
-    rosterUrl,
-    { enabled: active && variant === 'add-leader' },
-  );
-
   const { data: unitMembers = [] } = useApiQuery<UnitMemberRow[]>(
     ['service-unit-members', unitId],
     `/service-units/${unitId}/members`,
@@ -111,12 +100,15 @@ export function UnitLeadershipModal({
     return taken;
   }, [unitMembers]);
 
+  const excludeLeaderRosterIds = useMemo(
+    () =>
+      unitMembers.filter((r) => r.unitRole === 'UNIT_ADMIN').map((r) => r.memberId),
+    [unitMembers],
+  );
+
   const rosterOptions = useMemo((): ChurchMemberOption[] => {
     if (variant === 'add-leader') {
-      const adminIds = new Set(
-        unitMembers.filter((r) => r.unitRole === 'UNIT_ADMIN').map((r) => r.memberId),
-      );
-      return churchMembers.filter((m) => !adminIds.has(m.id));
+      return [];
     }
     return unitMembers
       .filter((r) => r.unitRole === 'MEMBER' || (!r.leaderId && r.unitRole !== 'UNIT_ADMIN'))
@@ -125,7 +117,7 @@ export function UnitLeadershipModal({
         ...r.member,
         hasEmail: Boolean(r.member.email?.trim()),
       }));
-  }, [variant, churchMembers, unitMembers]);
+  }, [variant, unitMembers]);
 
   if (!active) return null;
 
@@ -334,18 +326,22 @@ export function UnitLeadershipModal({
             })}
           </fieldset>
 
-          {variant === 'assign-assistants' || mode === 'roster' ? (
+          {variant === 'add-leader' && mode === 'roster' ? (
+            <ChurchRosterMemberAutosuggest
+              id="ul-roster"
+              unitId={unitId}
+              value={memberId}
+              onChange={setMemberId}
+              excludeMemberIds={excludeLeaderRosterIds}
+              disabled={busy}
+              required
+            />
+          ) : variant === 'assign-assistants' ? (
             <div className="space-y-2">
-              <Label htmlFor="ul-roster">
-                {variant === 'add-leader' ? 'Select church member' : 'Select unit member'}
-              </Label>
+              <Label htmlFor="ul-roster">Select unit member</Label>
               <Select value={memberId || undefined} onValueChange={setMemberId}>
                 <SelectTrigger id="ul-roster" aria-label="Select member">
-                  <SelectValue
-                    placeholder={
-                      variant === 'add-leader' ? 'Select church member…' : 'Select unit member…'
-                    }
-                  />
+                  <SelectValue placeholder="Select unit member…" />
                 </SelectTrigger>
                 <SelectContent
                   position="popper"

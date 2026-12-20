@@ -25,6 +25,7 @@ const EnvSchema = z
     CHOP_DEVICE_HASH_SECRET: z.string().optional(),
     BACKUP_ENCRYPTION_KEY: z.string().optional(),
     BACKUP_DOWNLOAD_SECRET: z.string().optional(),
+    UPLOAD_URL_SIGNING_SECRET: z.string().optional(),
     BACKUP_OFFSITE_ENABLED: boolish,
     BACKUP_SOFT_DELETE_RETENTION_DAYS: z.string().optional(),
     /** Optional BYPASSRLS role for pg_dump only (required when FORCE RLS blocks app user dumps). */
@@ -74,6 +75,15 @@ const EnvSchema = z
         path: ['WELCOME_GATE_JWT_SECRET'],
         message:
           'WELCOME_GATE_JWT_SECRET is required in production (dedicated signing key for welcome-back cookies)',
+      });
+    }
+
+    if (!env.UPLOAD_URL_SIGNING_SECRET?.trim() || env.UPLOAD_URL_SIGNING_SECRET.trim().length < 32) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['UPLOAD_URL_SIGNING_SECRET'],
+        message:
+          'UPLOAD_URL_SIGNING_SECRET is required in production (≥32 chars; signs protected /uploads URLs)',
       });
     }
 

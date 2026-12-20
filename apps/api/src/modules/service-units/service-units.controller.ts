@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -162,6 +163,25 @@ export class ServiceUnitsController {
     @Param('id') id: string,
   ) {
     return this.serviceUnits.listLeadershipRosterCandidates(user.userId, churchId, id);
+  }
+
+  @Get(':id/roster-search')
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Search church roster to add service unit members (unit admin or church staff)',
+  })
+  rosterSearch(
+    @ChurchId() churchId: string,
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('q') q = '',
+    @Query('includeMemberId', new ParseUUIDPipe({ optional: true }))
+    includeMemberId?: string,
+  ) {
+    return this.serviceUnits.searchUnitRosterMembers(user.userId, churchId, id, {
+      q,
+      includeMemberId,
+    });
   }
 
   @Get(':id')

@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { validateEnv } from './config/env.validation';
 import { TenantContextInterceptor } from './common/interceptors/tenant-context.interceptor';
+import { SignedUploadUrlsInterceptor } from './common/interceptors/signed-upload-urls.interceptor';
 import { SecurityAuditModule } from './common/security/security-audit.module';
 import { ChurchContactIdentityModule } from './common/identity/church-contact-identity.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -129,6 +130,7 @@ const redisEnabled = process.env.REDIS_ENABLED !== 'false';
     IpLockMiddleware,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_INTERCEPTOR, useClass: TenantContextInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: SignedUploadUrlsInterceptor },
     { provide: APP_FILTER, useClass: UnknownRouteIpFilter },
   ],
 })

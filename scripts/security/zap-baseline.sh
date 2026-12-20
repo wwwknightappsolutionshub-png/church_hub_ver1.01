@@ -21,3 +21,7 @@ docker run --rm \
   -I
 
 echo "Reports written under $REPORT_DIR"
+
+if [[ "${ZAP_FAIL_ON_HIGH:-true}" == "true" ]]; then
+  node "$(dirname "$0")/zap-fail-on-high.mjs" "$REPORT_DIR/zap-baseline-report.json"
+fi
