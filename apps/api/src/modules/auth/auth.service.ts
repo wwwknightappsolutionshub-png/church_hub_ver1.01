@@ -26,7 +26,7 @@ import { EmailAdapter } from '../notifications/adapters/email.adapter';
 import { SmsAdapter } from '../notifications/adapters/sms.adapter';
 import { trySendWhatsApp } from '../notifications/try-send-whatsapp';
 import { RedisCacheService } from '../../common/cache/redis-cache.service';
-import { buildAuthLinkEmail, buildMultiMagicLinkEmail } from './auth-link-email';
+import { buildAuthLinkEmail, buildLogin2faEmail, buildMultiMagicLinkEmail } from './auth-link-email';
 import { userRequiresLogin2fa } from './login-2fa.constants';
 import { AuthAccessLimitService } from './auth-access-limit.service';
 import { AuthSecurityEventsService } from './auth-security-events.service';
@@ -389,7 +389,9 @@ export class AuthService {
     }
 
     if (matched.length === 0) {
-      await this.rejectFailedLogin(emailKey, ctx?.clientIp);
+      const alertChurchId =
+        churchId ?? (pool.length === 1 ? (pool[0]!.churchId ?? null) : null);
+      await this.rejectFailedLogin(emailKey, ctx?.clientIp, alertChurchId);
     }
 
     if (matched.length > 1) {
@@ -465,10 +467,14 @@ export class AuthService {
    * on the 4th, emails a reset link (if the account exists) and resets the counter.
    * Client response stays generic — never reveals whether the account exists or a reset was sent.
    */
-  private async rejectFailedLogin(emailKey: string, clientIp?: string): Promise<never> {
+  private async rejectFailedLogin(
+    emailKey: string,
+    clientIp?: string,
+    churchId?: string | null,
+  ): Promise<never> {
     const failedAttempts = await this.recordLoginFailure(emailKey);
     await this.accessLimit.recordFailure(clientIp, 'login', emailKey);
-    this.securityEvents.recordLoginFailed({ emailKey, ip: clientIp });
+    this.securityEvents.recordLoginFailed({ emailKey, ip: clientIp, churchId });
     const clearPassword = failedAttempts >= LOGIN_CLEAR_PASSWORD_AT;
 
     if (failedAttempts >= LOGIN_ACCOUNT_LOCKOUT_AT) {
@@ -1464,15 +1470,18 @@ export class AuthService {
 
     await this.cache.set(`login:2fa:${challengeId}`, pending, LOGIN_2FA_TTL_SEC);
 
-    const subject = 'Your Church_Hub sign-in code';
-    const textBody = `Hi ${user.firstName || 'there'},\n\nYour sign-in verification code is ${otp}.\n\nIt expires in 15 minutes.\n\nIf you did not try to sign in, ignore this message.\n\n— Church_Hub`;
+    const rendered = buildLogin2faEmail({
+      firstName: user.firstName || 'there',
+      otp,
+      expiresMinutes: 15,
+    });
 
     try {
       await this.email.send({
         to: user.email,
-        subject,
-        body: textBody,
-        html: `<p>Hi ${user.firstName || 'there'},</p><p>Your sign-in verification code is <strong style="font-size:1.25rem;letter-spacing:0.1em">${otp}</strong>.</p><p>It expires in 15 minutes.</p><p>If you did not try to sign in, ignore this email.</p><p>— Church_Hub</p>`,
+        subject: rendered.subject,
+        body: rendered.text,
+        html: rendered.html,
         churchId: user.churchId,
         purpose: 'auth',
       });

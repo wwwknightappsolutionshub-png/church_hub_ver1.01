@@ -202,6 +202,12 @@ export class EmailAdapter implements OnModuleInit {
     const bccNote = payload.bcc?.length ? ` bcc=${payload.bcc.length}` : '';
     const channel = this.getTransporter(purpose);
 
+    if (!payload.html && (purpose === 'auth' || purpose === 'onboarding')) {
+      this.logger.warn(
+        `[EMAIL:missing-html] purpose=${purpose} subject=${payload.subject} — add branded html`,
+      );
+    }
+
     if (!channel) {
       this.logger.log(
         `[EMAIL:stub:${purpose}] church=${church} to=${payload.to}${bccNote} subject=${payload.subject}`,

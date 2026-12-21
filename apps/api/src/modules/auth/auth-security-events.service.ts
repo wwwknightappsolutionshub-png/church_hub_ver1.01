@@ -6,6 +6,7 @@ import { RedisCacheService } from '../../common/cache/redis-cache.service';
 import { EmailAdapter } from '../notifications/adapters/email.adapter';
 import { PrismaService } from '../../prisma/prisma.module';
 import { DEFAULT_PLATFORM_SUPPORT_EMAIL } from '../marketing-inbound/marketing-inbound.constants';
+import { brandPlainUpdate, loadChurchMailBrand } from '../communications/operational-email';
 
 export type AuthSecurityEvent =
   | 'USER_LOGIN'
@@ -13,6 +14,21 @@ export type AuthSecurityEvent =
   | 'USER_LOGOUT'
   | 'USER_PASSWORD_CHANGED'
   | 'USER_PASSWORD_RESET';
+
+const FAILED_BURST_THRESHOLD = 5;
+const FAILED_BURST_WINDOW_SEC = 15 * 60;
+const KNOWN_IP_TTL_SEC = 30 * 24 * 60 * 60;
+
+function emailFingerprint(email: string): string {
+  return createHash('sha256').update(email.trim().toLowerCase()).digest('hex').slice(0, 16);
+}
+
+function sanitizeClientIp(ip: string | null | undefined): string | null {
+  if (!ip?.trim()) return null;
+  const norm = ip.trim().slice(0, 64);
+  if (!/^[a-fA-F0-9.:]+$/.test(norm)) return null;
+  return norm;
+}
 
 @Injectable()
 export class AuthSecurityEventsService {
@@ -33,21 +49,24 @@ export class AuthSecurityEventsService {
     ip?: string | null;
     method?: string;
   }): void {
-    void this.record('USER_LOGIN', input.userId, input.churchId, input.ip, {
-      email: input.email,
+    void this.record('USER_LOGIN', input.userId, input.churchId, sanitizeClientIp(input.ip), {
+      emailFingerprint: emailFingerprint(input.email),
       method: input.method ?? 'password',
     });
   }
 
-  recordLoginFailed(input: { emailKey: string; ip?: string | null }): void {
-    const emailFingerprint = createHash('sha256').update(input.emailKey).digest('hex').slice(0, 16);
-    void this.record('USER_LOGIN_FAILED', null, null, input.ip, {
-      emailFingerprint,
+  recordLoginFailed(input: {
+    emailKey: string;
+    ip?: string | null;
+    churchId?: string | null;
+  }): void {
+    void this.record('USER_LOGIN_FAILED', null, input.churchId ?? null, sanitizeClientIp(input.ip), {
+      emailFingerprint: emailFingerprint(input.emailKey),
     });
   }
 
   recordLogout(input: { userId: string; churchId: string | null; ip?: string | null }): void {
-    void this.record('USER_LOGOUT', input.userId, input.churchId, input.ip, {});
+    void this.record('USER_LOGOUT', input.userId, input.churchId, sanitizeClientIp(input.ip), {});
   }
 
   recordMagicLinkBatchIssued(input: {
@@ -76,7 +95,7 @@ export class AuthSecurityEventsService {
     ip?: string | null;
     via?: 'change' | 'reset';
   }): void {
-    void this.record('USER_PASSWORD_CHANGED', input.userId, input.churchId, input.ip, {
+    void this.record('USER_PASSWORD_CHANGED', input.userId, input.churchId, sanitizeClientIp(input.ip), {
       via: input.via ?? 'change',
     });
   }
@@ -98,74 +117,150 @@ export class AuthSecurityEventsService {
       metadata,
     });
 
-    if (await this.shouldEmailAlert(action, actorId, churchId, metadata)) {
-      const alert = this.formatAlert(action, metadata, ip);
-      void this.notifyOwners(churchId, alert.subject, alert.body).catch(() => undefined);
+    if (action === 'USER_LOGIN' || action === 'USER_LOGOUT') {
+      if (action === 'USER_LOGIN') {
+        try {
+          await this.maybeEmailNewIpLogin(actorId, churchId, ip, metadata);
+        } catch {
+          /* non-fatal */
+        }
+      }
+      return;
     }
+
+    if (action === 'USER_LOGIN_FAILED') {
+      if (!(await this.shouldEmailFailedBurst(metadata.emailFingerprint ?? 'x', ip))) {
+        return;
+      }
+    } else if (!(await this.shouldEmailPasswordAlert(actorId, churchId))) {
+      return;
+    }
+
+    const alert = this.formatAlert(action, metadata, ip);
+    void this.notifyOwners(churchId, alert.subject, alert.body, alert.headline).catch(
+      () => undefined,
+    );
   }
 
-  private async shouldEmailAlert(
-    action: AuthSecurityEvent,
+  private async shouldEmailPasswordAlert(
     actorId: string | null,
     churchId: string | null,
-    metadata: Record<string, string>,
   ): Promise<boolean> {
-    const bucket =
-      action === 'USER_LOGIN' || action === 'USER_LOGOUT'
-        ? `user:${actorId ?? 'anon'}`
-        : action === 'USER_LOGIN_FAILED'
-          ? `fail:${metadata.emailFingerprint ?? 'x'}`
-          : `pwd:${actorId ?? 'anon'}`;
-    const ttlSec =
-      action === 'USER_LOGIN_FAILED'
-        ? 15 * 60
-        : action === 'USER_LOGIN' || action === 'USER_LOGOUT'
-          ? 60 * 60
-          : 5 * 60;
-    const key = `auth:security-alert:${action}:${churchId ?? 'platform'}:${bucket}`;
+    const key = `auth:security-alert:USER_PASSWORD_CHANGED:${churchId ?? 'platform'}:pwd:${actorId ?? 'anon'}`;
     const seen = await this.cache.get<boolean>(key);
     if (seen) return false;
-    await this.cache.set(key, true, ttlSec);
+    await this.cache.set(key, true, 5 * 60);
     return true;
+  }
+
+  private async shouldEmailFailedBurst(
+    emailFingerprint: string,
+    ip: string | null | undefined,
+  ): Promise<boolean> {
+    const ipBucket = sanitizeClientIp(ip) ?? 'unknown';
+    const countKey = `auth:fail-count:${emailFingerprint}:${ipBucket}`;
+    const next = await this.cache.increment(countKey, FAILED_BURST_WINDOW_SEC);
+    if (next < FAILED_BURST_THRESHOLD) return false;
+
+    const alertKey = `auth:security-alert:USER_LOGIN_FAILED_BURST:${emailFingerprint}:${ipBucket}`;
+    const seen = await this.cache.get<boolean>(alertKey);
+    if (seen) return false;
+    await this.cache.set(alertKey, true, FAILED_BURST_WINDOW_SEC);
+    return true;
+  }
+
+  private async maybeEmailNewIpLogin(
+    userId: string | null,
+    churchId: string | null,
+    ip: string | null | undefined,
+    metadata: Record<string, string>,
+  ): Promise<void> {
+    if (!userId || !churchId) return;
+    const ipNorm = sanitizeClientIp(ip);
+    if (!ipNorm) return;
+
+    const ipHash = createHash('sha256').update(ipNorm).digest('hex').slice(0, 12);
+    const ipKey = `auth:login-ip:${userId}:${ipHash}`;
+    if (await this.cache.get<boolean>(ipKey)) return;
+
+    const anyKey = `auth:login-ip-any:${userId}`;
+    const hadPriorIp = await this.cache.get<boolean>(anyKey);
+    await this.cache.set(ipKey, true, KNOWN_IP_TTL_SEC);
+    if (!hadPriorIp) {
+      await this.cache.set(anyKey, true, KNOWN_IP_TTL_SEC);
+      return;
+    }
+
+    const dedup = `auth:alert:new-ip:${userId}:${ipHash}`;
+    if (await this.cache.get<boolean>(dedup)) return;
+    await this.cache.set(dedup, true, 24 * 60 * 60);
+
+    const alert = this.formatAlert(
+      'USER_LOGIN',
+      { ...metadata, newIp: '1', userId: userId },
+      ipNorm,
+    );
+    await this.notifyOwners(churchId, alert.subject, alert.body, alert.headline);
   }
 
   private formatAlert(
     action: AuthSecurityEvent,
     metadata: Record<string, string>,
     ip?: string | null,
-  ): { subject: string; body: string } {
+  ): { subject: string; body: string; headline: string } {
     const ipLine = ip ? `IP: ${ip}` : 'IP: unknown';
-    const emailLine = metadata.email ?? metadata.emailFingerprint ?? '—';
+    const fpLine = metadata.emailFingerprint
+      ? `Account fingerprint: ${metadata.emailFingerprint}`
+      : null;
+    if (metadata.newIp === '1') {
+      return {
+        subject: '[Church_Hub] Sign-in from new location',
+        headline: 'Sign-in from new location',
+        body: `A user signed in from an IP address not seen in the last 30 days.\nUser ID: ${metadata.userId ?? 'unknown'}\n${ipLine}\nMethod: ${metadata.method ?? 'password'}`,
+      };
+    }
     switch (action) {
-      case 'USER_LOGIN':
-        return {
-          subject: '[Church_Hub] Sign-in',
-          body: `Successful sign-in\nEmail: ${emailLine}\n${ipLine}\nMethod: ${metadata.method ?? 'password'}`,
-        };
       case 'USER_LOGIN_FAILED':
         return {
-          subject: '[Church_Hub] Failed sign-in attempt',
-          body: `Failed sign-in\nEmail: ${emailLine}\n${ipLine}`,
-        };
-      case 'USER_LOGOUT':
-        return {
-          subject: '[Church_Hub] Sign-out',
-          body: `User signed out\n${ipLine}`,
+          subject: '[Church_Hub] Repeated failed sign-in attempts',
+          headline: 'Repeated failed sign-in attempts',
+          body: `Multiple failed sign-in attempts were detected.\n${fpLine ?? 'Account: unknown'}\n${ipLine}`,
         };
       case 'USER_PASSWORD_CHANGED':
       case 'USER_PASSWORD_RESET':
         return {
           subject: '[Church_Hub] Password updated',
+          headline: 'Password updated',
           body: `Password changed (${metadata.via ?? 'change'})\n${ipLine}`,
         };
       default:
-        return { subject: '[Church_Hub] Security event', body: `${action}\n${ipLine}` };
+        return {
+          subject: '[Church_Hub] Security event',
+          headline: 'Security event',
+          body: `${action}\n${ipLine}`,
+        };
     }
   }
 
-  private async notifyOwners(churchId: string | null, subject: string, body: string): Promise<void> {
+  private async notifyOwners(
+    churchId: string | null,
+    subject: string,
+    body: string,
+    headline: string,
+  ): Promise<void> {
     const recipients = await this.ownerEmails(churchId);
     if (!recipients.length) return;
+
+    const churchName = churchId
+      ? (await loadChurchMailBrand(this.prisma, churchId)).name
+      : 'Church_Hub';
+    const html = brandPlainUpdate({
+      churchName,
+      eyebrow: 'Security',
+      headline,
+      plain: `${body}\n\n— Church_Hub Security`,
+      footerNote: 'Unusual activity rules are described in your church security audit log.',
+    });
 
     for (const to of recipients) {
       try {
@@ -174,6 +269,7 @@ export class AuthSecurityEventsService {
           to,
           subject,
           body: `${body}\n\n— Church_Hub Security`,
+          html,
           purpose: 'auth',
         });
       } catch (err) {
