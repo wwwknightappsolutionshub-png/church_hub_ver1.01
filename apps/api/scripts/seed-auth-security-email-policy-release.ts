@@ -96,25 +96,48 @@ async function main() {
       }
     }
 
-    if (notifRows.length) {
-      await prisma.notification.createMany({ data: notifRows });
+    if (!platformAdmin) {
+      console.error('No PLATFORM_ADMIN user — cannot create RELEASE broadcast.');
+      process.exit(1);
     }
 
-    await prisma.platformBroadcast.create({
-      data: {
-        kind: 'RELEASE',
-        version: VERSION,
-        title,
-        body,
-        category: 'SECURITY',
-        createdById: platformAdmin?.id ?? null,
+    const existingNotifCount = await prisma.notification.count({
+      where: {
+        type: 'PLATFORM_RELEASE',
+        data: { path: ['version'], equals: VERSION },
       },
     });
 
-    console.log(`RELEASE ${VERSION} created; notifications=${notifRows.length}`);
+    let notificationCount = existingNotifCount;
+    if (existingNotifCount > 0) {
+      console.log(`Notifications already present (${existingNotifCount}), skipping createMany`);
+    } else if (notifRows.length) {
+      await prisma.notification.createMany({ data: notifRows });
+      notificationCount = notifRows.length;
+    }
+
+    const broadcast = await prisma.platformBroadcast.create({
+      data: {
+        title,
+        body,
+        audience: 'ALL',
+        sendEmail: false,
+        createdByUserId: platformAdmin.id,
+        notificationCount,
+        kind: 'RELEASE',
+        category: 'SECURITY',
+        version: VERSION,
+        deliveries: { create: churches.map((c) => ({ churchId: c.id })) },
+      },
+    });
+
+    console.log(`RELEASE ${VERSION} created (${broadcast.id}); notifications=${notificationCount}`);
   } finally {
     await prisma.$disconnect();
   }
 }
 
-void main();
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
