@@ -1262,21 +1262,14 @@ function DashboardShellFrame({ children }: { children: React.ReactNode }) {
             sidebarExpanded ? 'xl:pl-64' : 'xl:pl-16',
           )}
         >
-          {/* Mobile / tablet app header */}
+          {/* App top nav — shared by every /dashboard/* route (not module-specific) */}
           <header
             className={cn(
-              'app-top-bar sticky top-0 z-40 shrink-0 border-b border-border/80 bg-card/90 px-2 pb-2 pt-[calc(0.375rem+env(safe-area-inset-top))] backdrop-blur-xl sm:px-3 xl:flex xl:min-h-14 xl:items-center xl:px-4 xl:pb-2 xl:pt-2',
-              hasModuleHero &&
-                'xl:absolute xl:inset-x-0 xl:top-0 xl:z-50 xl:border-b-0 xl:bg-transparent xl:shadow-none xl:backdrop-blur-none',
+              'app-top-bar app-top-nav sticky top-0 z-40 shrink-0 border-b border-border/70 px-2 pb-2 pt-[calc(0.375rem+env(safe-area-inset-top))] shadow-sm sm:px-3',
+              'xl:flex xl:min-h-14 xl:items-center xl:px-4 xl:pb-2 xl:pt-2',
             )}
           >
-            <div
-              className={cn(
-                'flex w-full min-w-0 items-center gap-1.5 sm:gap-2 xl:min-h-[2.5rem]',
-                hasModuleHero &&
-                  'xl:justify-end xl:[&_button]:border-white/20 xl:[&_button]:text-white xl:[&_button:hover]:bg-white/10 xl:[&_a]:ring-white/30',
-              )}
-            >
+            <div className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2 xl:min-h-[2.5rem] xl:justify-end">
               {isPlatformOperator ? (
                 <Button
                   type="button"
