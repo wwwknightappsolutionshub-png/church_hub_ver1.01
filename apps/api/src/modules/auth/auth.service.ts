@@ -1505,7 +1505,7 @@ export class AuthService {
     }
     await trySendWhatsApp(this.sms, this.logger, {
       to: phone,
-      body: textBody,
+      body: rendered.text,
       churchId: user.churchId,
       label: 'Login 2FA',
     });
