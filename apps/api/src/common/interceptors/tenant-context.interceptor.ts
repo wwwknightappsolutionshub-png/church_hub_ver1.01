@@ -16,15 +16,13 @@ export class TenantContextInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const req = context.switchToHttp().getRequest<{
       user?: { churchId?: string | null };
-      query?: { includeDeleted?: string };
     }>();
     const churchId = req.user?.churchId ?? null;
-    const includeDeleted =
-      req.query?.includeDeleted === '1' || req.query?.includeDeleted === 'true';
 
+    // Soft-deleted rows are only visible inside explicit admin restore paths
+    // (runWithTenantContextAsync({ includeDeleted: true })), never via query string.
     enterTenantContext({
       churchId,
-      includeDeleted: includeDeleted || undefined,
     });
 
     return next.handle();

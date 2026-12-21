@@ -1,4 +1,5 @@
 export * from './app-paths';
+export * from './sanitize-html';
 export * from './contact-identity';
 export * from './enums';
 export * from './validation';

@@ -24,6 +24,7 @@ import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api-errors';
 import { useApiQuery } from '@/lib/hooks/use-api-query';
 import { DEVOTIONAL_QUERY_KEYS } from '@/lib/devotional-hub';
+import { sanitizeJournalHtml } from '@/lib/journal-html';
 import {
   createSpeechRecognition,
   isSpeechRecognitionSupported,
@@ -664,7 +665,7 @@ export function DevotionalJournalsPanel() {
                 )}
                 <div
                   className="prose prose-sm max-w-none dark:prose-invert"
-                  dangerouslySetInnerHTML={{ __html: entry.body }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeJournalHtml(entry.body) }}
                 />
                 {entry.voiceTranscript && (
                   <p className="text-muted-foreground">

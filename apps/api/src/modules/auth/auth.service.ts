@@ -852,14 +852,7 @@ export class AuthService {
     const slug = churchSlug?.trim().toLowerCase() || undefined;
     const tenants = await this.findActiveTenantUsersForMagicLink(emailKey);
 
-    let willSend = false;
-    if (slug) {
-      const churchId = await resolveChurchIdForSlug(this.prisma, slug);
-      const pool = churchId ? tenants.filter((u) => u.churchId === churchId) : [];
-      willSend = pool.length === 1;
-    } else {
-      willSend = tenants.length > 0;
-    }
+    const willSend = tenants.length > 0;
 
     if (
       !(await this.accessLimit.tryConsumeMagicLinkRequestQuota(emailKey, ctx?.clientIp, {
@@ -869,23 +862,32 @@ export class AuthService {
       return { success: true, message: GENERIC_LINK_SENT };
     }
 
-    if (slug) {
-      const churchId = await resolveChurchIdForSlug(this.prisma, slug);
-      const pool = churchId ? tenants.filter((u) => u.churchId === churchId) : [];
-      if (pool.length === 1) {
-        await this.issueAuthLinkForUser(pool[0]!, AuthLinkPurpose.MAGIC_LOGIN);
-      }
-      return { success: true, message: GENERIC_LINK_SENT };
-    }
-
     if (tenants.length === 0) {
       return { success: true, message: GENERIC_LINK_SENT };
     }
+
+    // Single workspace: send even when churchSlug is missing or does not match (wrong/stale slug).
     if (tenants.length === 1) {
       await this.issueAuthLinkForUser(tenants[0]!, AuthLinkPurpose.MAGIC_LOGIN);
-    } else {
-      await this.issueMagicLinkBatch(tenants, ctx);
+      return { success: true, message: GENERIC_LINK_SENT };
     }
+
+    // Multiple workspaces: optional slug narrows to one church; unknown slug → batch (no 400).
+    if (slug) {
+      const church = await this.prisma.church.findFirst({
+        where: { slug, isActive: true },
+        select: { id: true },
+      });
+      if (church) {
+        const pool = tenants.filter((u) => u.churchId === church.id);
+        if (pool.length === 1) {
+          await this.issueAuthLinkForUser(pool[0]!, AuthLinkPurpose.MAGIC_LOGIN);
+          return { success: true, message: GENERIC_LINK_SENT };
+        }
+      }
+    }
+
+    await this.issueMagicLinkBatch(tenants, ctx);
     return { success: true, message: GENERIC_LINK_SENT };
   }
 

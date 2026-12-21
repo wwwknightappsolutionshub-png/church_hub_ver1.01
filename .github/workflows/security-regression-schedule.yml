@@ -1,0 +1,77 @@
+name: Security regression (scheduled)
+
+on:
+  schedule:
+    # Weekly Monday 06:00 UTC
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+jobs:
+  security-suite:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: churchhub
+          POSTGRES_PASSWORD: churchhub
+          POSTGRES_DB: churchhub
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared packages
+        run: pnpm --filter @church-hub/shared-types build
+
+      - name: Generate Prisma client
+        run: pnpm --filter @church-hub/api exec prisma generate
+        env:
+          DATABASE_URL: postgresql://churchhub:churchhub@localhost:5432/churchhub
+
+      - name: Run migrations
+        run: pnpm --filter @church-hub/api exec prisma migrate deploy
+        env:
+          DATABASE_URL: postgresql://churchhub:churchhub@localhost:5432/churchhub
+
+      - name: API security regression suite
+        run: pnpm --filter @church-hub/api test:security
+        env:
+          DATABASE_URL: postgresql://churchhub:churchhub@localhost:5432/churchhub
+          JWT_ACCESS_SECRET: test-access-secret-min-32-characters-long
+          JWT_REFRESH_SECRET: test-refresh-secret-min-32-characters-long
+          WELCOME_GATE_JWT_SECRET: test-welcome-gate-secret-min-32-characters
+          UPLOAD_URL_SIGNING_SECRET: test-upload-signing-secret-32-chars-long
+          REDIS_ENABLED: 'false'
+
+      - name: API cross-tenant IDOR integration (Postgres)
+        run: pnpm --filter @church-hub/api test:security:idor-e2e
+        env:
+          DATABASE_URL: postgresql://churchhub:churchhub@localhost:5432/churchhub
+          JWT_ACCESS_SECRET: test-access-secret-min-32-characters-long
+          JWT_REFRESH_SECRET: test-refresh-secret-min-32-characters-long
+          WELCOME_GATE_JWT_SECRET: test-welcome-gate-secret-min-32-characters
+          UPLOAD_URL_SIGNING_SECRET: test-upload-signing-secret-32-chars-long
+          REDIS_ENABLED: 'false'

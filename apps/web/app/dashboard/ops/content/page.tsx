@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { FormSelect } from '@/components/ui/form-select';
+import { sanitizeCmsLegalHtml } from '@church-hub/shared-types';
 
 type CmsPage = {
   id: string;
@@ -328,7 +329,7 @@ export default function PlatformContentPage() {
                 ) : (
                   <div
                     className="prose prose-sm dark:prose-invert max-w-none rounded-md border p-4"
-                    dangerouslySetInnerHTML={{ __html: htmlBody }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeCmsLegalHtml(htmlBody) }}
                   />
                 )}
               </div>

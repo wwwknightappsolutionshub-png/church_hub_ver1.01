@@ -105,15 +105,12 @@ describeE2e('Auth password church slug (multi-tenant email)', () => {
     expect(ok.body.accessToken).toBeTruthy();
   });
 
-  it('magic-link requires workspace when email exists in multiple churches', async () => {
+  it('magic-link sends batch when email exists in multiple churches and no churchSlug', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/auth/magic-link')
       .send({ email: sharedEmail });
-    expect(res.status).toBe(409);
-    const code =
-      res.body.code ??
-      (typeof res.body.message === 'object' ? res.body.message?.code : undefined);
-    expect(code).toBe('LOGIN_WORKSPACE_REQUIRED');
+    expect([200, 201]).toContain(res.status);
+    expect(res.body.message).toMatch(/sent a link/i);
   });
 
   it('magic-link succeeds with churchSlug', async () => {

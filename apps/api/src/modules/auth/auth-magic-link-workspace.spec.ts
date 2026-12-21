@@ -23,6 +23,58 @@ describe('AuthService.requestMagicLink workspace', () => {
     roles: [{ role: { name: 'MEMBER', scope: 'CHURCH' } }],
   });
 
+  it('issues a multi-link batch when duplicate tenant email and church slug does not match one church', async () => {
+    const issueMagicLinkBatch = jest.fn().mockResolvedValue(undefined);
+    const issueAuthLinkForUser = jest.fn();
+    const tenants = [tenantUser('u1', churchA), tenantUser('u2', churchB)];
+    const ctx = {
+      prisma: {
+        church: { findFirst: jest.fn().mockResolvedValue(null) },
+      },
+      accessLimit: {
+        tryConsumeMagicLinkRequestQuota: jest.fn().mockResolvedValue(true),
+      },
+      findActiveTenantUsersForMagicLink: jest.fn().mockResolvedValue(tenants),
+      issueMagicLinkBatch,
+      issueAuthLinkForUser,
+    };
+
+    const res = await AuthService.prototype.requestMagicLink.call(
+      ctx,
+      'shared@test.com',
+      'bogus-slug',
+    );
+    expect(res.message).toMatch(/sent a link/i);
+    expect(issueMagicLinkBatch).toHaveBeenCalled();
+    expect(issueAuthLinkForUser).not.toHaveBeenCalled();
+  });
+
+  it('issues a single link when duplicate email but churchSlug matches one tenant', async () => {
+    const user = tenantUser('u1', churchA);
+    const issueAuthLinkForUser = jest.fn().mockResolvedValue(undefined);
+    const issueMagicLinkBatch = jest.fn();
+    const ctx = {
+      prisma: {
+        church: { findFirst: jest.fn().mockResolvedValue({ id: churchA.id }) },
+      },
+      accessLimit: {
+        tryConsumeMagicLinkRequestQuota: jest.fn().mockResolvedValue(true),
+      },
+      findActiveTenantUsersForMagicLink: jest.fn().mockResolvedValue([user, tenantUser('u2', churchB)]),
+      issueAuthLinkForUser,
+      issueMagicLinkBatch,
+    };
+
+    const res = await AuthService.prototype.requestMagicLink.call(
+      ctx,
+      'shared@test.com',
+      churchA.slug,
+    );
+    expect(res.message).toMatch(/sent a link/i);
+    expect(issueAuthLinkForUser).toHaveBeenCalledWith(user, expect.anything());
+    expect(issueMagicLinkBatch).not.toHaveBeenCalled();
+  });
+
   it('issues a multi-link batch when duplicate tenant email and no church slug', async () => {
     const issueMagicLinkBatch = jest.fn().mockResolvedValue(undefined);
     const issueAuthLinkForUser = jest.fn();
@@ -40,6 +92,29 @@ describe('AuthService.requestMagicLink workspace', () => {
     expect(res.message).toMatch(/sent a link/i);
     expect(issueMagicLinkBatch).toHaveBeenCalled();
     expect(issueAuthLinkForUser).not.toHaveBeenCalled();
+  });
+
+  it('issues link when exactly one active tenant matches email even with wrong church slug', async () => {
+    const user = tenantUser('u1', churchA);
+    const issueAuthLinkForUser = jest.fn().mockResolvedValue(undefined);
+    const issueMagicLinkBatch = jest.fn();
+    const ctx = {
+      accessLimit: {
+        tryConsumeMagicLinkRequestQuota: jest.fn().mockResolvedValue(true),
+      },
+      findActiveTenantUsersForMagicLink: jest.fn().mockResolvedValue([user]),
+      issueAuthLinkForUser,
+      issueMagicLinkBatch,
+    };
+
+    const res = await AuthService.prototype.requestMagicLink.call(
+      ctx,
+      'solo@test.com',
+      'wrong-slug',
+    );
+    expect(res.message).toMatch(/sent a link/i);
+    expect(issueAuthLinkForUser).toHaveBeenCalledWith(user, expect.anything());
+    expect(issueMagicLinkBatch).not.toHaveBeenCalled();
   });
 
   it('issues link when exactly one active tenant matches email', async () => {

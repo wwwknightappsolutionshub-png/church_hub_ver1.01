@@ -1,0 +1,1 @@
+export { sanitizeJournalHtml } from '@church-hub/shared-types';

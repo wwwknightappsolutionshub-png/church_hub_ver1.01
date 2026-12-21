@@ -7,6 +7,7 @@ import type { DevotionalJournalEntryDto } from '@church-hub/shared-types';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/api-errors';
 import { DEVOTIONAL_HUB_ROUTES } from '@/lib/devotional-hub';
+import { sanitizeJournalHtml } from '@/lib/journal-html';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -75,7 +76,7 @@ export default function SharedJournalPage() {
           ))}
           <div
             className="prose prose-sm max-w-none"
-            dangerouslySetInnerHTML={{ __html: entry.body }}
+            dangerouslySetInnerHTML={{ __html: sanitizeJournalHtml(entry.body) }}
           />
         </CardContent>
       </Card>

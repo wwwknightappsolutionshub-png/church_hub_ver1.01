@@ -19,6 +19,8 @@ const IDOR_CONTRACT_SPECS = [
   'youth/gamification/gamification-tenant.security.spec.ts',
   'outreach/outreach-intelligence-tenant.security.spec.ts',
   'outreach/outreach-public-contact.security.spec.ts',
+  '../common/interceptors/tenant-context.interceptor.security.spec.ts',
+  '../common/html/sanitize-html.spec.ts',
 ];
 
 const modulesRoot = resolve(__dirname, '..');

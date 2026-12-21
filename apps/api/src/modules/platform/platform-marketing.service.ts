@@ -3,6 +3,7 @@ import {
   CHURCH_TENANT_MODULE_IDS,
   CHURCH_TENANT_MODULE_LABELS,
   type ChurchTenantModulesMap,
+  sanitizeMarketingEmailHtml,
   signInUrl,
 } from '@church-hub/shared-types';
 import { PrismaService } from '../../prisma/prisma.module';
@@ -111,7 +112,10 @@ export class PlatformMarketingService {
   async getBySlug(slug: string) {
     const row = await this.prisma.platformEmailTemplate.findUnique({ where: { slug } });
     if (!row) throw new NotFoundException('Email template not found');
-    return row;
+    return {
+      ...row,
+      htmlBody: sanitizeMarketingEmailHtml(row.htmlBody),
+    };
   }
 
   async updateTemplate(
@@ -123,7 +127,8 @@ export class PlatformMarketingService {
       where: { slug },
       data: {
         subject: data.subject,
-        htmlBody: data.htmlBody,
+        htmlBody:
+          data.htmlBody !== undefined ? sanitizeMarketingEmailHtml(data.htmlBody) : undefined,
         textBody: data.textBody,
         name: data.name,
       },

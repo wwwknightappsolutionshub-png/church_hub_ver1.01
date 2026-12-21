@@ -16,6 +16,7 @@ import {
   parseCmsPublicSummary,
   parseCmsRevision,
 } from './platform-cms-defaults';
+import { sanitizeCmsLegalHtml } from '@church-hub/shared-types';
 import { CreateCmsPageDto, SeedCmsDto, UpsertCmsPageDto } from './dto/platform-cms.dto';
 
 function slugify(input: string): string {
@@ -83,6 +84,7 @@ export class PlatformCmsService {
     return {
       ...page,
       summary: parseCmsPublicSummary(page.summary),
+      htmlBody: sanitizeCmsLegalHtml(page.htmlBody),
     };
   }
 
@@ -173,7 +175,7 @@ export class PlatformCmsService {
         slug,
         title: body.title.trim(),
         summary: body.summary?.trim() || null,
-        htmlBody: body.htmlBody,
+        htmlBody: sanitizeCmsLegalHtml(body.htmlBody),
         kind: body.kind ?? PlatformCmsPageKind.CUSTOM,
         status,
         isSystem: false,
@@ -203,7 +205,7 @@ export class PlatformCmsService {
         data.summary = trimmed;
       }
     }
-    if (body.htmlBody !== undefined) data.htmlBody = body.htmlBody;
+    if (body.htmlBody !== undefined) data.htmlBody = sanitizeCmsLegalHtml(body.htmlBody);
     if (body.kind !== undefined) data.kind = body.kind;
 
     if (body.slug !== undefined && !existing.isSystem) {

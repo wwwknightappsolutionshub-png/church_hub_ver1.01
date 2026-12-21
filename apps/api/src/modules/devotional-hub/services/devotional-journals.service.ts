@@ -7,6 +7,7 @@ import {
 import { DevotionalGroupMemberRole, DevotionalJournalVisibility, Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.module';
+import { sanitizeJournalHtml } from '@church-hub/shared-types';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '../devotional-hub.constants';
 import {
   exportJournalMarkdown,
@@ -123,7 +124,7 @@ export class DevotionalJournalsService {
       groupId: entry.groupId,
       visibility: entry.visibility,
       title: entry.title,
-      body: entry.body,
+      body: sanitizeJournalHtml(entry.body),
       contentFormat: entry.contentFormat,
       moods,
       scriptureRefs,
@@ -174,7 +175,7 @@ export class DevotionalJournalsService {
         memberId: c.memberId,
         authorName: memberDisplayName(c.member),
         parentId: c.parentId,
-        body: c.body,
+        body: sanitizeJournalHtml(c.body),
         createdAt: c.createdAt.toISOString(),
         replies: [],
       });
@@ -364,7 +365,7 @@ export class DevotionalJournalsService {
         groupId: visibility === 'GROUP' ? data.groupId : null,
         visibility,
         title: data.title?.trim(),
-        body: data.body.trim(),
+        body: sanitizeJournalHtml(data.body.trim()),
         contentFormat: 'html',
         moods: (data.moods ?? []) as Prisma.InputJsonValue,
         scriptureRefs: (data.scriptureRefs ?? []) as unknown as Prisma.InputJsonValue,
@@ -388,7 +389,7 @@ export class DevotionalJournalsService {
       where: { id: entryId },
       data: {
         title: data.title !== undefined ? data.title?.trim() : undefined,
-        body: data.body?.trim(),
+        body: data.body !== undefined ? sanitizeJournalHtml(data.body.trim()) : undefined,
         moods: data.moods !== undefined ? (data.moods as Prisma.InputJsonValue) : undefined,
         scriptureRefs:
           data.scriptureRefs !== undefined
@@ -447,7 +448,7 @@ export class DevotionalJournalsService {
         entryId,
         memberId: member.id,
         parentId: data.parentId,
-        body: data.body.trim(),
+        body: sanitizeJournalHtml(data.body.trim()),
       },
       include: {
         member: {
@@ -461,7 +462,7 @@ export class DevotionalJournalsService {
       memberId: comment.memberId,
       authorName: memberDisplayName(comment.member),
       parentId: comment.parentId,
-      body: comment.body,
+      body: sanitizeJournalHtml(comment.body),
       createdAt: comment.createdAt.toISOString(),
       replies: [],
     };

@@ -9,6 +9,7 @@ import { MarketingFooter } from '@/components/marketing/MarketingFooter';
 import { LegalNav } from '@/components/marketing/LegalNav';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
+import { sanitizeCmsLegalHtml } from '@church-hub/shared-types';
 
 type LegalPage = {
   slug: string;
@@ -141,7 +142,7 @@ export default function LegalPageView() {
                   <CardContent className="p-6 sm:p-8 lg:p-10">
                     <article
                       className="legal-prose prose prose-slate max-w-none dark:prose-invert prose-headings:font-heading prose-headings:tracking-tight prose-h2:mt-10 prose-h2:border-b prose-h2:border-border prose-h2:pb-2 prose-a:text-primary prose-a:no-underline hover:prose-a:underline"
-                      dangerouslySetInnerHTML={{ __html: data.htmlBody }}
+                      dangerouslySetInnerHTML={{ __html: sanitizeCmsLegalHtml(data.htmlBody) }}
                     />
                   </CardContent>
                 </Card>

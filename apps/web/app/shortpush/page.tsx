@@ -79,6 +79,8 @@ export default function LoginPage() {
   const [otp, setOtp] = useState('');
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const [loginChurchSlug, setLoginChurchSlug] = useState<string | null>(null);
+  /** Magic link only: slug from ?church= or explicit workspace pick — not welcome-back prefill. */
+  const [magicChurchSlug, setMagicChurchSlug] = useState<string | null>(null);
   const [workspaceChoices, setWorkspaceChoices] = useState<
     Array<{ slug: string; name: string }> | null
   >(null);
@@ -130,6 +132,12 @@ export default function LoginPage() {
     if (loginChurchSlug || !churchFromUrl) return;
     setLoginChurchSlug(churchFromUrl.trim().toLowerCase());
   }, [churchFromUrl, loginChurchSlug]);
+
+  useEffect(() => {
+    if (churchFromUrl?.trim()) {
+      setMagicChurchSlug(churchFromUrl.trim().toLowerCase());
+    }
+  }, [churchFromUrl]);
 
   useEffect(() => {
     if (!signedOutIdle) return;
@@ -280,6 +288,7 @@ export default function LoginPage() {
     if (!email) return;
     setLoginChurchSlug(slug);
     if (mode === 'magic') {
+      setMagicChurchSlug(slug);
       setLoading(true);
       const result = await requestMagicLink(email, slug);
       setLoading(false);
@@ -342,8 +351,7 @@ export default function LoginPage() {
       return;
     }
     setLoading(true);
-    const churchSlug =
-      loginChurchSlug?.trim().toLowerCase() || churchFromUrl?.trim().toLowerCase() || undefined;
+    const churchSlug = magicChurchSlug?.trim().toLowerCase() || undefined;
     const result = await requestMagicLink(parsed.data.email, churchSlug);
     setLoading(false);
     if (!result.ok) {
