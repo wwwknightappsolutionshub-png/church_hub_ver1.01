@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AppSplash } from '@/components/app/AppSplash';
+import { consumeSkipDashboardSplash } from '@/lib/dashboard-splash';
 import { cn } from '@/lib/utils';
 
 const MIN_SPLASH_MS = 1400;
@@ -18,6 +19,10 @@ export function AppSplashGate({ children }: AppSplashGateProps) {
   const [phase, setPhase] = useState<SplashPhase>('splash');
 
   useEffect(() => {
+    if (consumeSkipDashboardSplash()) {
+      setPhase('done');
+      return;
+    }
     const start = Date.now();
     const waitMs = Math.max(0, MIN_SPLASH_MS - (Date.now() - start));
     const exitTimer = window.setTimeout(() => setPhase('exit'), waitMs);

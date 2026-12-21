@@ -44,6 +44,17 @@
 /* Typography: Anek Latin (global UI). */
 
 @layer base {
+  /* Sign-in autofill: match theme (Chrome yellow override). */
+  .auth-sign-in-form input:-webkit-autofill,
+  .auth-sign-in-form input:-webkit-autofill:hover,
+  .auth-sign-in-form input:-webkit-autofill:focus,
+  .auth-sign-in-form input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 1000px hsl(var(--background)) inset !important;
+    box-shadow: 0 0 0 1000px hsl(var(--background)) inset !important;
+    -webkit-text-fill-color: hsl(var(--foreground)) !important;
+    caret-color: hsl(var(--foreground));
+  }
+
   :root {
     --font-anek: 'Anek Latin', ui-sans-serif, system-ui, sans-serif;
     --font-sans: var(--font-anek);

@@ -9,6 +9,7 @@ import {
 } from '@/lib/auth-login';
 import { loginWithDemoCredentials } from '@/lib/auth-login-demo';
 import { api, clearAuthTokens } from '@/lib/api';
+import { clearSignInPrefillHints } from '@/lib/public-api';
 import {
   authGateView,
   classifyLoginErrorMessage,
@@ -98,6 +99,7 @@ export function useEnsureAuth() {
 
 export function logout() {
   clearAuthTokens();
+  clearSignInPrefillHints();
 }
 
 export type SessionVerifyResult = 'valid' | 'invalid' | 'unreachable';

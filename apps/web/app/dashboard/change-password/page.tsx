@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Loader2, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, clearAuthTokens } from '@/lib/api';
+import { clearSignInPrefillHints } from '@/lib/public-api';
 import { apiErrorMessage } from '@/lib/api-errors';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -38,6 +39,7 @@ export default function ChangePasswordPage() {
         newPassword: form.newPassword,
       });
       clearAuthTokens();
+      clearSignInPrefillHints();
       queryClient.clear();
       toast.success('Password updated. Sign in again. Other devices have been signed out.');
       router.replace('/shortpush');

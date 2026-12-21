@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { clearAuthTokens, api } from '@/lib/api';
+import { clearSignInPrefillHints } from '@/lib/public-api';
 import { clearSessionRoleBucket } from '@/lib/session-role';
 
 const IDLE_MS = 300_000; // 5 minutes
@@ -30,7 +31,7 @@ export function IdleSessionTimeout() {
     };
 
     const onIdle = async () => {
-      const destination = '/shortpush';
+      const destination = '/shortpush?reason=idle';
 
       const refreshToken = localStorage.getItem('refreshToken');
       if (refreshToken) {
@@ -42,6 +43,7 @@ export function IdleSessionTimeout() {
       }
       clearAuthTokens();
       clearSessionRoleBucket();
+      clearSignInPrefillHints();
       window.location.replace(destination);
     };
 

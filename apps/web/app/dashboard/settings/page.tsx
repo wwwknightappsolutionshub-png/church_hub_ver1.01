@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, clearAuthTokens } from '@/lib/api';
+import { clearSignInPrefillHints } from '@/lib/public-api';
 import { apiErrorMessage } from '@/lib/api-errors';
 import { FEATURE_PAUSED } from '@/lib/user-facing-messages';
 import {
@@ -472,6 +473,7 @@ export default function SettingsPage() {
                         );
                         if (executeNow) {
                           clearAuthTokens();
+                          clearSignInPrefillHints();
                           window.location.href = '/shortpush';
                         }
                       } catch (err) {

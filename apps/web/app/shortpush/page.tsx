@@ -6,14 +6,22 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { applyAuthSessionFromMe } from '@/lib/apply-auth-session';
+import {
+  applyAuthSessionFromApi,
+  consumeCachedPostLoginPath,
+} from '@/lib/apply-auth-session';
+import { markSkipDashboardSplash } from '@/lib/dashboard-splash';
 import { LoginCredentialsSchema, MagicLinkRequestSchema } from '@church-hub/shared-types';
 import { ArrowRight, Loader2, Mail } from 'lucide-react';
 import { loginWithCredentials, verifyLogin2fa, isLogin2faChallenge, isLoginSuccess } from '@/lib/auth-login';
 import { requestMagicLink } from '@/lib/auth-links';
 import { api } from '@/lib/api';
 import { getLastChurchSlug } from '@/lib/church-slug';
-import { publicApi, readWelcomeGateClient } from '@/lib/public-api';
+import {
+  consumeSkipWelcomePrefillOnSignIn,
+  publicApi,
+  readWelcomeGateClient,
+} from '@/lib/public-api';
 import { checkApiReachable } from '@/lib/api-health';
 import { apiErrorMessage } from '@/lib/api-errors';
 import { SERVICE_UNAVAILABLE_BANNER } from '@/lib/user-facing-messages';
@@ -108,6 +116,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (emailFromRegistration) return;
+    if (signedOutIdle || consumeSkipWelcomePrefillOnSignIn()) return;
     const cached = readWelcomeGateClient();
     const churchFromQuery = churchFromUrl?.trim().toLowerCase() || null;
     if (cached) {
@@ -126,7 +135,7 @@ export default function LoginPage() {
     return () => {
       cancelled = true;
     };
-  }, [churchFromUrl, emailFromRegistration, setValue]);
+  }, [churchFromUrl, emailFromRegistration, signedOutIdle, setValue]);
 
   useEffect(() => {
     if (loginChurchSlug || !churchFromUrl) return;
@@ -176,33 +185,19 @@ export default function LoginPage() {
       router.push('/dashboard/change-password');
       return;
     }
-    await queryClient.clear();
+    queryClient.clear();
+    markSkipDashboardSplash();
     toast.success('Welcome back', {
       description: 'Opening your church workspace…',
-      duration: 3500,
+      duration: 2200,
     });
+    const cachedPath = consumeCachedPostLoginPath();
+    if (cachedPath) {
+      router.push(cachedPath);
+      return;
+    }
     try {
-      const { data } = await api.get<{
-        isPlatformAdmin?: boolean;
-        isChurchStaff?: boolean;
-        churchSlug?: string | null;
-        userRoles?: string[];
-        unitAdminUnitIds?: string[];
-        unitDeputyUnitIds?: string[];
-        canAccessFollowUp?: boolean;
-        establishmentAccess?: { mode?: string | null } | null;
-        isCellBranchWorkspaceUser?: boolean;
-        isWsfCommandCentreUser?: boolean;
-        mustChangePassword?: boolean;
-      }>('/auth/me');
-      if (data.mustChangePassword) {
-        router.push('/dashboard/change-password');
-        return;
-      }
-      const path = applyAuthSessionFromMe({
-        ...data,
-        churchSlug: data.churchSlug ?? churchFromUrl,
-      });
+      const path = await applyAuthSessionFromApi();
       router.push(path);
     } catch {
       router.push('/dashboard');
@@ -509,12 +504,16 @@ export default function LoginPage() {
                 </Button>
               </div>
             ) : (
-              <form onSubmit={handleSubmit(onMagicSubmit)} className="mt-6 space-y-4">
+              <form
+                onSubmit={handleSubmit(onMagicSubmit)}
+                className="auth-sign-in-form mt-6 space-y-4"
+              >
                 <div>
                   <label className="mb-1.5 block text-sm font-medium">Email</label>
                   <Input
                     type="email"
                     placeholder="you@yourchurch.org"
+                    autoComplete="email"
                     {...register('email')}
                     required
                   />
@@ -535,12 +534,16 @@ export default function LoginPage() {
               </form>
             )
           ) : (
-            <form onSubmit={handleSubmit(onPasswordSubmit)} className="mt-6 space-y-4">
+            <form
+              onSubmit={handleSubmit(onPasswordSubmit)}
+              className="auth-sign-in-form mt-6 space-y-4"
+            >
               <div>
                 <label className="mb-1.5 block text-sm font-medium">Email</label>
                 <Input
                   type="email"
                   placeholder="you@yourchurch.org"
+                  autoComplete="username"
                   {...register('email')}
                   required
                   readOnly={Boolean(trialToken)}
@@ -566,7 +569,13 @@ export default function LoginPage() {
                     </Link>
                   ) : null}
                 </div>
-                <Input type="password" placeholder="••••••••" {...register('password')} required />
+                <Input
+                  type="password"
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  {...register('password')}
+                  required
+                />
               </div>
               {workspaceChoices?.length ? (
                 <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3">

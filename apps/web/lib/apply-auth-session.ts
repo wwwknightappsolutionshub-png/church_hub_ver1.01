@@ -6,6 +6,26 @@ import {
   resolveSessionRoleBucket,
 } from '@/lib/session-role';
 
+const POST_LOGIN_PATH_KEY = 'churchHub.postLoginPath';
+
+function cachePostLoginPath(path: string): void {
+  if (typeof window === 'undefined') return;
+  sessionStorage.setItem(POST_LOGIN_PATH_KEY, path);
+}
+
+/** Consumes path cached by applyAuthSessionFromApi during token login (avoids duplicate /auth/me). */
+export function consumeCachedPostLoginPath(): string | null {
+  if (typeof window === 'undefined') return null;
+  const path = sessionStorage.getItem(POST_LOGIN_PATH_KEY);
+  if (path) sessionStorage.removeItem(POST_LOGIN_PATH_KEY);
+  return path;
+}
+
+export function clearCachedPostLoginPath(): void {
+  if (typeof window === 'undefined') return;
+  sessionStorage.removeItem(POST_LOGIN_PATH_KEY);
+}
+
 export type AuthMeRouting = {
   userRoles?: string[];
   isPlatformAdmin?: boolean;
@@ -38,7 +58,7 @@ export async function applyAuthSessionFromApi(): Promise<string> {
     setLastChurchSlug(data.churchSlug);
   }
 
-  return postLoginPath(bucket, {
+  const path = postLoginPath(bucket, {
     userRoles: data.userRoles,
     unitAdminUnitIds: data.unitAdminUnitIds,
     unitDeputyUnitIds: data.unitDeputyUnitIds,
@@ -51,6 +71,8 @@ export async function applyAuthSessionFromApi(): Promise<string> {
     isChurchStaff: data.isChurchStaff,
     workforceLeaderUnitIds: data.workforceLeaderUnitIds,
   });
+  cachePostLoginPath(path);
+  return path;
 }
 
 export function applyAuthSessionFromMe(me: AuthMeRouting): string {

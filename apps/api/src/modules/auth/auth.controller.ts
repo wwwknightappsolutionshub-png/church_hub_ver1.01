@@ -47,6 +47,10 @@ import { AuthAccessScope } from './auth-access-scope.decorator';
 import { clientIpFromRequest } from './auth-client-ip.util';
 import { WelcomeBackProbeDto } from './dto/welcome-back.dto';
 import { LandingLoginGateService, WELCOME_GATE_COOKIE } from './landing-login-gate.service';
+import {
+  clearWelcomeGateCookie,
+  setWelcomeGateCookie,
+} from './welcome-gate-cookie.util';
 
 function authCtx(req: Request) {
   return { clientIp: clientIpFromRequest(req) };
@@ -140,16 +144,7 @@ export class AuthController {
       body.companyWebsite,
       body.churchSlug,
     );
-    const isProd = (process.env.NODE_ENV ?? '').toLowerCase() === 'production';
-    const cookieDomain = process.env.WELCOME_GATE_COOKIE_DOMAIN?.trim();
-    res.cookie(WELCOME_GATE_COOKIE, result.gateToken, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: 'lax',
-      maxAge: 12 * 60 * 60 * 1000,
-      path: '/',
-      ...(cookieDomain ? { domain: cookieDomain } : {}),
-    });
+    setWelcomeGateCookie(res, result.gateToken);
     return { allowed: true };
   }
 
@@ -268,8 +263,13 @@ export class AuthController {
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @Post('logout')
   @ApiOperation({ summary: 'Revoke refresh token' })
-  logout(@Req() req: Request, @Body() body: RefreshTokenDto) {
+  logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body() body: RefreshTokenDto,
+  ) {
     const authorization = req.headers.authorization;
+    clearWelcomeGateCookie(res);
     return this.authService.logout(
       body.refreshToken,
       typeof authorization === 'string' ? authorization : undefined,

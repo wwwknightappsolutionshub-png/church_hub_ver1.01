@@ -1,4 +1,5 @@
 import { api, clearAuthTokens } from '@/lib/api';
+import { clearSignInPrefillHints } from '@/lib/public-api';
 import { APP_PATHS } from '@/lib/app-paths';
 import { churchPublicPath, getLastChurchSlug, setLastChurchSlug } from '@/lib/church-slug';
 import {
@@ -88,6 +89,7 @@ export async function signOutAndRedirect(): Promise<void> {
   const destination = resolvePostLogoutPath(me);
   clearAuthTokens();
   clearSessionRoleBucket();
+  clearSignInPrefillHints();
   window.location.replace(destination);
 }
 
