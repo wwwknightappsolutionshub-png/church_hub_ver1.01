@@ -13,7 +13,8 @@ Read **`docs/deploy/PRODUCTION.md`** before suggesting VPS commands or release s
 - **Production VPS deploys only from `main` via a git tag** (`church_hub_ver*` or `v*`), using `scripts/deploy/vps-deploy-release.sh <tag>` unless documented emergency `GIT_BRANCH=main` + `vps-update.sh`.
 - **Do not** instruct routine deploy from feature branches on the production host.
 - **Before tagging:** recommend `pnpm deploy:preflight` or confirm CI passed on the merge commit.
-- **VPS long builds:** `nohup` + single log file path; never `tail -f logs/deploy-*.log`.
+- **VPS long builds:** `tmux` or `nohup` + **one** log file path; never `tail -f logs/deploy-*.log`.
+- **Build scope:** `vps-update.sh` auto-plans compiles — skips both when `HEAD` matches `logs/.last-deploy-sha` and artifacts exist; otherwise API-only / web-only / full from `git diff` since that SHA. Read **`==> Build plan:`** in the log. Use `FORCE_REBUILD=1` for full compile; `BUILD_WEB_ONLY=1` / `BUILD_API_ONLY=1` only to override auto.
 - **After deploy:** `scripts/deploy/vps-verify.sh`; run one-off scripts from the matching `docs/releases/*.md`, not invented commands.
 - **Do not** reintroduce `next/font/google` for primary fonts (VPS build cannot rely on fonts.gstatic.com at compile time).
 

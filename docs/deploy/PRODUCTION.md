@@ -129,31 +129,41 @@ Database rollbacks are **forward-only** unless a release doc specifies a safe re
 | Stop deploy mid-build then `pm2 start` only one app | Leaves partial standalone / version skew |
 | Compile-time Google Fonts (`next/font/google`) on VPS | Build-time network failures; use runtime fonts in `layout.tsx` |
 
-## Faster deploys (optional)
+## Faster deploys (auto plan + overrides)
 
-**Wall-clock** on the VPS is dominated by **`next build`** (often 10–25+ minutes on 8 GiB + swap). You cannot make the first compile instant without moving builds off the server, but you can reduce **downtime** and **repeat** deploy time:
+**Wall-clock** on the VPS is dominated by **`next build`** (often 10–25+ minutes on 8 GiB + swap). `vps-update.sh` **chooses what to compile** before building:
 
-| Approach | Effect |
+1. **`HEAD` equals `logs/.last-deploy-sha`** and API + web artifacts exist → **skip both** compiles (migrate + PM2 only). No env var required.
+2. **Otherwise** → `git diff` from `.last-deploy-sha` to `HEAD`:
+   - `apps/web/**` only → **web compile**
+   - `apps/api/**` only → **API compile**
+   - both app trees → **full compile**
+   - `packages/shared-types/**`, `pnpm-lock.yaml`, or root workspace manifests → **full compile** (safe default)
+   - docs/scripts-only → **skip compile** (still migrate + PM2)
+
+The log line **`==> Build plan: compile API=… web=…`** is the source of truth for each run.
+
+| Override | Effect |
 |----------|--------|
-| **Default (updated `vps-update.sh`)** | API is **restarted after the API build** and stays up during the long web compile — `/api` works while the UI is down. |
-| **`BUILD_WEB_ONLY=1`** | UI-only change: skip Nest compile; ~minutes saved. |
-| **`BUILD_API_ONLY=1`** | API-only change: skip `next build`; web stays on previous standalone until you deploy web. |
-| **`DEPLOY_SKIP_BUILD=1`** | Same git commit as `logs/.last-deploy-sha`: skip both compiles (migrate + PM2 only). Use after a failed health check or PM2 fix — not after code changes. |
-| **`FORCE_REBUILD=1`** | Ignore skip flags; full compile. |
-| **Build in CI, ship artifacts** | Fastest production path long-term: GitHub Actions runs `preflight`, uploads `apps/api/dist` + `apps/web/.next/standalone`, VPS rsync + migrate + PM2 (custom pipeline — not wired yet). |
-| **Server** | Free RAM before deploy (`free -h`); heavy swap slows Node — avoid running other large builds in parallel. |
+| **`FORCE_REBUILD=1`** | Always compile API + web (ignore auto plan). |
+| **`BUILD_WEB_ONLY=1`** / **`BUILD_API_ONLY=1`** | Force one side (overrides path detection). |
+| **`DEPLOY_SKIP_BUILD=1`** | Explicit skip when re-running the **same** commit (redundant with auto; still honored). |
+| **Build in CI, ship artifacts** | Long-term: no VPS compile (not wired yet). |
 
-Example UI hotfix on VPS (same commit family, web files only):
+Routine tagged deploy (auto plan):
 
 ```bash
-FORCE_REBUILD=0 BUILD_WEB_ONLY=1 nohup ./scripts/deploy/vps-update.sh > logs/deploy-web-only.log 2>&1 &
+nohup ./scripts/deploy/vps-deploy-release.sh church_hub_ver1.19.4 > logs/deploy-$(date +%F-%H%M).log 2>&1 &
+tail -f logs/deploy-2026-12-21-1200.log   # single file only — never deploy-*.log glob
 ```
 
-Re-run without recompiling (e.g. migrate/PM2 fix only):
+Force full compile after a bad partial build:
 
 ```bash
-DEPLOY_SKIP_BUILD=1 nohup ./scripts/deploy/vps-update.sh > logs/deploy-skip-build.log 2>&1 &
+FORCE_REBUILD=1 ./scripts/deploy/vps-update.sh
 ```
+
+**RAM:** Web-only or skip-compile deploys avoid Nest `next build` OOM on small VPS hosts; use **tmux** for any compile.
 
 ## Related docs
 

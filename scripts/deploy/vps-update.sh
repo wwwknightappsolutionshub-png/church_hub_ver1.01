@@ -22,10 +22,14 @@
 #   GIT_TAG          — informational; set by vps-deploy-release.sh after checkout
 #   SKIP_GIT=1       — skip git fetch/pull/checkout (used by vps-deploy-release.sh)
 #   FORCE_GIT_RESET=1 — git reset --hard origin/$GIT_BRANCH
-#   FORCE_REBUILD=1  — always compile (default when commit or env changes)
-#   DEPLOY_SKIP_BUILD=1 — skip compile if logs/.last-deploy-sha matches HEAD and artifacts exist
-#   BUILD_API_ONLY=1 — compile API only; reuse existing web standalone
-#   BUILD_WEB_ONLY=1 — compile web only; reload API without nest build (web+api must already match)
+#   FORCE_REBUILD=1  — always compile API + web (overrides auto plan)
+#   DEPLOY_SKIP_BUILD=1 — same as auto when HEAD matches logs/.last-deploy-sha (explicit)
+#   BUILD_API_ONLY=1 — force API compile only (overrides auto path detection)
+#   BUILD_WEB_ONLY=1 — force web compile only (overrides auto path detection)
+#
+# Auto build plan (default when overrides are unset):
+#   - HEAD == logs/.last-deploy-sha and artifacts exist → skip both compiles
+#   - Else git diff since .last-deploy-sha → API only, web only, both, or neither (docs-only)
 
 set -euo pipefail
 
@@ -203,23 +207,143 @@ run_build() {
   fi
 }
 
-NEED_API_BUILD=1
-NEED_WEB_BUILD=1
-if [[ "${FORCE_REBUILD:-0}" == "1" ]]; then
-  echo "==> FORCE_REBUILD=1 — full compile"
-elif [[ "${BUILD_API_ONLY:-0}" == "1" ]]; then
-  NEED_WEB_BUILD=0
-  echo "==> BUILD_API_ONLY=1 — skip web compile"
-elif [[ "${BUILD_WEB_ONLY:-0}" == "1" ]]; then
-  NEED_API_BUILD=0
-  echo "==> BUILD_WEB_ONLY=1 — skip API compile"
-elif [[ "${DEPLOY_SKIP_BUILD:-0}" == "1" && -f "$LAST_SHA_FILE" && "$(cat "$LAST_SHA_FILE")" == "$FULL_SHA" ]]; then
-  if [[ -f "$API_DIST" && -f "$STANDALONE/apps/web/server.js" ]]; then
+artifacts_present() {
+  [[ -f "$API_DIST" && -f "$STANDALONE/apps/web/server.js" ]]
+}
+
+last_deploy_sha() {
+  if [[ -f "$LAST_SHA_FILE" ]]; then
+    tr -d '[:space:]' <"$LAST_SHA_FILE"
+  fi
+}
+
+# Returns 0 and sets NEED_* via globals; prints human-readable BUILD_PLAN_REASON.
+resolve_auto_build_plan() {
+  BUILD_PLAN_REASON=""
+  NEED_API_BUILD=1
+  NEED_WEB_BUILD=1
+
+  local last_sha
+  last_sha="$(last_deploy_sha)"
+
+  if [[ "${FORCE_REBUILD:-0}" == "1" ]]; then
+    BUILD_PLAN_REASON="FORCE_REBUILD=1"
+    return 0
+  fi
+  if [[ "${BUILD_API_ONLY:-0}" == "1" ]]; then
+    NEED_WEB_BUILD=0
+    BUILD_PLAN_REASON="BUILD_API_ONLY=1 (manual)"
+    return 0
+  fi
+  if [[ "${BUILD_WEB_ONLY:-0}" == "1" ]]; then
+    NEED_API_BUILD=0
+    BUILD_PLAN_REASON="BUILD_WEB_ONLY=1 (manual)"
+    return 0
+  fi
+
+  if [[ -n "$last_sha" && "$last_sha" == "$FULL_SHA" ]]; then
+    if artifacts_present; then
+      NEED_API_BUILD=0
+      NEED_WEB_BUILD=0
+      BUILD_PLAN_REASON="commit unchanged ($GIT_COMMIT); reusing artifacts"
+      if [[ "${DEPLOY_SKIP_BUILD:-0}" == "1" ]]; then
+        BUILD_PLAN_REASON="DEPLOY_SKIP_BUILD + $BUILD_PLAN_REASON"
+      fi
+      return 0
+    fi
+    BUILD_PLAN_REASON="commit unchanged but artifacts missing — full compile"
+    return 0
+  fi
+
+  if [[ "${DEPLOY_SKIP_BUILD:-0}" == "1" ]]; then
+    echo "WARN: DEPLOY_SKIP_BUILD=1 but HEAD differs from logs/.last-deploy-sha — ignoring skip" >&2
+  fi
+
+  if [[ -z "$last_sha" ]] || ! git cat-file -e "${last_sha}^{commit}" 2>/dev/null; then
+    BUILD_PLAN_REASON="no prior deploy SHA (or invalid) — full compile"
+    return 0
+  fi
+
+  local files want_api=0 want_web=0 want_both=0 saw_runtime=0
+  files="$(git diff --name-only "$last_sha" "$FULL_SHA" 2>/dev/null || true)"
+  if [[ -z "$files" ]]; then
+    if artifacts_present; then
+      NEED_API_BUILD=0
+      NEED_WEB_BUILD=0
+      BUILD_PLAN_REASON="empty diff since last deploy; reusing artifacts"
+      return 0
+    fi
+    BUILD_PLAN_REASON="empty diff but artifacts missing — full compile"
+    return 0
+  fi
+
+  while IFS= read -r path; do
+    [[ -z "$path" ]] && continue
+    case "$path" in
+      packages/shared-types/*|pnpm-lock.yaml|package.json|pnpm-workspace.yaml)
+        want_both=1
+        saw_runtime=1
+        ;;
+      apps/api/*)
+        want_api=1
+        saw_runtime=1
+        ;;
+      apps/web/*)
+        want_web=1
+        saw_runtime=1
+        ;;
+      *)
+        ;;
+    esac
+  done <<<"$files"
+
+  if [[ "$want_both" == "1" ]]; then
+    NEED_API_BUILD=1
+    NEED_WEB_BUILD=1
+    BUILD_PLAN_REASON="auto: shared-types, lockfile, or workspace roots changed"
+    return 0
+  fi
+
+  if [[ "$saw_runtime" == "0" ]]; then
     NEED_API_BUILD=0
     NEED_WEB_BUILD=0
-    echo "==> DEPLOY_SKIP_BUILD=1 — commit unchanged; reusing existing artifacts"
+    BUILD_PLAN_REASON="auto: no apps/api or apps/web changes since ${last_sha:0:7}"
+    return 0
+  fi
+
+  NEED_API_BUILD=0
+  NEED_WEB_BUILD=0
+  [[ "$want_api" == "1" ]] && NEED_API_BUILD=1
+  [[ "$want_web" == "1" ]] && NEED_WEB_BUILD=1
+
+  if [[ "$NEED_API_BUILD" == "1" && "$NEED_WEB_BUILD" == "1" ]]; then
+    BUILD_PLAN_REASON="auto: API and web paths changed since ${last_sha:0:7}"
+  elif [[ "$NEED_API_BUILD" == "1" ]]; then
+    BUILD_PLAN_REASON="auto: API-only paths since ${last_sha:0:7}"
+  elif [[ "$NEED_WEB_BUILD" == "1" ]]; then
+    BUILD_PLAN_REASON="auto: web-only paths since ${last_sha:0:7}"
   else
-    echo "==> DEPLOY_SKIP_BUILD requested but artifacts missing — building anyway"
+    BUILD_PLAN_REASON="auto: no compile targets (unexpected)"
+  fi
+}
+
+resolve_auto_build_plan
+
+if [[ "$NEED_API_BUILD" == "0" && ! -f "$API_DIST" ]]; then
+  echo "WARN: build plan skipped API but $API_DIST missing — enabling API compile" >&2
+  NEED_API_BUILD=1
+fi
+if [[ "$NEED_WEB_BUILD" == "0" && ! -f "$STANDALONE/apps/web/server.js" ]]; then
+  echo "WARN: build plan skipped web but standalone missing — enabling web compile" >&2
+  NEED_WEB_BUILD=1
+fi
+
+echo "==> Build plan: compile API=$NEED_API_BUILD web=$NEED_WEB_BUILD — $BUILD_PLAN_REASON"
+if [[ "$NEED_API_BUILD" == "1" || "$NEED_WEB_BUILD" == "1" ]]; then
+  echo "==> Changed files (sample since $(last_deploy_sha | cut -c1-7 2>/dev/null || echo '?')):"
+  last_sha="$(last_deploy_sha)"
+  if [[ -n "$last_sha" ]] && git cat-file -e "${last_sha}^{commit}" 2>/dev/null; then
+    git diff --name-only "$last_sha" "$FULL_SHA" 2>/dev/null | head -n 24 || true
   fi
 fi
 
@@ -245,9 +369,9 @@ if [[ "$NEED_API_BUILD" == "1" ]]; then
   export CHURCHHUB_ROOT="$ROOT"
   echo "==> Start API before web build (keeps /api up during long Next compile)"
   start_church_hub_api
-elif [[ "${BUILD_WEB_ONLY:-0}" == "1" ]]; then
+elif [[ "$NEED_WEB_BUILD" == "1" && "$NEED_API_BUILD" == "0" ]]; then
   export CHURCHHUB_ROOT="$ROOT"
-  echo "==> BUILD_WEB_ONLY: reload API env without compile"
+  echo "==> Web-only compile: reload API without Nest build"
   start_church_hub_api
 fi
 
